@@ -45,7 +45,7 @@ import {
   SUN_AZ,
   dimRoom,
   exposure,
-  spreadLight,
+  bakeLayers,
   BLINK,
   BLINK_ON,
 } from './light-site';
@@ -72,33 +72,8 @@ function bakeLightMap(ctx: Ctx, site: ReturnType<typeof exposure>, lights: Lumin
   const rooms = interiorFinishes(def);
   const shelters = [...canopies(def).values()];
   const px = T / LM,
-    data = new Uint8Array(n * levels * 4),
     directions = new Uint8Array(n * levels * 4);
-  // Maps with storeys bake one layer per storey, side by side along u (the shader picks by height).
-  // Only the previous floor contributes to an open shaft. Reuse both banks
-  // on taller maps instead of retaining a complete set of all five planes.
-  const bank = () => ({
-    warm: new Float32Array(n),
-    cool: new Float32Array(n),
-    down: new Uint8Array(n),
-  });
-  const planes = [bank()];
-  if (levels > 1) planes.push(bank());
-  const sky = new Float32Array(n),
-    open = new Uint8Array(n);
-  for (let lv = 0; lv < levels; lv++) {
-    const { warm, cool, down } = planes[lv & 1];
-    if (lv > 0) {
-      sky.fill(0);
-      open.fill(0);
-    }
-    if (lv > 1) {
-      warm.fill(0);
-      cool.fill(0);
-      down.fill(0);
-    }
-    /** 1 = floor, 2 = open air (lit from the storey below). */
-    const kind = new Uint8Array(WH);
+  const data = bakeLayers(W, H, site, (lv, { warm, cool, sky, open, kind }) => {
     for (let z = 0; z < H; z++)
       for (let x = 0; x < W; x++) {
         const nd = lv * WH + z * W + x,
@@ -197,57 +172,7 @@ function bakeLightMap(ctx: Ctx, site: ReturnType<typeof exposure>, lights: Lumin
           ch[k] = Math.max(ch[k], a) + 0.32 * Math.min(ch[k], a) * (1 - Math.max(ch[k], a));
         }
     }
-    spreadLight(
-      W,
-      H,
-      lv,
-      kind,
-      site,
-      { warm, cool, down, sky, open },
-      lv > 0 ? planes[(lv - 1) & 1] : undefined,
-    );
-    // Soften steps in the visibility of the indirect component.
-    // Keep the exact filter (including summation order at rounding
-    // boundaries). Only the outermost texels need a clipped kernel.
-    const blur = (src: Float32Array, x: number, z: number, k: number) => {
-      if (x > 0 && x + 1 < w && z > 0 && z + 1 < h) {
-        return (
-          (src[k - w - 1] +
-            src[k - w] +
-            src[k - w + 1] +
-            src[k - 1] +
-            src[k] * 2 +
-            src[k + 1] +
-            src[k + w - 1] +
-            src[k + w] +
-            src[k + w + 1]) /
-          10
-        );
-      }
-      let s = 0,
-        c = 0;
-      for (let j = -1; j <= 1; j++)
-        for (let i = -1; i <= 1; i++) {
-          const xx = x + i,
-            zz = z + j;
-          if (xx < 0 || zz < 0 || xx >= w || zz >= h) continue;
-          const wt = i === 0 && j === 0 ? 2 : 1;
-          s += src[zz * w + xx] * wt;
-          c += wt;
-        }
-      return s / c;
-    };
-    const tw = w * levels;
-    for (let z = 0; z < h; z++)
-      for (let x = 0; x < w; x++) {
-        const k = z * w + x,
-          o = (z * tw + lv * w + x) * 4;
-        data[o] = Math.round(sky[k] * 255);
-        data[o + 1] = Math.round(blur(warm, x, z, k) * 255);
-        data[o + 2] = Math.round(blur(cool, x, z, k) * 255);
-        data[o + 3] = 255 - down[k] * 85;
-      }
-  }
+  });
   // Store the offset to the strongest visible lamp separately from the
   // filtered irradiance. Quantization is 1/8 m, with each sample relative
   // to its texel centre. B distinguishes street from ceiling lights. A is

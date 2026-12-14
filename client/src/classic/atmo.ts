@@ -35,7 +35,7 @@ import {
   SUN_AZ,
   dimRoom,
   exposure,
-  spreadLight,
+  bakeLayers,
   BLINK,
   BLINK_ON,
 } from '../light-site';
@@ -58,27 +58,9 @@ function bakeLightMap(ctx: Ctx, site: ReturnType<typeof exposure>): pc.Texture {
       openSky,
     } = site,
     w = W * LM,
-    h = H * LM,
-    n = w * h;
-  const px = T / LM,
-    data = new Uint8Array(n * levels * 4);
-  // Maps with storeys bake one layer per storey, side by side along u (the shader picks by height).
-  const layers: {
-    sky: Float32Array;
-    warm: Float32Array;
-    cool: Float32Array;
-    open: Uint8Array;
-    down: Uint8Array;
-  }[] = [];
-  for (let lv = 0; lv < levels; lv++) {
-    const sky = new Float32Array(n),
-      warm = new Float32Array(n),
-      cool = new Float32Array(n),
-      open = new Uint8Array(n),
-      down = new Uint8Array(n);
-    /** 1 = floor, 2 = open air (lit from the storey below). */
-    const kind = new Uint8Array(WH);
-    layers.push({ sky, warm, cool, open, down });
+    h = H * LM;
+  const px = T / LM;
+  const data = bakeLayers(W, H, site, (lv, { warm, cool, sky, open, kind }) => {
     for (let z = 0; z < H; z++)
       for (let x = 0; x < W; x++) {
         const nd = lv * WH + z * W + x,
@@ -141,33 +123,7 @@ function bakeLightMap(ctx: Ctx, site: ReturnType<typeof exposure>): pc.Texture {
           ch[k] = Math.max(ch[k], a) + 0.32 * Math.min(ch[k], a) * (1 - Math.max(ch[k], a));
         }
     }
-    spreadLight(W, H, lv, kind, site, { warm, cool, down, sky, open }, layers[lv - 1]);
-    // 3x3 blur on the lamp channels softens the ray-check staircase before the shader bands it.
-    const blur = (src: Float32Array, x: number, z: number) => {
-      let s = 0,
-        c = 0;
-      for (let j = -1; j <= 1; j++)
-        for (let i = -1; i <= 1; i++) {
-          const xx = x + i,
-            zz = z + j;
-          if (xx < 0 || zz < 0 || xx >= w || zz >= h) continue;
-          const wt = i === 0 && j === 0 ? 2 : 1;
-          s += src[zz * w + xx] * wt;
-          c += wt;
-        }
-      return s / c;
-    };
-    const tw = w * levels;
-    for (let z = 0; z < h; z++)
-      for (let x = 0; x < w; x++) {
-        const k = z * w + x,
-          o = (z * tw + lv * w + x) * 4;
-        data[o] = Math.round(sky[k] * 255);
-        data[o + 1] = Math.round(blur(warm, x, z) * 255);
-        data[o + 2] = Math.round(blur(cool, x, z) * 255);
-        data[o + 3] = 255 - down[k] * 85;
-      }
-  }
+  });
   return new pc.Texture(device, {
     width: w * levels,
     height: h,

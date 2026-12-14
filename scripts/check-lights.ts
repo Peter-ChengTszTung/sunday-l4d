@@ -1,3 +1,4 @@
+import { LM, bakeLayers } from '../client/src/light-site';
 import { projectors, tabsPlan } from '../client/src/realism/limelight';
 import { fete } from '../client/src/realism/fete';
 import { strict as assert } from 'node:assert';
@@ -312,3 +313,57 @@ console.log(
 
 assert(anchors.post > 0 && anchors.ceiling > 0 && anchors.wall > 0);
 console.log('Lantern supports', anchors);
+
+// A 2×1 floor, open space above it, a fresh unlit floor and a second
+// shaft. Compare all edge and interior texels with the original kernel.
+// A nonzero third floor would mean a reused bank was not cleared.
+{
+  const levels = 4,
+    WH = 2,
+    N = WH * levels,
+    W = 2 * LM,
+    H = LM;
+  const input = {
+    closedS: { levels, WH, wall: new Uint8Array(N), look: new Uint8Array(N).fill(F.ASPHALT) },
+    atrium: new Uint8Array(N),
+  };
+  const planes = [new Float32Array(W * H), new Float32Array(W * H)];
+  for (const [j, v] of planes.entries())
+    for (let i = 0; i < v.length; i++) v[i] = ((i * 13 + j * 41) % 103) / 102;
+  const result = bakeLayers(WH, 1, input, (level, layer) => {
+    layer.kind.fill(level % 2 ? 2 : 1);
+    layer.open.fill(1);
+    layer.sky.fill(level % 2);
+    if (!level) {
+      layer.warm.set(planes[0]);
+      layer.cool.set(planes[1]);
+    }
+  });
+  function original(src: Float32Array, x: number, y: number) {
+    let sum = 0,
+      n = 0;
+    for (let j = Math.max(y - 1, 0); j <= Math.min(H - 1, y + 1); j++)
+      for (let i = Math.max(x - 1, 0); i <= Math.min(W - 1, x + 1); i++) {
+        const wt = x === i && y === j ? 2 : 1;
+        sum += wt * src[j * W + i];
+        n += wt;
+      }
+    return Math.round((sum / n) * 255);
+  }
+  assert.equal(result.length, W * H * levels * 4);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++)
+      for (let lv = 0; lv < levels; lv++) {
+        const k = ((y * levels + lv) * W + x) * 4;
+        assert.deepEqual(
+          Array.from(result.subarray(k, k + 4)),
+          [
+            255 * (lv % 2),
+            ...planes.map((v) => (lv >= 2 ? 0 : original(v, x, y))),
+            255 - 85 * (lv % 2),
+          ],
+          'Light atlas at ' + [x, y, lv],
+        );
+      }
+  console.log('Light atlas edges, shafts, four-storey packing and scratch reuse passed');
+}

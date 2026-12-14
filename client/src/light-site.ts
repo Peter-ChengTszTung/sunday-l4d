@@ -2,7 +2,7 @@
 // views use different light accumulation, colour response and sky shaders.
 import { TILE, STOREY, PLAYER } from '../../shared/constants';
 import { F, isIndoor } from '../../shared/level';
-import type { Ctx } from './worldkit';
+import type { Ctx, Storeys } from './worldkit';
 import { closedStoreys } from './closed-storeys';
 import { AREA_STYLES, areaMap, enclosedStairCapMap, indoorAtriumMap, openSkyMap } from './areas';
 const T = TILE;
@@ -280,12 +280,16 @@ interface Plane {
   cool: Float32Array;
   down: Uint8Array;
 }
-export function spreadLight(
+interface LightStack {
+  closedS: Pick<Storeys, 'levels' | 'WH' | 'wall' | 'look'>;
+  atrium: Uint8Array;
+}
+function spreadLight(
   W: number,
   H: number,
   lv: number,
   kind: Uint8Array,
-  site: ReturnType<typeof exposure>,
+  site: LightStack,
   plane: Plane & { sky: Float32Array; open: Uint8Array },
   below?: Plane,
 ) {
@@ -367,4 +371,101 @@ export function spreadLight(
   }
   // Wall tops you can look down on (maps with storeys) are under the open sky.
   if (levels > 1) for (let k = 0; k < n; k++) if (!open[k]) sky[k] = 1;
+}
+
+// Both renderers supply their own light sources and surface colours.
+// Accumulate only one floor at a time and put the filtered layers side
+// by side for the shader's height lookup. No GPU resources are retained.
+export function bakeLayers(
+  W: number,
+  H: number,
+  site: LightStack,
+  fill: (
+    lv: number,
+    layer: Omit<Plane, 'down'> & { kind: Uint8Array; open: Uint8Array; sky: Float32Array },
+  ) => void,
+) {
+  const { levels, WH } = site.closedS;
+  const w = W * LM,
+    h = H * LM,
+    n = w * h;
+  const data = new Uint8Array(n * levels * 4);
+  // Only the previous floor contributes to an open shaft. Reuse both banks
+  // on taller maps instead of retaining a complete set of all five planes.
+  const bank = () => ({
+    warm: new Float32Array(n),
+    cool: new Float32Array(n),
+    down: new Uint8Array(n),
+  });
+  const planes = [bank()];
+  if (levels > 1) planes.push(bank());
+  const sky = new Float32Array(n),
+    open = new Uint8Array(n);
+  for (let lv = 0; lv < levels; lv++) {
+    const { warm, cool, down } = planes[lv & 1];
+    if (lv > 0) {
+      sky.fill(0);
+      open.fill(0);
+    }
+    if (lv > 1) {
+      warm.fill(0);
+      cool.fill(0);
+      down.fill(0);
+    }
+    /** 1 = floor, 2 = open air (lit from the storey below). */
+    const kind = new Uint8Array(WH);
+
+    fill(lv, { warm, cool, sky, open, kind });
+    spreadLight(
+      W,
+      H,
+      lv,
+      kind,
+      site,
+      { warm, cool, down, sky, open },
+      lv > 0 ? planes[(lv - 1) & 1] : undefined,
+    );
+    // Soften steps in the visibility of the indirect component.
+    // Keep the exact filter (including summation order at rounding
+    // boundaries). Only the outermost texels need a clipped kernel.
+    const blur = (src: Float32Array, x: number, z: number, k: number) => {
+      if (x > 0 && x + 1 < w && z > 0 && z + 1 < h) {
+        return (
+          (src[k - w - 1] +
+            src[k - w] +
+            src[k - w + 1] +
+            src[k - 1] +
+            src[k] * 2 +
+            src[k + 1] +
+            src[k + w - 1] +
+            src[k + w] +
+            src[k + w + 1]) /
+          10
+        );
+      }
+      let s = 0,
+        c = 0;
+      for (let j = -1; j <= 1; j++)
+        for (let i = -1; i <= 1; i++) {
+          const xx = x + i,
+            zz = z + j;
+          if (xx < 0 || zz < 0 || xx >= w || zz >= h) continue;
+          const wt = i === 0 && j === 0 ? 2 : 1;
+          s += src[zz * w + xx] * wt;
+          c += wt;
+        }
+      return s / c;
+    };
+    const tw = w * levels;
+    for (let z = 0; z < h; z++)
+      for (let x = 0; x < w; x++) {
+        const k = z * w + x,
+          o = (z * tw + lv * w + x) * 4;
+        data[o] = Math.round(sky[k] * 255);
+        data[o + 1] = Math.round(blur(warm, x, z, k) * 255);
+        data[o + 2] = Math.round(blur(cool, x, z, k) * 255);
+        data[o + 3] = 255 - down[k] * 85;
+      }
+  }
+  return data;
 }

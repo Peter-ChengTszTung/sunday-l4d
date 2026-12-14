@@ -155,6 +155,25 @@ export async function change(p: Player, fail = false, collect = false) {
   return swapped;
 }
 
+// Check the bound, live texture objects. Matching image dimensions alone
+// cannot catch a stale uniform from a retired scene. Hash outside the
+// switch timer and CPU profile, with no retained references to textures.
+const lightTables = (p: Player) =>
+  p.call<{ mode: string; tables: Record<string, string> }>(`
+  const d=engine.graphicsDevice;
+  const names=g.presentation==='classic'?['uLightMap']:['uLightMap','uFixtures','uLightGrid'];
+  const tables={};
+  for(const key of names){
+    const t=d.scope.resolve(key).getValue(), data=t?._levels?.[0];
+    if(!(data instanceof Uint8Array)||![...d.textures].includes(t)||
+       data.byteLength!==t.width*t.height*4||t.width<=1||t.height<=1)
+      throw Error('Missing or retired light table '+key);
+    const digest=await crypto.subtle.digest('SHA-256',data);
+    tables[key]=t.width+'x'+t.height+' '+Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
+  }
+  return {mode:g.presentation,tables};
+`);
+
 export async function repeated(
   page: CdpPage,
   url: string,
@@ -172,6 +191,8 @@ export async function repeated(
     'initial session',
   );
   await p.shot('start');
+  const first = await lightTables(p);
+  const tables = new Map([[first.mode, first.tables]]);
   // Exercise rollback *after* a complete candidate scene, including audio,
   // has been built. Then switch in each direction, keeping the same player.
   for (let i = -1; i < 2 * pairs; i++) {
@@ -186,8 +207,17 @@ export async function repeated(
       writeFileSync(join(dir, 'switch-' + i + '.cpuprofile'), JSON.stringify(await stop()));
       writeFileSync(join(dir, 'switch-' + i + '.json'), JSON.stringify(await browser()));
     }
+    const bound = await lightTables(p);
+    assert.equal(bound.mode, r.to);
+    const previous = tables.get(r.to);
+    if (previous)
+      assert.deepEqual(bound.tables, previous, 'Light tables changed on a warm handoff');
+    else tables.set(r.to, bound.tables);
     records.push(r);
-    writeFileSync(join(dir, 'switches.json'), JSON.stringify({ room, records }, null, 2) + '\n');
+    writeFileSync(
+      join(dir, 'switches.json'),
+      JSON.stringify({ room, records, lightTables: Object.fromEntries(tables) }, null, 2) + '\n',
+    );
     if (process.argv.includes('--retained') && (i === 3 || i === 2 * pairs - 1)) {
       const profiles = join('docs/reviews/sync/memory', basename(dir));
       mkdirSync(profiles, { recursive: true });
