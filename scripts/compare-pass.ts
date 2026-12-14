@@ -195,7 +195,7 @@ const install = `
           for(const copy of depth)copy.destroy();
           for(const m of materials.values())m.destroy();
         });
-      }else if(mode==='live'||mode==='wardrobe'||mode==='site'||mode==='lamps'||mode==='dormant'){
+      }else if(mode==='live'||mode==='wardrobe'||mode==='site'||mode==='brdf'||mode==='lamps'||mode==='dormant'){
         // Specialise only parameters constant over this held image.
         // In the live game, map, party and effect state can still change.
         const value=key=>d.scope.resolve(key).getValue();
@@ -207,6 +207,7 @@ const install = `
           if(mode==='live')code=src.replaceAll('uShadowStep.w','1.0');
           if(mode==='wardrobe'&&desc.uniqueName==='ToonHorde')
             code=src.replace('bool survivor=condition<0.;','const bool survivor=false;');
+          if(mode==='brdf')code=src.replace('vec3 h=normalize(v+l);','if(dot(n,l)<=0.)return vec3(0.); vec3 h=normalize(v+l);');
           if(mode==='site')code=src.replace('uniform float uTerrain;','const float uTerrain='+value('uTerrain')+'.;');
           if(mode==='dormant')code=src.replace('uniform int uHeatCount;','const int uHeatCount=0;');
           if(mode==='lamps'){
@@ -226,6 +227,17 @@ const install = `
           m.setDefine('INLAND',false);m.update();
           active.push(()=>{m.setDefine('INLAND',true);m.update()});
         }
+      }else if(mode==='fullWalls'){
+        // Reverse only the program on architecture. Every mesh keeps its
+        // original draw position in the solid bucket, including tied faces.
+        let count=0;
+        for(const [m,{desc,ceil}] of surfaces){
+          if(!m.getDefine('ARCHITECTURE'))continue;
+          if(ceil!==0||desc.uniqueName!=='Toon')throw Error('Unexpected architecture draw');
+          active.push(()=>{m.setDefine('ARCHITECTURE',true);m.update()});
+          m.setDefine('ARCHITECTURE',false);m.update();count++;
+        }
+        if(!count)throw Error('No architecture draws');
       }else if(mode==='fullPlanes'){
         // Restore the general material on the exact same geometry and
         // depth runs. Keep the chapter, painted surface and light fields.
@@ -269,8 +281,8 @@ const install = `
         // along with its calculation. Contrast a flat fill against one
         // that consumes all the normal vertex attributes, then the actual
         // finish and lighting separately. These differences aren't additive.
-        const [,level,group]=mode.match(/^(flat|inputs|bare|finish)(Actor|Stock|Hand|Floor|Wall)$/);
-        const name={Actor:'ToonHorde',Stock:'Scenery',Hand:'FirstPerson',Floor:'ToonTex',Wall:'Toon'}[group];
+        const [,level,group]=mode.match(/^(flat|inputs|bare|finish)(Actor|Partner|Stock|Hand|Floor|Wall)$/);
+        const name={Actor:'ToonHorde',Partner:'ToonParts',Stock:'Scenery',Hand:'FirstPerson',Floor:'ToonTex',Wall:'Toon'}[group];
         for(const [m,{desc}] of surfaces){
           if(desc.uniqueName!==name)continue;
           active.push(()=>{m.shaderDesc=desc;m.update()});
@@ -283,10 +295,10 @@ const install = `
           if(level==='finish'||level==='inputs'){
             const at=src.indexOf(level==='finish'?'float day=uClimate.x;':'const float actor=');
             if(at===-1)throw Error('No diagnostic cutoff for '+mode);
-            const extra={Actor:'+vWear',Stock:'+vModelView+vLot.xyx+vTint',Floor:'+vUv.xyx'}[group]||'';
+            const extra={Actor:'+vWear',Partner:'+vWear',Stock:'+vModelView+vLot.xyx+vTint',Floor:'+vUv.xyx'}[group]||'';
             const signal=level==='finish'?
               'albedo + specular + n*.05 + vec3(ao,scatterSkin,rough)'+
-              (m.defines.get('PLANE_CEIL')===undefined?' + vec3(emit,coat,translucent)':''):
+              (m.defines.get('PLANE_CEIL')===undefined&&!m.getDefine('ARCHITECTURE')?' + vec3(emit,coat,translucent)':''):
               'vN+vW+vBind+vBindNormal+vC+vSurface'+extra;
             code=src.slice(0,at)+'gl_FragColor=vec4(.21+.36*fract('+signal+'),1.); }\\n#endif';
           }
@@ -436,8 +448,13 @@ const install = `
     engine.autoRender=true;
     return {peak:max,rms:Math.sqrt(delta/(3*d.width*d.height)),pixels:changed,lit};
  };
+ // CSS notices and the centre flash can fade while the framebuffer
+ // is frozen. Hold the time of each active animation across the PNGs.
+ const animations=document.getAnimations().filter(a=>a.playState==='running');
+ for(const a of animations)a.pause();
  q.experiment={image,trial,dispose(){
     clean();reference=null;
+    for(const a of animations)if(a.playState==='paused')a.play();
     engine.autoRender=auto;q.frozen=frozen;
     g.net.onMessage=network;
     if(gpu)gpu.enabled=enabled;
@@ -450,6 +467,7 @@ const install = `
  return {msaa:roots.map(r=>[r.width,r.height,r.samples]),materials:[...surfaces.values()].map(({desc})=>desc.uniqueName),
    leafAniso:atlas?.anisotropy,actors:g.horde?.bodies??0,stockDepth:depthPass.length,combinedResolve:roots.every(r=>!r.autoResolve),
    cameraConstant:[...surfaces.values()].some(s=>s.constant),
+   wallShader:[...surfaces.keys()].some(m=>m.getDefine('ARCHITECTURE')),
    planeShader:[...surfaces.keys()].some(m=>m.getDefine('PLANE_CEIL')),
    partnerDepth:world.meshInstances.filter(mi=>mi.visible&&mi.material?.shaderDesc?.uniqueName==='PartnerDepth').length,
    beamGate:[...surfaces.values()].some(s=>s.desc.fragmentGLSL.includes('if(power>0.){'))};
@@ -469,6 +487,7 @@ export async function comparePass(p: Player, scene: string, options: string) {
           'beam',
           'ceiling',
           'fullPlanes',
+          'fullWalls',
           'hands',
           'partners',
           'shell',
@@ -483,12 +502,13 @@ export async function comparePass(p: Player, scene: string, options: string) {
           'site',
           'general',
           'lamps',
+          'brdf',
           'dormant',
           'outfit',
           'cluster',
           'sky',
           'one',
-          ...['Actor', 'Stock', 'Floor', 'Hand', 'Wall'].flatMap((k) =>
+          ...['Actor', 'Partner', 'Stock', 'Floor', 'Hand', 'Wall'].flatMap((k) =>
             ['flat', 'inputs', 'bare', 'finish'].map((f) => f + k),
           ),
           'linear12',
