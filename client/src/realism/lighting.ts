@@ -471,8 +471,8 @@ ${foliage ? plantMask : ''}
   uniform vec2 uShadeY;
   uniform float uShadeIn;
   uniform float uShadeK;
-  ${projectedCloud}
   ${fogSource}
+  ${projectedCloud}
   ${sources}
   ${brdf}
   ${!inst && !actor && !equipment && !uv ? '#define WOODLAND\n' + treeLine : ''}

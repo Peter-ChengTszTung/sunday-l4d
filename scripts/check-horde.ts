@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import type * as PC from 'playcanvas';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -779,35 +779,52 @@ const HEAD_FS =
   '#version 300 es\n#define varying in\n#define texture2D texture\nprecision highp float;\nout highp vec4 pc_fragColor;\n#define gl_FragColor pc_fragColor\n';
 if (spawnSync('glslangValidator', ['--version']).status === 0) {
   const dir = mkdtempSync(join(tmpdir(), 'horde-glsl-'));
-  for (const [name, m] of [
+  const variants = [
+    ['solid', gfx.toonMat],
+    ['floor', gfx.toonTexMat],
+    ['ceiling', gfx.ceilMat],
+    ['decal', gfx.makeDecal()],
+    ['shellDepth', gfx.shellSurface],
+    ['floorDepth', gfx.floorSurface],
+    ['hands', gfx.toonVM],
+    ['handDepth', gfx.handSurface],
+    ['scenery', gfx.sceneryMat],
+    ['sceneryDepth', gfx.scenerySurface],
+    ['foliage', gfx.foliageMat],
     ['hordeDepth', gfx.hordeSurface],
     ['toonHorde', gfx.hordeToonMat],
     ...Array.from(gfx.hordeFinishes, ([tag, m]) => ['toonHorde' + tag, m] as const),
     ['inkHorde', gfx.hordeInkMat],
     ['toonParts', gfx.toonPartsMat],
+    ['partnerDepth', gfx.partnerSurface],
     ['inkParts', gfx.outlinePartsMat],
     ['shadowInst', gfx.makeUnlitInst(0.38)],
-  ] as const) {
-    const d = m.shaderDesc!;
-    for (const [ext, src] of [
-      ['vert', HEAD_VS + d.vertexGLSL],
-      [
-        'frag',
-        HEAD_FS +
-          (m.defines.get('FIXED_FINISH')
-            ? '#define FIXED_FINISH ' + m.defines.get('FIXED_FINISH') + '\n'
-            : '') +
-          d.fragmentGLSL,
-      ],
-    ] as const) {
-      const f = join(dir, `${name}.${ext}`);
-      writeFileSync(f, src);
-      const r = spawnSync('glslangValidator', [f], { encoding: 'utf8' });
-      if (r.status !== 0) fail(`${name}.${ext} does not compile:\n${r.stdout}`);
+  ] as const;
+  let compiled = 0;
+  try {
+    for (const [name, m] of variants) {
+      const d = m.shaderDesc!;
+      // Include the engine's material defines in both stages. Some variants
+      // share a shader name but use different constant surface families.
+      const defines = Array.from(m.defines, ([key, v]) => '#define ' + key + ' ' + v + '\n').join(
+        '',
+      );
+      const vertex = join(dir, name + '.vert');
+      const fragment = join(dir, name + '.frag');
+      writeFileSync(vertex, HEAD_VS + defines + d.vertexGLSL);
+      writeFileSync(fragment, HEAD_FS + defines + d.fragmentGLSL);
+      const r = spawnSync('glslangValidator', ['-l', vertex, fragment], { encoding: 'utf8' });
+      if (r.status !== 0)
+        fail(name + ' does not compile and link:\n' + (r.error ?? r.stdout + r.stderr));
+      else ++compiled;
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
   console.log(
-    'shaders: horde toon, horde ink, parts toon, parts ink and instanced shadow compile as GLSL ES 3.00',
+    'shaders:',
+    compiled + '/' + variants.length,
+    'programs compiled and linked as GLSL ES 3.00',
   );
 } else console.log('shaders: glslangValidator not installed, not compiled');
 
