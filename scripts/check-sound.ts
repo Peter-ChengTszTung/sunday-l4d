@@ -22,6 +22,55 @@ import { getLevel, CHAPTERS } from '../shared/chapters';
 import { Bank } from '../client/src/sound/bank';
 import { F, type Level } from '../shared/level';
 
+import { VoiceTails } from '../client/src/voice-tails';
+
+// One compound sound, two ear paths, and overlapping sources. Use the
+// audio clock to exercise suspension and a new hold during the decay.
+{
+  const tails = new VoiceTails(),
+    clock = { currentTime: 1 };
+  let ends = 0,
+    outs = 0,
+    stops = 0,
+    disconnected = 0;
+  const edge = () => ({ disconnect: () => outs++ }) as unknown as AudioNode;
+  const route = [edge(), edge()],
+    g = edge();
+  function add() {
+    const source = {
+      disconnect: () => disconnected++,
+      stop: () => stops++,
+      context: clock,
+    } as unknown as AudioScheduledSourceNode;
+    tails.track(source, g, route, () => ends++);
+    return source;
+  }
+  const a = add(),
+    b = add();
+  a.onended!(new Event('ended'));
+  clock.currentTime += 1;
+  tails.tick(clock.currentTime);
+  assert.equal(outs, 0);
+  b.onended!(new Event('ended'));
+  for (let i = 0; i < 300; i++) tails.tick(clock.currentTime);
+  tails.tick(2.15);
+  assert.equal(outs, 0);
+  clock.currentTime = 2.15;
+  const c = add();
+  tails.tick(2.2);
+  assert.equal(outs, 0);
+  clock.currentTime = 2.25;
+  c.onended!(new Event('ended'));
+  tails.tick(2.4);
+  assert.equal(outs, 0);
+  tails.tick(2.42);
+  assert.deepEqual([outs, ends, disconnected, stops], [3, 3, 3, 0]);
+  const d = add();
+  tails.clear();
+  tails.clear();
+  assert.equal(d.onended, null);
+  assert.deepEqual([outs, ends, disconnected, stops], [6, 3, 4, 1]);
+}
 const { sqrt, abs, max } = Math;
 const hashes = new Set<string>();
 let seconds = 0;

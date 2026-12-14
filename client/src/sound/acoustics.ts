@@ -197,6 +197,7 @@ export class PointSource {
   // transients keep the position they had at the instant of emission.
   actor?: { tx: number; ty: number; tz: number };
   readonly input: BiquadFilterNode;
+  readonly outlets: readonly AudioNode[];
   private send: GainNode;
   private direct: GainNode;
   private ears?: Ear[];
@@ -225,10 +226,12 @@ export class PointSource {
     if (!detailed) {
       this.pan = c.createStereoPanner();
       dry.connect(this.pan).connect(route.dry);
+      this.outlets = [this.pan, send];
       return;
     }
     const merge = c.createChannelMerger(2);
     merge.connect(route.dry);
+    this.outlets = [merge, send];
     this.ears = [-1, 1].map((side, i) => {
       const shade = c.createBiquadFilter(),
         delay = c.createDelay(0.002),
@@ -244,7 +247,7 @@ export class PointSource {
     if (++this.voices === 1) this.live.add(this);
   }
   release() {
-    // AudioContext keeps the last few milliseconds of the delay tail alive.
+    // VoiceTails retains both outputs until sound has passed through the ear delays.
     if (--this.voices === 0) this.live.delete(this);
   }
   tick(l: ListenerPose, now: number, test: Blocked | null, initial = false) {

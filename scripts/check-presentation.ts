@@ -79,6 +79,7 @@ for (const name of [
   'hud-status',
   'viewport',
   'audio-output',
+  'voice-tails',
 ]) {
   const contract = find('/src/' + name + '.ts');
   assert(

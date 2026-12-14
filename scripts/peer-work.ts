@@ -4,9 +4,9 @@
 import assert from 'node:assert/strict';
 import type { Party } from './party';
 
-// The three reduced graphs are diagnostic controls only. They have no
+// The reduced graphs are diagnostic controls only. They have no
 // game or benchmark-runner switch and cannot count as normal play.
-export type PeerCost = false | 'cpu' | 'audio' | 'oneMix' | 'dry' | 'noVoices';
+export type PeerCost = false | 'cpu' | 'audio' | 'oneMix' | 'dry' | 'noVoices' | 'buses';
 export function peerTrial(name: string, bare: boolean): PeerCost {
   if (!name) return bare ? 'cpu' : false;
   if (
@@ -14,7 +14,8 @@ export function peerTrial(name: string, bare: boolean): PeerCost {
     name === 'audio' ||
     name === 'oneMix' ||
     name === 'dry' ||
-    name === 'noVoices'
+    name === 'noVoices' ||
+    name === 'buses'
   )
     return name;
   throw Error('Unknown peer cost probe ' + name);
@@ -35,7 +36,13 @@ export async function isolateAudio(group: Party, monitor: number, test: PeerCost
        restore.push(()=>a.connect(b));
     };
     if(q.restoreOutput)throw Error('Nested mix tests');
-    if(plan==='oneMix'){
+    if(plan==='buses'){
+       for(const g of s.guards){
+         if(['master','out'].includes(g.bus))continue;
+         if(!g.node)throw Error('No guard '+g.bus);
+         cut(g.from,g.node);
+       }
+    }else if(plan==='oneMix'){
        if(${i !== monitor})cut(s.outputNode||s.lim,s.ctx.destination);
     }else {
        const except=plan==='dry'?['verb']:['world','ui'];
@@ -64,6 +71,7 @@ function summarise(raw: unknown[]) {
     name: string;
     pid: number;
     tid: number;
+    ts: number;
     dur?: number;
     tdur?: number;
     args?: { name?: string };
@@ -76,9 +84,13 @@ function summarise(raw: unknown[]) {
   }
   const work = new Map<string, number[]>();
   const render: number[] = [];
+  const calls: [number, number][] = [];
   for (const e of events) {
     if (!e.dur) continue;
-    if (e.name === 'AudioDestination::RequestRender' && e.tdur !== undefined) render.push(e.tdur);
+    if (e.name === 'AudioDestination::RequestRender' && e.tdur !== undefined) {
+      render.push(e.tdur);
+      calls.push([e.ts, e.tdur]);
+    }
     const id =
       (names.get(e.pid) ?? e.pid) +
       ' / ' +
@@ -95,7 +107,17 @@ function summarise(raw: unknown[]) {
   const ms = (v: number) => Math.round(v) / 1000;
   render.sort((a, b) => a - b);
   const percentile = (p: number) => ms(render[Math.floor(render.length * p)] ?? 0);
+  // Percentage of a CPU core over time, including a partial last bin.
+  // A growing silent graph can be expensive between GC cycles even if
+  // the mean voice count and average callback time look unremarkable.
+  const coreBySecond: number[] = [];
+  calls.sort((a, b) => a[0] - b[0]);
+  for (const [time, cpu] of calls) {
+    const i = Math.floor((time - calls[0][0]) / 1e6);
+    coreBySecond[i] = (coreBySecond[i] ?? 0) + cpu;
+  }
   return {
+    coreBySecond: coreBySecond.map((v) => Math.round(v / 10000)),
     callbacks: render.length,
     callbackCpuMs: [percentile(0.5), percentile(0.95), percentile(0.99)],
     events: raw.length,

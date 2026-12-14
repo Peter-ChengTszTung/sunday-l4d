@@ -1,3 +1,4 @@
+import { VoiceTails } from './voice-tails';
 import { AudioOutput, type Bus, type Trip, type AudioHandoff } from './audio-output';
 import { register, roll } from './fair-music';
 // All sound is synthesised with WebAudio — no asset files to ship.
@@ -287,6 +288,7 @@ export class Sfx {
   /** Where helper voices connect and a pitch multiplier; both are set for the duration of `emit`. */
   private out!: AudioNode;
   private pj = 1;
+  private readonly tails = new VoiceTails();
   private voices = 0;
   private lis: Listener = {
     x: 0,
@@ -802,6 +804,8 @@ export class Sfx {
   /** Stop and drop the current graph's long-lived parts (beds, belly, radio, reload foley) and unhook it from the output. */
   private teardown(): void {
     if (!this.ctx) return;
+    this.tails.clear();
+    this.voices = 0;
     const stop = (s: AudioScheduledSourceNode): void => {
       try {
         s.stop();
@@ -1055,15 +1059,15 @@ export class Sfx {
     return g;
   }
 
-  private track(s: AudioScheduledSourceNode): void {
+  private track(s: AudioScheduledSourceNode, terminal?: AudioNode): void {
     const e = this.epoch,
       point = this.emitting;
     point?.hold();
     this.voices++;
-    s.onended = () => {
+    this.tails.track(s, terminal, point?.outlets, () => {
       point?.release();
       if (e === this.epoch && this.voices > 0) this.voices--;
-    };
+    });
   }
 
   /** Emit a generated take through the current event and its guard chain. */
@@ -1097,14 +1101,16 @@ export class Sfx {
       level.gain.linearRampToValueAtTime(0, at + len);
     }
     s.connect(level);
+    let end: AudioNode = level;
     if (pan !== undefined && !this.emitting) {
       const p = c.createStereoPanner();
       p.pan.value = clip(pan, -1, 1);
       level.connect(p).connect(this.out);
+      end = p;
     } else level.connect(this.out);
     s.start(at);
     if (contour) s.stop(at + Math.max(0.038, contour.duration + 0.005));
-    this.track(s);
+    this.track(s, end);
     return s;
   }
 
@@ -1147,7 +1153,7 @@ export class Sfx {
     o.connect(g);
     o.start(t);
     o.stop(t + attack + decay + 0.05);
-    this.track(o);
+    this.track(o, g);
     return o;
   }
 
@@ -1179,7 +1185,7 @@ export class Sfx {
     s.connect(f).connect(g);
     s.start(t, Math.random() * 0.5);
     s.stop(t + attack + decay + 0.05);
-    this.track(s);
+    this.track(s, g);
     return s;
   }
 
@@ -1285,7 +1291,7 @@ export class Sfx {
     s.connect(f).connect(g);
     s.start(t, Math.random() * 2);
     s.stop(t + dur + 0.05);
-    this.track(s);
+    this.track(s, g);
   }
 
   /** A gain that rises over `attack`, holds for `hold` s, then dies over `release` (`env` with a sustain). */
@@ -1359,7 +1365,7 @@ export class Sfx {
     } else f.connect(g);
     s.start(t, Math.random() * 0.5);
     s.stop(end + 0.05);
-    this.track(s);
+    this.track(s, g);
   }
 
   /**
@@ -1407,7 +1413,7 @@ export class Sfx {
     vib.start(t);
     o.stop(end + 0.05);
     vib.stop(end + 0.05);
-    this.track(o);
+    this.track(o, g);
   }
 
   /** Wood or rope under load: a slow stick-slip buzz (f0 → f1 pulses a second) through a narrow resonance at `fc`. */
@@ -1440,7 +1446,7 @@ export class Sfx {
     o.connect(bp).connect(this.gain(3, g));
     o.start(t);
     o.stop(end + 0.05);
-    this.track(o);
+    this.track(o, g);
   }
 
   // ------------------------------------------------------------------ chapter 5 helpers
@@ -1539,7 +1545,7 @@ export class Sfx {
     o.connect(g);
     o.start(t);
     o.stop(t + len + 0.05);
-    this.track(o);
+    this.track(o, g);
   }
   /**
    * An electric alarm bell held `hold` s: a small gong at `f` (inharmonic partials) hammered `rate` times a second,
@@ -1575,7 +1581,7 @@ export class Sfx {
       o.connect(this.gain(k, am));
       o.start(t);
       o.stop(end);
-      this.track(o);
+      this.track(o, g);
     }
   }
   /** A siren whooping `f0` → `f1` `rate` times a second for `hold` s. */
@@ -1601,7 +1607,7 @@ export class Sfx {
     lfo.start(t);
     o.stop(end);
     lfo.stop(end);
-    this.track(o);
+    this.track(o, g);
   }
   /** A steel fuel drum knocked: a low hollow body (about 110 Hz) and two ringing panels. */
   private drumKnock(vol: number, when = 0): void {
@@ -1864,6 +1870,7 @@ export class Sfx {
     this.srcY = null; // an `at` whose sound never emitted must not leak into a later one
     this.lis = l;
     if (!this.ctx) return;
+    this.tails.tick(this.ctx.currentTime);
     if (this.mapScene !== this.scene) {
       if (this.mapScene !== -99) this.mapChanged();
       this.mapScene = this.scene;
@@ -2013,7 +2020,7 @@ export class Sfx {
     const slosh = this.bedNoise('bandpass', 360, 3, 0.1, out, srcs);
     this.lfo(slosh.f.frequency, 0.5, 160, srcs);
     this.lfo(slosh.g.gain, 0.8, 0.06, srcs);
-    for (const s of srcs) this.track(s);
+    for (const s of srcs) this.track(s, out);
     this.belly = { out, srcs };
     this.bellyBeatT = 0.3;
   }
@@ -3400,7 +3407,7 @@ export class Sfx {
       o.connect(lp);
       o.start(t);
       o.stop(t + hold + rel + 0.05);
-      this.track(o);
+      this.track(o, g);
     }
   }
   /**
@@ -4726,7 +4733,7 @@ export class Sfx {
     this.lfo(hum.o.frequency, 0.4, 2.5, srcs);
     const fizz = this.bedNoise('bandpass', 5400, 2, 0.0025, trem, srcs);
     this.lfo(fizz.g.gain, 13, 0.0017, srcs);
-    for (const s of srcs) this.track(s);
+    for (const s of srcs) this.track(s, out);
     this.buzzBed = { out, srcs, hum: hum.o, ending: false };
   }
   private buzzOff(tc: number): void {
@@ -4822,7 +4829,7 @@ export class Sfx {
     srcs.push(knock);
     // Tyres on the road, only while it rolls.
     const road = this.bedNoise('lowpass', 420, 0.7, 0, out, srcs).g;
-    for (const s of srcs) this.track(s);
+    for (const s of srcs) this.track(s, out);
     const e: Engine = {
       x: 0,
       z: 0,
@@ -5374,7 +5381,7 @@ export class Sfx {
       pumpLP.frequency.value = 260;
       pumpLP.connect(this.gain(0.08, out));
       this.bedTone('sawtooth', 92, 1, pumpLP, srcs);
-      for (const s of srcs) this.track(s);
+      for (const s of srcs) this.track(s, out);
       j = {
         x: pos?.[0] ?? this.lis.x,
         z: pos?.[1] ?? this.lis.z,
@@ -5565,7 +5572,7 @@ export class Sfx {
     this.bedTone('sine', 261.6, 0.14, humLP, srcs);
     const spokes = this.bedNoise('bandpass', 160, 1.5, 0.08, out, srcs);
     this.lfo(spokes.g.gain, 0.45, 0.035, srcs);
-    for (const s of srcs) this.track(s);
+    for (const s of srcs) this.track(s, out);
     this.ferrisLoop = { out, lp, pan, dry, send, srcs, seen: now, x, y, z, local };
     this.ferrisCreakT = 0.4;
   }
@@ -5609,7 +5616,7 @@ export class Sfx {
     const shimmer = this.gain(0, out);
     const sh = this.bedTone('triangle', 880, 0.03, shimmer, srcs);
     this.lfo(sh.o.frequency, 4.2, 12, srcs);
-    for (const s of srcs) this.track(s);
+    for (const s of srcs) this.track(s, out);
     this.quietDrone = { out, lp, pulse, shimmer, srcs };
   }
   private quietDroneOff(tc = 0.2): void {
@@ -6063,7 +6070,7 @@ export class Sfx {
     }
     // Safety: never outlive the line by long, even if the HUD stalls.
     for (const src of srcs) src.stop(end + 1.5);
-    for (const src of srcs) this.track(src);
+    for (const src of srcs) this.track(src, out);
     this.line = { out, srcs, voice, reading };
     const g = this.talk.gain;
     g.cancelScheduledValues(now);
