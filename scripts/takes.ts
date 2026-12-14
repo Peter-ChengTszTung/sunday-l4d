@@ -281,33 +281,54 @@ async function cover(p: Player, side: number, duration: number) {
   }
 }
 
-// Play the original opening at normal difficulty with unmodified server
-// pacing. Pick up the two supplies, answer Dispatch and exit by the shutter.
+// Play Suds & Bubbles at normal difficulty with unmodified server pacing.
+// Take opposite ends of the washer row, meet at the radio and leave east.
 async function opening(pair: Team) {
   const [a, b] = pair;
-  await both(pair, (p, i) => turn(p, i ? -1.688 : -1.803, -0.198, 568));
+  const map = getLevel(0).def;
+  const radio = map.steps[0].at!;
+  const supplies = map.pickups
+    .filter(
+      (p) => p.kind === 'smg' && p.y === radio.y && Math.hypot(p.x - radio.x, p.z - radio.z) < 5,
+    )
+    .sort((l, r) => l.x - r.x);
+  assert.equal(supplies.length, pair.length, 'two SMGs by the CB radio');
+  await both(pair, (p, i) => turn(p, i ? -2.55 : -2.978, -0.198, 568));
   return async (cue: Cue) => {
     await wait(786);
-    await both(pair, (p, i) => walk(p, i ? 52.61 : 56.6, i ? 20.54 : 20.57, -0.39, 515));
+    await Promise.all([walk(a, 16.85, 23.24, -0.233, 464), walk(b, 25.53, 17.94, -0.174, 548)]);
+    await both(pair, (p, i) => walk(p, supplies[i].x, supplies[i].z, -0.59, 515));
     await cue('supplies');
     await both(pair, (p) => p.key('KeyE'));
     await both(pair, (p) => p.until('m.primary>=0', 'supply pickup'));
-    await wait(840);
-    await Promise.all([turn(a, 0.987, -0.189, 1015), walk(b, 56.94, 14.91, -0.149, 716)]);
-    await turn(b, 0, -0.242, 454);
+    await wait(685);
+    // The new street has sleepers just behind the east shutter. Post a
+    // lookout before answering and cover the exit while Ren moves up.
+    await Promise.all([
+      walk(a, 26.42, 23.42, -0.088, 665),
+      walk(b, radio.x + 1.51, radio.z, -0.149, 716),
+    ]);
+    await Promise.all([walk(a, 27.2, 16.74, -0.061, 471), turn(b, 1.308, -0.242, 774)]);
+    await turn(a, -1.646, -0.059, 505);
     await cue('radio');
     await b.key('KeyE');
     await both(pair, (p) => p.until('g.state().step===1&&(g.state().doors&1)', 'radio answers'));
-    await wait(312);
-    await Promise.all([walk(a, 44.8, 13.17, -0.088, 665), turn(b, 1.67, -0.071, 882)]);
     await cue('shutter');
-    await Promise.all([walk(a, 34.15, 12.746, -0.036, 419), walk(b, 37.62, 15.12, -0.049, 361)]);
+    await Promise.all([
+      cover(a, 0, 2019),
+      walk(b, 27.4, 18.7, -0.071, 496).then(() => turn(b, -1.502, -0.071, 321)),
+    ]);
+    await both(pair, (p, i) => cover(p, i, 2917));
+    await both(pair, (p) => p.key('KeyR'));
+    await Promise.all([walk(a, 33.56, 17.25, -0.043, 419), walk(b, 32.31, 18.89, -0.049, 361)]);
+    await both(pair, (p, i) => cover(p, i, 1950));
+    await Promise.all([walk(a, 47.85, 17.52, -0.036, 419), walk(b, 43.62, 18.73, -0.049, 361)]);
     await cue('avenue');
-    await Promise.all([turn(a, 2.22, -0.043, 439), turn(b, 1.993, -0.036, 408)]);
+    await Promise.all([turn(a, -3.015, -0.043, 439), turn(b, -2.912, -0.036, 408)]);
     await both(pair, (p, i) => cover(p, i, 4586));
     await cue('street');
     await both(pair, (p) => p.key('KeyR'));
-    await Promise.all([walk(a, 27.62, 18.38, -0.091, 448), walk(b, 31.76, 20.1, -0.068, 458)]);
+    await Promise.all([walk(a, 50.62, 25.38, -0.091, 448), walk(b, 46.76, 24.1, -0.068, 458)]);
     await both(pair, (p, i) => turn(p, i ? 3.327 : 2.927, -0.035, i ? 459 : 596));
     await both(pair, (p) => move(p, 'KeyW', true));
     await wait(927);
@@ -329,7 +350,7 @@ async function aid(pair: Team) {
   await a.call('g.jump(1)');
   await both(pair, (p) => p.until('g.state().step===1', 'stand clear of the shutter'));
   await both(pair, async (p, i) => {
-    await p.call(`await frames(24);Object.assign(m,{x:${i ? 27.53 : 25.84},z:${i ? 24.6 : 30.15},gy:0,y:0,jy:0,yaw:${i ? 2.85 : -0.301},pitch:-.077});
+    await p.call(`await frames(24);Object.assign(m,{x:${i ? 47.53 : 45.84},z:${i ? 18.6 : 24.15},gy:0,y:0,jy:0,yaw:${i ? 2.85 : -0.301},pitch:-.077});
      if(${i})g.give(${WEAPONS.findIndex((w) => w.id === 'smg')});await frames(29)`);
     await p.key('KeyW');
     await p.call('await frames(101)');
@@ -337,7 +358,7 @@ async function aid(pair: Team) {
   await a.call('g.cheat({god:false})');
   await wait(253);
   return async (cue: Cue) => {
-    await a.call(`for(let i=0;i<8;i++)g.spawn(0,24.76+i*.679,48.92+Math.sin(i*8.814));`);
+    await a.call(`for(let i=0;i<8;i++)g.spawn(0,44.76+i*.679,42.92+Math.sin(i*8.814));`);
     await both(pair, (p) => p.until('g.zeds.size>=7', 'approaching walkers'));
     await cue('patrol');
     await wait(658);
