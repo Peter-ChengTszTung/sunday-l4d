@@ -30,6 +30,8 @@ export interface AABB {
 }
 
 export interface EvalPart {
+  /** Semantic paint key before palette inheritance and per-skin overrides. */
+  slot?: string;
   kind: PrimKind;
   pos: [number, number, number];
   /** Rotation in radians [rx, ry, rz]. */
@@ -303,6 +305,35 @@ function isRef(n: BlueprintNode): n is RefPart {
   return 'ref' in n;
 }
 
+/** City buses and depot trucks have a 4.04 m template with a +Z cab.
+ * Insert the extra wheelbase through the middle of the chassis. Sliding
+ * both end assemblies preserves round tyres and legible plates at 8–12 m. */
+function coachBody(parts: EvalPart[], length: number) {
+  const extra = (length - 0.5 - 4.04) * 0.5;
+  if (extra <= 0) return;
+  const shift = (z: number) => extra * Math.max(-1, Math.min(1, z / 0.72));
+  for (const pt of parts) {
+    if (pt.from && pt.to) {
+      pt.from[2] += shift(pt.from[2]);
+      pt.to[2] += shift(pt.to[2]);
+      const r = pt.r ?? 0;
+      pt.aabb.min[2] = Math.min(pt.from[2], pt.to[2]) - r;
+      pt.aabb.max[2] = Math.max(pt.from[2], pt.to[2]) + r;
+      continue;
+    }
+    const span =
+      (pt.kind === 'box' || pt.kind === 'prism' || pt.kind === 'glow') &&
+      pt.size[2] > 1.6 &&
+      pt.pos[2] - pt.size[2] / 2 < 0 &&
+      pt.pos[2] + pt.size[2] / 2 > 0;
+    const offset = span ? 0 : shift(pt.pos[2]);
+    if (span) pt.size[2] += 2 * extra;
+    pt.pos[2] += offset;
+    pt.aabb.min[2] += span ? -extra : offset;
+    pt.aabb.max[2] += span ? extra : offset;
+  }
+}
+
 /**
  * Purely evaluate a PropBlueprint into flat local-space parts with exact AABBs & triangle counts.
  * `propType` and `propLen` (metres along the long axis) are used for `fitHeight`, `tileStep`, and `repeat: { axis: 'length' }`.
@@ -563,9 +594,14 @@ export function evalBlueprint(
           maxTop = Math.max(maxTop, aabb.max[1]);
           parts.push({
             kind: node.kind,
+            slot:
+              typeof node.color === 'string' && node.color.startsWith('$')
+                ? node.color.slice(1)
+                : undefined,
             pos: [px, py, pz],
             rot: [rx, ry, rz],
-            size: sz,
+            // Mirrored and repeated parts receive independent dimensional fitting.
+            size: [...sz],
             from,
             to,
             r:
@@ -604,10 +640,14 @@ export function evalBlueprint(
   if (tileCount > 1 && bp.tileStep) {
     const alongX = Boolean(bp.faceOpen);
     const tileAttach = attach.filter(
-      (n) => isRef(n) || (n.kind !== 'sign' && n.kind !== 'blink' && n.kind !== 'halo' && n.kind !== 'fog'),
+      (n) =>
+        isRef(n) ||
+        (n.kind !== 'sign' && n.kind !== 'blink' && n.kind !== 'halo' && n.kind !== 'fog'),
     );
     const centerAttach = attach.filter(
-      (n) => !isRef(n) && (n.kind === 'sign' || n.kind === 'blink' || n.kind === 'halo' || n.kind === 'fog'),
+      (n) =>
+        !isRef(n) &&
+        (n.kind === 'sign' || n.kind === 'blink' || n.kind === 'halo' || n.kind === 'fog'),
     );
     for (let i = 0; i < tileCount; i++) {
       const off = (i - (tileCount - 1) / 2) * bp.tileStep;
@@ -619,6 +659,10 @@ export function evalBlueprint(
     }
   } else {
     evalList(bp, [...bp.parts, ...attach], slots, [0, 0, 0], [1, 1, 1], [0, 0, 0], 1);
+  }
+
+  if (opts.propLen && (bp.id === 'transit_vehicle_kit' || bp.id === 'dead_shuttle')) {
+    coachBody(parts, opts.propLen);
   }
 
   // Compute aggregate solid AABB
