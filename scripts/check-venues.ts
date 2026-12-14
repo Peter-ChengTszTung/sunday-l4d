@@ -16,7 +16,7 @@ import {
 } from '../client/src/realism/venues';
 await import('./headless');
 const { storeysOf } = await import('../client/src/worldkit');
-const { closedStoreys } = await import('../client/src/sidedoors');
+const { closedStoreys } = await import('../client/src/closed-storeys');
 const { wallCaps, ceilingUnder } = await import('../client/src/areas');
 const { counters } = await import('../client/src/dressing/counters');
 const { supplyRuns } = await import('../client/src/dressing/refuge');

@@ -69,6 +69,7 @@
     "check:blueprints": "tsx scripts/check-blueprints.ts",
     "check:blueprint-views": "tsx scripts/check-blueprint-views.ts",
     "check:door-views": "tsx scripts/check-door-views.ts",
+    "check:side-views": "tsx scripts/check-side-views.ts",
     "check:infrastructure": "tsx scripts/check-infrastructure.ts",
     "check:prop-views": "tsx scripts/check-prop-views.ts",
     "check:prefabs": "tsx scripts/check-prefabs.ts",

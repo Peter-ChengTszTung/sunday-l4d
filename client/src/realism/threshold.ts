@@ -6,11 +6,10 @@ import { M, tint, type Paint } from './forge';
 import { ink, brass, iron, chalk, sides } from './supply';
 import { oxide } from './workshop';
 import { chevrons } from './closures';
-import type { DoorStyle } from '../sidedoor-style';
+import { jambWidth, slabHeight, type DoorStyle } from '../side-role';
+export { jambWidth, slabHeight } from '../side-role';
 const { min, ceil } = Math;
 const dye = (c: number): Paint => [c, M.dye];
-export const jambWidth = 0.16,
-  slabHeight = 3.2;
 function casing(
   f: Construction,
   c: Paint,

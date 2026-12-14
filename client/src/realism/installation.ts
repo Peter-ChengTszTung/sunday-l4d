@@ -15,7 +15,7 @@ import { fitTheatres } from '../dressing/auditorium';
 import { auditorium } from './picturehouse';
 // A visual plan of the electrical fixtures. It never mutates authored
 // lamps, floor IDs or visibility used by the simulation.
-import type { Threshold } from '../sidedoors';
+import type { Threshold } from '../side-plan';
 import { TILE, STOREY } from '../../../shared/constants';
 import { F, isIndoor, hash2, type Vec2 } from '../../../shared/level';
 import { type Ctx } from '../worldkit';

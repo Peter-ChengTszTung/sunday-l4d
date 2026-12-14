@@ -23,7 +23,7 @@ const {
   wallCaps,
 } = await import('../client/src/areas');
 const { storeysOf } = await import('../client/src/worldkit');
-const { closedStoreys } = await import('../client/src/sidedoors');
+const { closedStoreys } = await import('../client/src/closed-storeys');
 const { placementFor } = await import('../client/src/blueprints/surfaces');
 const { looms } = await import('../client/src/blueprints/busbar');
 const feeds = new Map(looms.map((b) => ['form/' + b.id, b.parts[0].size]));

@@ -9,7 +9,7 @@ import { type Geo, box, sphere, cylinder } from '../geo';
 import { type Batch, rgb, type V3 } from './gfx';
 import { type Ctx, CHUNK, newGeo, quad, storeyOfY } from '../worldkit';
 import type { GlowSpot } from './atmo';
-import { closedStoreys } from './sidedoors';
+import { closedStoreys } from '../closed-storeys';
 import { wallCaps, ceilingUnder, buildings, openSkyMap } from '../areas';
 import { dressAreaStyleZones } from '../dressing/index';
 
