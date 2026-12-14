@@ -62,7 +62,7 @@ import { drawShell } from './shells';
 import { campaignPrint } from './realism/outdoor';
 import { signAtlas } from './realism/sign-atlas';
 import { SIGN_FONT, drawWaySign, drawTrail, type SignPaint } from './waysigns';
-import { type Ctx, type Storeys, SLAB_T, CHUNK, nightOf, storeysOf, storeyOfY } from './worldkit';
+import { type Ctx, type Storeys, SLAB_T, CHUNK, nightOf, worldGrid, storeyOfY } from './worldkit';
 import { t as tr } from './i18n';
 import { buildStoreys } from './storeys';
 import { buildArchitecture } from './arch';
@@ -77,7 +77,7 @@ import { placementFor, surfaceModel } from './blueprints/surfaces';
 import { shade } from './blueprints/awning';
 import { mixPaint } from './realism/forge';
 import { setPiece } from './blueprints/collection';
-import { waterLevelOf } from './water-level';
+import { fixtures } from './fixtures';
 import {
   deck,
   pivotArm,
@@ -95,8 +95,8 @@ import { crossings } from './realism/crossings';
 import { buildGround, floorColors } from './ground';
 import { buildAtmosphere, type GlowSpot, type FogSource } from './atmo';
 import { buildDressing, type DressStats, type ObserveDetail } from './dressing';
-import { buildSideDoors, closedStoreys } from './sidedoors';
-import { AREA_STYLES, areaMap, wallCaps, ceilingUnder } from './areas';
+import { buildSideDoors } from './sidedoors';
+import { AREA_STYLES } from './areas';
 
 const T = TILE;
 /** `c` with every channel scaled by `k` (clamped). */
@@ -324,19 +324,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
     parent.addChild(e);
     return e;
   };
-  const S = storeysOf(L),
-    WH = W * H;
-  const floorOf = (x: number, z: number, lv = 0) =>
-    x < 0 || z < 0 || x >= W || z >= H ? F.NONE : def.floor[lv * WH + z * W + x];
-  const isWall = (x: number, z: number, lv = 0) =>
-    lv
-      ? x < 0 || z < 0 || x >= W || z >= H || S.wall[lv * WH + z * W + x] === 1
-      : floorOf(x, z) === F.NONE;
-  const chunks = (fn: (cx0: number, cz0: number, cx1: number, cz1: number) => void) => {
-    for (let cz = 0; cz < H; cz += CHUNK)
-      for (let cx = 0; cx < W; cx += CHUNK)
-        fn(cx, cz, Math.min(W, cx + CHUNK), Math.min(H, cz + CHUNK));
-  };
+  const { S, WH, floorOf, isWall, chunks } = worldGrid(L);
   const mirrorHouse = house(def, isWall);
   const cull = buildCull(L, S, theme.fogFar, (e) => add(e), mesh, { device, meshEntity, PVS });
   const ctx: Ctx = {
@@ -499,63 +487,23 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       0.02,
     );
   };
-  // What the walls say about each room (areas.ts), read off the grid with every side door shut: a burst room's door and
-  // its look-alikes are the same wall there, so nothing hung or coloured from these can tell them apart.
-  const closedS = closedStoreys(ctx).S,
-    areas = areaMap(def, closedS),
-    caps = wallCaps(def, closedS);
-  /** The named area's look at tile (x, z) on storey `lv` (`AREA_STYLES[0]`, all blank, outside any). */
-  const areaAt = (x: number, z: number, lv: number) =>
-    AREA_STYLES[x < 0 || z < 0 || x >= W || z >= H ? 0 : areas[lv * WH + z * W + x]];
-  /**
-   * Height above its floor of the ceiling a fixture at (x, z) metres on storey `lv` hangs from: the lowest over the
-   * indoor tiles round the point (lamps sit on tile corners). CEIL_H in an ordinary room, less in a hut, a cab or a
-   * bus, 0 where a room there is open to the sky (nothing to hang from).
-   */
-  const ceilingAt = (x: number, z: number, lv: number): number => {
-    let h = CEIL_H;
-    for (const [ox, oz] of [
-      [-0.3, -0.3],
-      [0.3, -0.3],
-      [-0.3, 0.3],
-      [0.3, 0.3],
-    ]) {
-      const cx = Math.floor((x + ox) / T),
-        cz = Math.floor((z + oz) / T);
-      if (cx < 0 || cz < 0 || cx >= W || cz >= H) continue;
-      const n = lv * WH + cz * W + cx;
-      if (!closedS.wall[n] && isIndoor(closedS.look[n]) && def.floor[n] !== F.NONE)
-        h = Math.min(h, ceilingUnder(caps[n]));
-    }
-    return h;
-  };
+  const plan = fixtures(ctx);
+  const { closedS, caps, areaAt, areas } = plan;
   /** What a prop's look may ask for besides its batch (proplooks.ts): a painted plate, a lamp that flashes. */
   const lookKit: LookKit = {
     sign,
-    waterY: waterLevelOf(def.id),
     blink: (x, y, z, size, color) => blinks.push({ x, y, z, size, color }),
     glow: (g, color, m) => glows.push(make(g, color, m)),
     halo: (x, y, z, size, color, k) =>
       glowSpots.push({ x, y, z, size, color, k: k * (0.35 + 0.65 * ctx.night) }),
     night: ctx.night,
-    ceil: (tx, tz, lv) =>
-      tx >= 0 && tz >= 0 && tx < W && tz < H && isIndoor(floorOf(tx, tz, lv))
-        ? ceilingUnder(caps[lv * WH + tz * W + tx])
-        : 0,
+    ...plan.location,
   };
   /** Billboards with the `moonsign` look: their tubes are two meshes of their own, lit and dead (built further down). */
   const moonTubes: { off: Geo[]; on: Geo[] }[] = [];
   // Props that a vehicle shell took as its nose (areas.ts: the No. 9's bonnet) are the shell's to draw.
   const built = buildings(def, closedS);
-  const installation = electrics(
-    ctx,
-    stock,
-    glowSpots,
-    ceilingAt,
-    sideDoors.openings,
-    suspended,
-    racks,
-  );
+  const installation = electrics(ctx, stock, glowSpots, plan, sideDoors.openings, suspended, racks);
   if (def.id === 'ch6b') {
     const crest = surfaceModel(valance);
     const eave = surfaceModel(hood),
@@ -1753,6 +1701,10 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
         const roof = canopies(def).get(d);
         if (!roof) break;
         const { x, z, x1, z1, y, kind } = roof;
+        if (kind === 'station') {
+          buildCanopy(stock, roof);
+          break;
+        }
         const pier = kind === 'pier' || kind === 'band';
         const thickness = pier ? 0.179 : kind === 'stop' ? 0.261 : 0.428;
         b.add(

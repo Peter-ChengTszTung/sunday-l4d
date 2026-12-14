@@ -108,6 +108,8 @@ for (const p of [
   'worldkit',
   'structure',
   'ground-plan',
+  'light-site',
+  'fixtures',
   'closed-storeys',
   'storeys',
 ])

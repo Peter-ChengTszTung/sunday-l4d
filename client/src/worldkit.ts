@@ -293,7 +293,7 @@ export function storeysOf(L: Level): Storeys {
 }
 
 /** Is this lamp a ceiling fixture? (Lamps sit on tile corners, so ask the cells around it.) */
-export function lampIndoor(ctx: Ctx, l: Vec2): boolean {
+export function lampIndoor(ctx: Pick<Ctx, 'S' | 'floorOf'>, l: Vec2): boolean {
   let inside = 0,
     outside = 0;
   const lv = storeyOfY(l.y, ctx.S.levels);
@@ -319,4 +319,25 @@ export function nightOf(theme: Theme): number {
     l += (0.3 * r + 0.59 * g + 0.11 * b) / 3;
   }
   return Math.max(0, Math.min(1, (0.64 - l) / 0.16));
+}
+
+/** Renderer-neutral tile queries. All views, fixture and clearance tests use this grid. */
+export function worldGrid(L: Level) {
+  const def = L.def,
+    { W, H } = def;
+  const S = storeysOf(L),
+    WH = W * H;
+  const floorOf = (x: number, z: number, lv = 0) =>
+    x < 0 || z < 0 || x >= W || z >= H ? F.NONE : def.floor[lv * WH + z * W + x];
+  const isWall = (x: number, z: number, lv = 0) =>
+    lv
+      ? x < 0 || z < 0 || x >= W || z >= H || S.wall[lv * WH + z * W + x] === 1
+      : floorOf(x, z) === F.NONE;
+  const chunks = (fn: (cx0: number, cz0: number, cx1: number, cz1: number) => void) => {
+    for (let cz = 0; cz < H; cz += CHUNK)
+      for (let cx = 0; cx < W; cx += CHUNK)
+        fn(cx, cz, Math.min(W, cx + CHUNK), Math.min(H, cz + CHUNK));
+  };
+
+  return { L, def, W, H, S, WH, floorOf, isWall, chunks };
 }

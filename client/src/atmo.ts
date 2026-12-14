@@ -1,12 +1,12 @@
 import { timberWalk } from './realism/deck';
-import { canopies } from './realism/canopy';
+import { canopies, rainCover, RAIN_SPAN, RAIN_SLOTS } from './realism/canopy';
 import { interiorFinishes } from './realism/venues';
 import { auditorium, carpet } from './realism/picturehouse';
 // Light and air: the baked world light map, per-theme light colours, the sky
 // dome with its haze and skyline, additive glow sprites and weather particles.
 import * as pc from 'playcanvas';
-import { TILE, STOREY, PLAYER } from '../../shared/constants';
-import { F, isIndoor, hash2 } from '../../shared/level';
+import { TILE, STOREY } from '../../shared/constants';
+import { F, hash2 } from '../../shared/level';
 import { type Geo, sphere, make } from './geo';
 import {
   app,
@@ -30,155 +30,23 @@ import { relief, RANGE_W, RANGE_H } from './realism/orography';
 import { boroughs, towersVS, towersFS } from './realism/boroughs';
 import { skyFragment } from './realism/sky';
 import { surfaceAtlas } from './surfaces';
-import { closedStoreys } from './sidedoors';
-import { AREA_STYLES, areaMap } from './areas';
 
 const T = TILE;
-const LM = 4; // light map texels per tile
-const SKY_K = 1.7; // sky dome scale: the skyline ring must sit beyond the far side of the biggest map
-/** Chapters with rain. (The level data has no weather flag; the campaign brief does.) */
-const RAINY: Record<string, boolean> = { ch1: true };
-/**
- * Each chapter's trims on the shared light (the level data only carries colours and fog):
- *   torch  how much the flashlight adds (gfx.ts `uTorchK`): pale hospital walls and daylight want less of it;
- *   amb    scale on the hemisphere ambient; warm / cool: gains on the street lamps and the ceiling fixtures;
- *   warmR  reach of a street lamp's pool in metres (default 11; its bright middle band ends at 2/3 of that);
- *   zones  rectangles (metres, one storey) whose lamps are baked dimmer: `k` scales their light;
- *   sun    a low sun on the east horizon (+x), a dip in the skyline for it, and the light coming from that side;
- *   shade  one rectangle (metres) where all the world light but the flashlight drops to `k` (gfx.ts setShade): a room kept dark;
- *   day    full daylight (chapter 5 on): the sun `sunEl` degrees up, a warm key light against a sky-blue fill, no stars, the
- *          theme's fog colour as clear haze, a lavender fog bank low on one side of the horizon, heat shimmer over open ground.
- */
-interface Look {
-  day?: boolean;
-  sunEl?: number;
-  torch: number;
-  amb?: number;
-  warm?: number;
-  cool?: number;
-  warmR?: number;
-  zones?: { x0: number; z0: number; x1: number; z1: number; lv: number; k: number }[];
-  sun?: boolean;
-  shade?: {
-    x0: number;
-    z0: number;
-    x1: number;
-    z1: number;
-    k: number;
-    yRange?: [number, number];
-    indoorOnly?: boolean;
-  };
-}
-const LOOK: Record<string, Look> = {
-  ch1: { torch: 0.9 },
-  // Visiting Hours: pastel walls, so a weaker beam. The Dreamwell Sleep Clinic (storey 2) keeps its lights low.
-  ch2: { torch: 0.75, zones: [{ x0: 40, z0: 12, x1: 100, z1: 64, lv: 2, k: 0.6 }] },
-  // Night Freight: darker dusk, wider and stronger sodium pools (bright band out to 9 m): islands of light in the fog.
-  ch3: { torch: 0.8, amb: 0.85, warm: 1.2, warmR: 13.5 },
-  // Morning Bell: daylight. The beam is a hint on the wall, and the sun is up.
-  ch4: { torch: 0.35, sun: true, cool: 0.83 },
-  // Testing Room...
-  testroom: { torch: 0.9, shade: { x0: 182, z0: 12, x1: 214, z1: 60, k: 0.28 } },
-  ch6a: { day: true, sunEl: 60, torch: 0.18, amb: 1.05, warm: 0.12, cool: 0.9, sun: true },
-  ch6b: {
-    day: true,
-    sunEl: 28,
-    torch: 0.4,
-    amb: 0.9,
-    warm: 0.62,
-    cool: 0.95,
-    warmR: 12,
-    sun: true,
-  },
-};
-const DEFAULT_LOOK: Look = { torch: 0.85 };
-/**
- * Daylight chapters (Theme.time 'day': chapter 5 on, docs/ch5-contract.md) with no row of their own: 9 a.m., clear. The
- * sun does the work, so street lamps add next to nothing, ceiling fixtures a little (rooms are lit through their windows
- * by the same sun at reduced strength), and the torch is a faint disc you only notice in a tunnel.
- */
-const DAY_LOOK: Look = {
-  day: true,
-  sunEl: 40,
-  torch: 0.22,
-  amb: 1,
-  warm: 0.12,
-  cool: 0.9,
-  sun: true,
-};
-/** The lavender fog bank on a day horizon (the Hush, a long way off): its colour and the bearing it lies thickest on (west: over the bay). */
-const HUSH_BANK = 0xb9a6ee,
-  BANK_AZ = Math.PI;
-/**
- * Where the bank lies, per chapter (radians from +x toward +z; x grows east, z south): over the water each map's radio
- * points at. ch5a: the sea beyond the tunnel's east mouth and the river along the south, so south-east. ch5b: the sea is
- * the whole south edge. Any other day chapter gets BANK_AZ until it has a row here.
- */
-const BANK_AT: Record<string, number> = {
-  ch5a: Math.PI / 4,
-  ch5b: Math.PI / 2,
-  ch6a: Math.PI * 0.48,
-  ch6b: 0,
-};
-const lookOf = (ctx: Ctx): Look =>
-  LOOK[ctx.def.id] ?? (ctx.theme.time === 'day' ? DAY_LOOK : DEFAULT_LOOK);
-const AQUA_STYLE = AREA_STYLES.findIndex((s) => s.name === 'aquarium');
-/** World-metre bounds of any Aquarium named area on storey 1 so ch6a keeps its glass hall dim and cyan-lit. */
-function aquariumZones(
-  ctx: Ctx,
-): { x0: number; z0: number; x1: number; z1: number; lv: number; k: number }[] {
-  if (ctx.def.id !== 'ch6a' || AQUA_STYLE <= 0) return [];
-  const { W, H } = ctx,
-    S = closedStoreys(ctx).S,
-    areas = areaMap(ctx.def, S),
-    out: { x0: number; z0: number; x1: number; z1: number; lv: number; k: number }[] = [];
-  if (S.levels > 1) {
-    const lv = 1;
-    let x0 = W,
-      z0 = H,
-      x1 = -1,
-      z1 = -1;
-    for (let z = 0; z < H; z++)
-      for (let x = 0; x < W; x++) {
-        if (areas[lv * S.WH + z * W + x] !== AQUA_STYLE) continue;
-        if (x < x0) x0 = x;
-        if (x > x1) x1 = x;
-        if (z < z0) z0 = z;
-        if (z > z1) z1 = z;
-      }
-    if (x1 >= x0)
-      out.push({ x0: x0 * T, z0: z0 * T, x1: (x1 + 1) * T, z1: (z1 + 1) * T, lv, k: 0.35 });
-  }
-  return out;
-}
-/** Dim interior zones for ch6b Snoozeland (Mirror House, Haunted House, Nap Pavilion). */
-const snoozelandZones = (
-  ctx: Ctx,
-): { x0: number; z0: number; x1: number; z1: number; lv: number; k: number }[] =>
-  ctx.def.id === 'ch6b'
-    ? [
-        { x0: 172 * T, z0: 66 * T, x1: 217 * T, z1: 103 * T, lv: 1, k: 0.72 },
-        { x0: 174 * T, z0: 12 * T, x1: 225 * T, z1: 54 * T, lv: 1, k: 0.42 },
-        { x0: 174 * T, z0: 12 * T, x1: 225 * T, z1: 54 * T, lv: 2, k: 0.42 },
-        { x0: 270 * T, z0: 110 * T, x1: 348 * T, z1: 147 * T, lv: 1, k: 0.5 },
-        { x0: 270 * T, z0: 110 * T, x1: 348 * T, z1: 147 * T, lv: 2, k: 0.5 },
-      ]
-    : [];
-/** Indoor-only dark-ride shade over ch6b's 2-storey Haunted House so flashlights slice through velvet-plum halls. */
-const hauntedShade = (ctx: Ctx): Look['shade'] =>
-  ctx.def.id === 'ch6b'
-    ? {
-        x0: 174 * T,
-        z0: 12 * T,
-        x1: 225 * T,
-        z1: 54 * T,
-        k: 0.48,
-        yRange: [4.0, 12.8],
-        indoorOnly: true,
-      }
-    : undefined;
-/** The low sun: 8 degrees up, a touch south of east (x grows east, z south). */
-const SUN_AZ = 0.12;
+import {
+  lookOf,
+  RAINY,
+  HUSH_BANK,
+  BANK_AT,
+  BANK_AZ,
+  LM,
+  SKY_K,
+  SUN_AZ,
+  dimRoom,
+  exposure,
+  spreadLight,
+  BLINK,
+  BLINK_ON,
+} from './light-site';
 
 // --------------------------------------------------------------- light map
 /**
@@ -187,19 +55,17 @@ const SUN_AZ = 0.12;
  * fixtures. Lamp light is ray-checked against walls, so it never leaks into
  * the next room, and every lamp on the map lights the scene at a fixed cost.
  */
-function bakeLightMap(ctx: Ctx, lights: Luminaire[]) {
-  // Walls as they stand with every burst-room door shut (sidedoors.ts): a real one's tile is wall here, as a look-alike's
-  // is, or the light on the two would differ. (Once it breaks open, its passage keeps the light of the wall it was.)
+function bakeLightMap(ctx: Ctx, site: ReturnType<typeof exposure>, lights: Luminaire[]) {
   const { W, H, def } = ctx,
     {
-      S: { levels, WH, wall, look },
-      door: sideDoor,
-    } = closedStoreys(ctx),
+      warmR,
+      zones,
+      closedS: { levels, WH, wall, look },
+      sideDoor,
+    } = site,
     w = W * LM,
     h = H * LM,
     n = w * h;
-  const { warmR = 11, zones: baseZones = [] } = lookOf(ctx);
-  const zones = [...baseZones, ...aquariumZones(ctx), ...snoozelandZones(ctx)];
   const grid = cluster(W, H, levels);
   const rooms = interiorFinishes(def);
   const shelters = [...canopies(def).values()];
@@ -218,12 +84,6 @@ function bakeLightMap(ctx: Ctx, lights: Luminaire[]) {
   if (levels > 1) planes.push(bank());
   const sky = new Float32Array(n),
     open = new Uint8Array(n);
-  /** Something is built over this node (a floor slab or a wall), so the sky does not reach it. */
-  const covered = (nd: number): boolean => {
-    for (let u = nd + WH; u < WH * levels; u += WH)
-      if (def.floor[u] !== F.NONE || wall[u]) return true;
-    return false;
-  };
   for (let lv = 0; lv < levels; lv++) {
     const { warm, cool, down } = planes[lv & 1];
     if (lv > 0) {
@@ -242,9 +102,7 @@ function bakeLightMap(ctx: Ctx, lights: Luminaire[]) {
         const nd = lv * WH + z * W + x,
           f = look[nd];
         if (wall[nd]) continue;
-        const pavilionWell =
-          def.id === 'ch6b' && lv === 1 && x >= 277 && x <= 340 && z >= 116 && z <= 140;
-        const v = isIndoor(f) || pavilionWell || (levels > 1 && covered(nd)) ? 0 : 1;
+        const v = site.lightAt(nd, lv, x, z);
         kind[z * W + x] = f === F.NONE ? 2 : 1;
         const deckKind = rooms.get(nd)?.kind ?? f;
         const border =
@@ -337,76 +195,15 @@ function bakeLightMap(ctx: Ctx, lights: Luminaire[]) {
           ch[k] = Math.max(ch[k], a) + 0.32 * Math.min(ch[k], a) * (1 - Math.max(ch[k], a));
         }
     }
-    // Open air takes the lamp light of the outdoor floor below it (a street lamp lights the whole facade
-    // above it), and remembers how far down that floor is so the light fades with height as on a flat map.
-    if (lv > 0) {
-      const below = planes[(lv - 1) & 1];
-      for (let z = 0; z < H; z++)
-        for (let x = 0; x < W; x++) {
-          if (kind[z * W + x] !== 2) continue;
-          const nb = (lv - 1) * WH + z * W + x,
-            lit = !wall[nb] && !isIndoor(look[nb]);
-          for (let j = 0; j < LM; j++)
-            for (let i = 0; i < LM; i++) {
-              const k = (z * LM + j) * w + x * LM + i;
-              warm[k] = lit ? below.warm[k] : 0;
-              cool[k] = lit ? below.cool[k] : 0;
-              down[k] = lit ? Math.min(3, below.down[k] + 1) : 0;
-            }
-        }
-    }
-    // Spread values into wall texels so bilinear sampling at a wall's foot does not pull in black.
-    for (let pass = 0; pass < 3; pass++) {
-      const set: number[] = [];
-      for (let z = 0; z < h; z++)
-        for (let x = 0; x < w; x++) {
-          const k = z * w + x;
-          if (open[k]) continue;
-          let c = 0,
-            s = 0,
-            a = 0,
-            b = 0,
-            dn = 0;
-          if (x > 0 && open[k - 1]) {
-            c++;
-            s += sky[k - 1];
-            a += warm[k - 1];
-            b += cool[k - 1];
-            dn = Math.max(dn, down[k - 1]);
-          }
-          if (x < w - 1 && open[k + 1]) {
-            c++;
-            s += sky[k + 1];
-            a += warm[k + 1];
-            b += cool[k + 1];
-            dn = Math.max(dn, down[k + 1]);
-          }
-          if (z > 0 && open[k - w]) {
-            c++;
-            s += sky[k - w];
-            a += warm[k - w];
-            b += cool[k - w];
-            dn = Math.max(dn, down[k - w]);
-          }
-          if (z < h - 1 && open[k + w]) {
-            c++;
-            s += sky[k + w];
-            a += warm[k + w];
-            b += cool[k + w];
-            dn = Math.max(dn, down[k + w]);
-          }
-          if (c) {
-            sky[k] = s / c;
-            warm[k] = a / c;
-            cool[k] = b / c;
-            down[k] = dn;
-            set.push(k);
-          }
-        }
-      for (const k of set) open[k] = 1;
-    }
-    // Wall tops you can look down on (maps with storeys) are under the open sky.
-    if (levels > 1) for (let k = 0; k < n; k++) if (!open[k]) sky[k] = 1;
+    spreadLight(
+      W,
+      H,
+      lv,
+      kind,
+      site,
+      { warm, cool, down, sky, open },
+      lv > 0 ? planes[(lv - 1) & 1] : undefined,
+    );
     // Soften steps in the visibility of the indirect component.
     // Keep the exact filter (including summation order at rounding
     // boundaries). Only the outermost texels need a clipped kernel.
@@ -624,7 +421,7 @@ function glowGeo(spots: GlowSpot[]): Geo {
 const weatherVS = /* glsl */ `
   attribute vec3 aPosition; attribute vec3 aNormal;
   uniform mat4 matrix_view; uniform mat4 matrix_projection; uniform vec3 view_position;
-  uniform vec4 uShelters[4]; uniform vec4 uRoofs;
+  uniform vec4 uShelters[${RAIN_SLOTS}]; uniform vec4 uRoofs;
   uniform vec3 uBox; uniform vec3 uVel; uniform vec3 uSize; uniform float uTime;
   uniform sampler2D uLightMap; uniform vec2 uLightScale; uniform vec3 uLightLv; uniform float uCover;
   varying float vFade; varying vec2 vQ;
@@ -643,7 +440,7 @@ const weatherVS = /* glsl */ `
     lp.x = clamp(lp.x, uLightLv.z, 1.0 / uLightLv.x - uLightLv.z) + min(lv, uLightLv.x - 1.0) / uLightLv.x;
     float sky = max(step(uLightLv.x, lv), smoothstep(0.3, 0.6, texture2D(uLightMap, lp).r));
     if(uCover>.5){
-      for(int i=0;i<4;i++){
+      for(int i=0;i<${RAIN_SLOTS};i++){
         vec4 r=uShelters[i];
         if(wp.y<uRoofs[i]+.22&&wp.x>r.x&&wp.z>r.y&&wp.x<r.z&&wp.z<r.w) sky=0.;
       }
@@ -700,15 +497,8 @@ function particles(
   m.setParameter('uTint', rgb(color));
   m.setParameter('uAlpha', 0);
   m.setParameter('uCover', cover);
-  const boxes = new Float32Array(16),
-    tops = new Float32Array(4);
-  if (cover)
-    for (const [i, a] of [...canopies(ctx.def).values()].slice(0, 4).entries()) {
-      boxes.set([a.x - 0.18, a.z - 0.18, a.x1 + 0.18, a.z1 + 0.18], i * 4);
-      tops[i] = a.y;
-    }
-  m.setParameter('uShelters[0]', boxes);
-  m.setParameter('uRoofs', tops);
+  m.setParameter('uShelters[0]', new Float32Array(4 * RAIN_SLOTS));
+  m.setParameter('uRoofs', new Float32Array(RAIN_SLOTS));
   m.blendType = pc.BLEND_NORMAL;
   m.depthWrite = false;
   m.cull = pc.CULLFACE_NONE;
@@ -799,7 +589,6 @@ export interface AtmoExtras {
   blinks?: GlowSpot[];
   lights?: Luminaire[];
 }
-import { BLINK, BLINK_ON } from './realism/gridlights';
 
 // ------------------------------------------------------------------ public
 export interface Atmo {
@@ -846,36 +635,12 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
       : [0.126, 0.196, 0.258];
   setAtmosphere(mul(lo, amb), mul(hi, amb), sun, [1, 1, 1], 1, {
     warm: (lk.warm ?? 1) * (day ? 0.45 : 1),
-    cool: lk.cool,
+    cool: ctx.def.id === 'ch4' ? 0.83 : lk.cool,
     torch: lk.torch,
     sunDir,
   });
-  const aquaShade =
-    lk.shade ??
-    hauntedShade(ctx) ??
-    (() => {
-      const zs = aquariumZones(ctx);
-      if (!zs.length) return undefined;
-      let x0 = Infinity,
-        z0 = Infinity,
-        x1 = -Infinity,
-        z1 = -Infinity;
-      for (const z of zs) {
-        if (z.x0 < x0) x0 = z.x0;
-        if (z.z0 < z0) z0 = z.z0;
-        if (z.x1 > x1) x1 = z.x1;
-        if (z.z1 > z1) z1 = z.z1;
-      }
-      return {
-        x0,
-        z0,
-        x1,
-        z1,
-        k: 0.38,
-        yRange: [STOREY - 0.1, 2 * STOREY - 0.05] as [number, number],
-        indoorOnly: true,
-      };
-    })();
+  const aquaShade = dimRoom(ctx);
+  const site = exposure(ctx);
   setShade(
     aquaShade ? [aquaShade.x0, aquaShade.z0, aquaShade.x1, aquaShade.z1] : null,
     aquaShade?.k,
@@ -894,7 +659,7 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
       pool: true,
     }));
   shadows.lamps = lights;
-  const { light, bins } = bakeLightMap(ctx, lights);
+  const { light, bins } = bakeLightMap(ctx, site, lights);
   const surfaces = new pc.Texture(device, {
     name: 'Ground shadow and polish',
     width: light.width,
@@ -910,7 +675,7 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
         ctx.W,
         ctx.H,
         LM,
-        closedStoreys(ctx).S,
+        site.closedS,
         ctx.def.props,
         lights.filter((l) => l.pool),
         sunDir,
@@ -944,8 +709,19 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
       .meshInstances[0];
     blink.cull = false;
   }
+  const masking = rainCover([...canopies(ctx.def).values()]);
   const rain = RAINY[ctx.def.id]
-    ? ctx.add(particles(ctx, 700, [26, 16, 26], [1.2, -19, 0.6], [0.011, 0.3, 0], 0xcfc8ff, 1))
+    ? ctx.add(
+        particles(
+          ctx,
+          700,
+          [RAIN_SPAN, 16, RAIN_SPAN],
+          [1.2, -19, 0.6],
+          [0.011, 0.3, 0],
+          0xcfc8ff,
+          1,
+        ),
+      )
     : null;
   const dust = ctx.add(
     particles(ctx, 110, [11, 5, 11], [0.04, 0.05, 0.03], [0.011, 0.011, 0.35], 0xfff3d6),
@@ -977,14 +753,13 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
         }
       }
       blink?.setParameter('uAlpha', t % BLINK < BLINK_ON ? 1 : 0.1);
-      // The storey the camera's owner stands on decides indoors or out (rain stops, dust motes show).
-      const f =
-        ctx.S.levels > 1
-          ? ctx.S.look[ctx.L.nodeAt(camX, camY - PLAYER.eye, camZ)]
-          : ctx.floorOf(Math.floor(camX / T), Math.floor(camZ / T));
-      inside += ((isIndoor(f) ? 1 : 0) - inside) * Math.min(1, dt * 4);
+      inside += ((site.atCamera(camX, camY, camZ) ? 1 : 0) - inside) * Math.min(1, dt * 4);
       if (rain) {
         rain.enabled = inside < 0.98;
+        masking.update(camX, camZ);
+        const drops = rain.render!.meshInstances[0];
+        drops.setParameter('uShelters[0]', masking.boxes);
+        drops.setParameter('uRoofs', masking.tops);
         rain.render!.meshInstances[0].setParameter('uAlpha', 0.34 * (1 - inside));
       }
       dust.enabled = inside > 0.02;

@@ -1,3 +1,4 @@
+import { transitShed } from './transit-shed';
 import { type OpenRoof } from '../realism/canopy';
 import type { Stock } from '../realism/stock';
 import { STOREY } from '../../../shared/constants';
@@ -241,13 +242,13 @@ export function buildCanopy(stock: Stock, roof: OpenRoof) {
   const { x, z, x1, z1, y, colour, lv, kind } = roof,
     w = x1 - x,
     d = z1 - z;
+  if (kind === 'station') return transitShed(stock, roof, shedPost);
   const base = STOREY * lv,
     h = y - base;
   const pier = kind === 'pier',
     band = kind === 'band',
     park = pier || band;
   const stop = kind === 'stop',
-    depot = kind === 'station',
     rail = kind === 'loading';
   function put(
     bp: SurfaceBlueprint,
@@ -336,17 +337,17 @@ export function buildCanopy(stock: Stock, roof: OpenRoof) {
     }
   }
   const n = max(1, round(w / (park ? 5 : 7.2)));
-  const truss = depot ? girderSet[1] : girderSet[5];
+  const truss = girderSet[5];
   if (!stop)
     for (let j = 0; j <= n; j++) {
       const a = x + 0.277 + ((w - 0.554) * j) / n;
-      run(a, z + 0.183, d - 0.366, -PI * 0.5, truss, y - (depot ? 1.017 : 0.546), 1, 1);
+      run(a, z + 0.183, d - 0.366, -PI * 0.5, truss, y - 0.546, 1, 1);
     }
   if (!stop)
     for (const k of [z + 0.219, z1 - 0.219]) {
       run(x, k, w, 0, binding, y - 0.558, 1, 0.894);
     }
-  if (rail || depot || park)
+  if (rail || park)
     for (const k of [z + d * 0.25, z + d * 0.75]) {
       run(x, k, w, 0, binding, y - 0.613, 1, 1);
     }

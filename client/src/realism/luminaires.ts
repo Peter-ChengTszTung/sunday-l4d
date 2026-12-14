@@ -24,6 +24,8 @@ export const lamps = [
   'shade',
   'quay',
   'arc',
+  'bollard',
+  'yard',
   'watch',
   'exit',
   'bulkhead',
@@ -649,8 +651,119 @@ function guard(f: Supply, k: Lamp) {
   );
 }
 
+/** Flanged cast bollard and the taller yard fitting share a weatherproof
+ * cable hatch. The emitters sit at the surveyed 1.18 and 3.98 m centres. */
+function yardLight(f: Supply, tall: boolean) {
+  const metal = coated(0.82),
+    seg = f.near ? 16 : 8;
+  f.lathe(
+    metal,
+    [0, 0, 0],
+    1,
+    [
+      [0, 0.158],
+      [0.027, 0.158],
+      [0.043, 0.128],
+      [0.209, 0.124],
+      [0.236, 0.091],
+      [tall ? 0.49 : 0.31, 0.073],
+      [tall ? 4.024 : 1.045, tall ? 0.052 : 0.072],
+    ],
+    seg,
+  );
+  if (f.near) {
+    for (const sx of sides)
+      for (const sz of sides) {
+        f.lathe(
+          nickel,
+          [sx * 0.097, 0.027, sz * 0.097],
+          1,
+          [
+            [0, 0.013],
+            [0.014, 0.012],
+          ],
+          6,
+        );
+      }
+    f.block(dark, [0, 0.134, 0.118], [0.105, 0.134, 0.022], 0.009);
+    for (const y of [0.084, 0.182]) f.block(nickel, [0, y, 0.133], [0.015, 0.007, 0.005], 0.002);
+  }
+  if (!tall) {
+    f.lathe(
+      amber,
+      [0, 0, 0],
+      1,
+      [
+        [1.039, 0.082],
+        [1.067, 0.107],
+        [1.273, 0.107],
+        [1.293, 0.089],
+      ],
+      seg,
+    );
+    for (const y of [1.033, 1.278])
+      f.lathe(
+        dark,
+        [0, y, 0],
+        1,
+        [
+          [0, 0.122],
+          [0.02, 0.126],
+          [0.038, 0.119],
+        ],
+        seg,
+      );
+    f.lathe(
+      metal,
+      [0, 1.316, 0],
+      1,
+      [
+        [0, 0.128],
+        [0.024, 0.13],
+        [0.052, 0.065],
+      ],
+      seg,
+    );
+    if (f.near)
+      for (let i = 0; i < 6; i++) {
+        const a = (tau * i) / 6;
+        f.block(iron, [sin(a) * 0.107, 1.166, cos(a) * 0.107], [0.014, 0.239, 0.014], 0.002);
+      }
+    return;
+  }
+  f.lathe(
+    iron,
+    [0, 3.852, 0],
+    1,
+    [
+      [0, 0.064],
+      [0.059, 0.089],
+      [0.124, 0.09],
+    ],
+    seg,
+  );
+  f.block(dark, [0, 4.04, 0], [0.724, 0.114, 0.432], 0.022);
+  for (const s of sides) {
+    f.block(amber, [s * 0.189, 3.976, 0], [0.293, 0.033, 0.342], 0.012);
+    if (!f.near) continue;
+    for (let i = -2; i <= 2; i++) {
+      f.block(filament, [s * 0.189, 3.958, i * 0.061], [0.241, 0.008, 0.021], 0.003);
+      f.block(metal, [s * 0.184, 4.115, i * 0.073], [0.305, 0.039, 0.023], 0.005);
+    }
+    f.tube(
+      iron,
+      [
+        [0, 3.74, 0],
+        [s * 0.17, 3.902, 0],
+        [s * 0.317, 3.998, 0],
+      ],
+      0.017,
+    );
+  }
+}
+
 export function luminaire(k: Lamp): Model {
-  const street = k === 'arc' || k === 'quay';
+  const street = k === 'arc' || k === 'quay' || k === 'yard';
   return {
     key: 'light/' + k,
     detail: street ? 17 : 10,
@@ -664,6 +777,10 @@ export function luminaire(k: Lamp): Model {
           break;
         case 'quay':
           quay(f);
+          break;
+        case 'bollard':
+        case 'yard':
+          yardLight(f, k === 'yard');
           break;
         case 'arc':
           arc(f);

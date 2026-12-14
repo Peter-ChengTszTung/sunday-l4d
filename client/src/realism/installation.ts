@@ -18,7 +18,7 @@ import { auditorium } from './picturehouse';
 import type { Threshold } from '../sidedoors';
 import { TILE, STOREY } from '../../../shared/constants';
 import { F, isIndoor, hash2, type Vec2 } from '../../../shared/level';
-import { type Ctx, lampIndoor, storeyOfY } from '../worldkit';
+import { type Ctx } from '../worldkit';
 import { trs } from '../geo';
 import { type GlowSpot } from '../atmo';
 import { type Stock } from './stock';
@@ -32,12 +32,12 @@ import { type Luminaire, Source } from './gridlights';
 
 const { PI, sin, cos, floor, min } = Math;
 const T = TILE;
-type Ceiling = (x: number, z: number, lv: number) => number;
+import type { FixturePlan } from '../fixtures';
 export function electrics(
   ctx: Ctx,
   stock: Stock,
   glows: GlowSpot[],
-  ceiling: Ceiling,
+  fixtures: FixturePlan,
   openings: readonly Threshold[],
   counters: readonly Counter[],
   racks: ReturnType<typeof servicePlan>,
@@ -48,7 +48,7 @@ export function electrics(
     fitted = new Set<number>();
   const sites = interiorFinishes(def);
   const shelters = [...canopies(def).values()];
-  const atria = def.decos.filter((a) => a.kind === 'atrium');
+  const ceiling = fixtures.ceilingAt;
   // Keep long fixtures parallel in one room. Reject suspended fixtures
   // under low roofs, where even the flex needs a shorter mounting.
   function spot(x: number, y: number, z: number, size: number, color: number, k: number) {
@@ -143,6 +143,28 @@ export function electrics(
       }
       return;
     }
+    if (def.id === 'ch1') {
+      const { kind, alleyWall, asphDx, asphDz } = fixtures.street(p, lv);
+      if (kind === 'bridge') {
+        overhead(x, z, lv, 4.67, 'shade', 0.91);
+        return;
+      }
+      if (kind === 'alley') {
+        const [dx, dz, d] = alleyWall!;
+        wallLamp(x - dx * d, z - dz * d, lv, 2.84, Math.atan2(dx, dz), 'watch');
+        return;
+      }
+      const key = kind === 'courtyard' ? 'quay' : kind;
+      const yaw = key === 'arc' ? Math.atan2(asphDx, asphDz) : 0;
+      const h = key === 'bollard' ? 1.18 : key === 'yard' ? 3.975 : key === 'arc' ? 3.982 : 3.439;
+      const reach = key === 'arc' ? 1.414 : 0;
+      const ax = x + sin(yaw) * reach,
+        az = z + cos(yaw) * reach;
+      stock.place(luminaire(key), trs(x, y, z, 0, yaw, 0), 0x48524e);
+      spot(ax, y + h, az, key === 'yard' ? 2.4 : 1.836, 0xffc77b, 0.605);
+      source(ax, y, az, h, Source.sodium, key === 'bollard' ? 0.54 : 0.94);
+      return;
+    }
     // Select the nearest kerb, aiming the long arm over open asphalt.
     let yaw = 0,
       arc = false;
@@ -200,13 +222,20 @@ export function electrics(
     }
   }
   for (const p of def.lamps) {
-    const y = p.y ?? 0,
-      lv = storeyOfY(y, S.levels);
-    const h = lampIndoor(ctx, p) ? ceiling(p.x, p.z, lv) : 0;
-    const tx = floor(p.x / T),
-      tz = floor(p.z / T),
-      kind = floorOf(tx, tz, lv);
-    if (h > 0) {
+    const y = p.y ?? 0;
+    const { lv, tx, tz, ch: h, topH, slab, glazing } = fixtures.mount(p);
+    const kind = floorOf(tx, tz, lv);
+    if (topH > 0) {
+      if (kind === F.WOOD) {
+        const drop = 5.49;
+        overhead(p.x, p.z, lv, drop, 'shade', 0.98);
+        stock.place(
+          cable,
+          trs(p.x, y + drop - 0.02, p.z, 0, 0, 0, 1, topH - drop + 0.03, 1),
+          0x403425,
+        );
+      } else overhead(p.x, p.z, lv, topH, 'recess', 1.3);
+    } else if (h > 0) {
       const a = def.areaOverrides?.find(
         (o) => tx >= o.x0 && tz >= o.z0 && tx <= o.x1 && tz <= o.z1 && lv === o.lv,
       );
@@ -253,19 +282,12 @@ export function electrics(
       );
     } else {
       if (shelterAt(shelters, p.x, y, p.z)) continue;
-      const roof = atria.find(
-        (a) =>
-          Math.abs(a.y - y) < 0.5 &&
-          p.x >= a.x &&
-          p.x <= (a.x1 ?? a.x) &&
-          p.z >= a.z &&
-          p.z <= (a.z1 ?? a.z),
-      );
-      if (!roof) {
-        street(p, lv);
+      if (!glazing) {
+        if (slab > 0) overhead(p.x, p.z, lv, slab, 'recess', 0.856);
+        else street(p, lv);
         continue;
       }
-      const top = roof.h ?? 8;
+      const top = glazing;
       const bottom = 4.018;
       overhead(p.x, p.z, lv, bottom, 'shade', 0.827);
       if (top > bottom)
@@ -280,7 +302,7 @@ export function electrics(
   for (const a of shelters) {
     for (const [x, z, power] of a.lamps) {
       const h = a.y - STOREY * a.lv;
-      const key = a.kind === 'band' ? 'dome' : a.kind === 'station' ? 'shop' : 'recess';
+      const key = a.kind === 'band' ? 'dome' : 'recess';
       overhead(x, z, a.lv, h - 0.116, key, power, a.kind === 'stop' ? PI / 2 : 0);
     }
   }

@@ -4,7 +4,18 @@ import { strict as assert } from 'node:assert';
 import { cluster, Source, type Luminaire } from '../client/src/realism/gridlights';
 import { STOREY } from '../shared/constants';
 import { getLevel, CHAPTERS } from '../shared/chapters/index';
-import { canopies, shelterAt } from '../client/src/realism/canopy';
+import { worldGrid } from '../client/src/worldkit';
+import { fixtures } from '../client/src/fixtures';
+import { luminaire, lamps as designs } from '../client/src/realism/luminaires';
+import { shedBays } from '../client/src/shed';
+import {
+  canopies,
+  shelterAt,
+  rainCover,
+  RAIN_SLOTS,
+  RAIN_SPAN,
+  RAIN_PAD,
+} from '../client/src/realism/canopy';
 import { isIndoor, F } from '../shared/level';
 
 const dark = () => false;
@@ -54,7 +65,40 @@ let poles = 0,
 let total = 0,
   n = 0;
 for (let id = 0; id < CHAPTERS.length; id++) {
-  const { def } = getLevel(id);
+  const grid = worldGrid(getLevel(id));
+  const { def } = grid;
+  const support = fixtures(grid);
+  const planned = new Map<string, number>();
+  for (const p of def.lamps) {
+    const { lv, tx, tz, ch, topH, glazing, slab } = support.mount(p);
+    assert(lv >= 0 && lv < def.levels && tx >= 0 && tz >= 0 && tx < def.W && tz < def.H);
+    assert([ch, topH, glazing, slab].every((h) => Number.isFinite(h) && h >= 0));
+    const type = topH
+      ? 'atrium'
+      : ch
+        ? 'ceiling'
+        : glazing
+          ? 'glass'
+          : slab
+            ? 'slab'
+            : support.street(p, lv).kind;
+    planned.set(type, (planned.get(type) ?? 0) + 1);
+  }
+  if (def.id === 'ch1') {
+    for (const name of [
+      'ceiling',
+      'slab',
+      'arc',
+      'yard',
+      'alley',
+      'quay',
+      'bollard',
+      'bridge',
+      'courtyard',
+    ])
+      assert(planned.get(name), 'No fixture of kind ' + name);
+    console.log(def.id, 'fixture groups', Object.fromEntries(planned));
+  }
   if (def.id === 'ch6b')
     for (const { x, z, lv } of projectors()) {
       for (const dx of [-0.513, 0.513])
@@ -116,12 +160,51 @@ for (let id = 0; id < CHAPTERS.length; id++) {
   const g = cluster(def.W, def.H, def.levels);
   assert(g.width <= 4096 && g.height <= 4096, 'texture exceeds WebGL2 portable size');
   const list = [...canopies(def).values()];
-  assert(list.length <= 4);
+  const cover = rainCover(list);
+  assert.equal(RAIN_SLOTS, 4);
+  // A rectangle overlap is maximal at a left/top edge intersection.
+  // Check every camera region against the *four* live uniform slots.
+  const reach = RAIN_SPAN / 2 + RAIN_PAD;
+  for (const a of list)
+    for (const b of list) {
+      for (const [x, z] of [
+        [a.x - reach, b.z - reach],
+        [a.x1 + reach, b.z1 + reach],
+        [a.x, b.z],
+      ]) {
+        const near = list.filter(
+          (r) => x >= r.x - reach && x <= r.x1 + reach && z >= r.z - reach && z <= r.z1 + reach,
+        );
+        assert(near.length <= 4);
+        assert.equal(cover.update(x, z), near.length);
+        for (let i = 0; i < 4; i++) {
+          const r = near[i];
+          assert.equal(cover.tops[i], Math.fround(r?.y ?? 0));
+          assert.deepEqual(
+            [...cover.boxes.slice(4 * i, 4 * i + 4)],
+            r
+              ? [r.x - RAIN_PAD, r.z - RAIN_PAD, r.x1 + RAIN_PAD, r.z1 + RAIN_PAD].map(Math.fround)
+              : [0, 0, 0, 0],
+          );
+        }
+      }
+    }
+  cover.update(-100, -100);
+  assert(cover.boxes.every((n) => n === 0) && cover.tops.every((n) => n === 0));
   for (const roof of list) {
     const { lv, y } = roof;
     roofs++;
     const height = y - lv * STOREY;
-    assert(height >= 2.4 && height <= 5.61);
+    if (roof.kind === 'station') {
+      const span = shedBays(roof.x, roof.z, roof.x1 - roof.x, roof.z1 - roof.z);
+      assert.equal(roof.lamps.length, span.bays);
+      for (let i = 0; i < span.bays; i++)
+        assert.deepEqual(roof.lamps[i].slice(0, 2), span.center(i));
+    }
+    if (roof.kind === 'station' && lv === 0) {
+      assert.equal(height, 5.8, 'tall depot truss height');
+      assert.equal(roof.lamps.length, 6);
+    } else assert(height >= 2.4 && height <= 5.61);
     const node = (x: number, z: number) =>
       (lv * def.H + Math.floor(z / 2)) * def.W + Math.floor(x / 2);
     for (const [x, z] of roof.posts) {
@@ -170,7 +253,19 @@ for (let id = 0; id < CHAPTERS.length; id++) {
     }
   }
 }
-assert.deepEqual([roofs, poles, lamps], [7, 21, 34]);
+assert.deepEqual([roofs, poles, lamps], [10, 32, 34]);
+for (const design of designs) {
+  const m = luminaire(design);
+  for (const near of [true, false]) {
+    const geo = m.build(near);
+    assert(geo.idx.length > 0 && geo.pos.length > 0 && geo.pos.every(Number.isFinite), design);
+    for (let i = 0; i < geo.pos.length; i += 3)
+      assert(
+        Math.hypot(geo.pos[i], geo.pos[i + 1], geo.pos[i + 2]) <= m.radius,
+        design + ' past bounds',
+      );
+  }
+}
 console.log(roofs, 'open roofs', poles, 'edge supports', lamps, 'downlights');
 console.log(
   'Light grids passed. ' +

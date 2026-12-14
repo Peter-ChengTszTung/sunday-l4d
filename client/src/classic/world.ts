@@ -1,3 +1,4 @@
+import { shedBays } from '../shed';
 import { consoleId, showObjectives } from '../quest-target';
 // Turns a chapter's grid into cel-shaded scenery. Everything hangs off one
 // root entity so a chapter change can tear the whole world down.
@@ -54,25 +55,16 @@ import { drawMoonSign, drawPropLook, drawStoryTrail, maskNoteGeo, type LookKit }
 import { drawShell } from './shells';
 import { SNOOZLE } from './trapgfx';
 import { SIGN_FONT, drawWaySign, drawTrail, type SignPaint } from './waysigns';
-import {
-  type Ctx,
-  type Storeys,
-  CHUNK,
-  SLAB_T,
-  lampIndoor,
-  nightOf,
-  storeysOf,
-  storeyOfY,
-} from '../worldkit';
+import { type Ctx, type Storeys, CHUNK, nightOf, worldGrid, storeyOfY } from '../worldkit';
 import { t as tr } from '../i18n';
 import { buildStoreys } from '../storeys';
 import { buildArchitecture, polyRoofTopY } from './arch';
 import { buildGround, floorColors } from './ground';
-import { waterLevelOf } from '../water-level';
+import { fixtures } from '../fixtures';
 import { buildAtmosphere, type GlowSpot, type FogSource } from './atmo';
 import { buildDressing, type DressStats } from './dressing';
-import { buildSideDoors, closedStoreys } from './sidedoors';
-import { AREA_STYLES, areaMap, wallCaps, ceilingUnder, buildings, indoorAtriumMap } from '../areas';
+import { buildSideDoors } from './sidedoors';
+import { ceilingUnder, buildings } from '../areas';
 
 const T = TILE;
 /** `c` with every channel scaled by `k` (clamped). */
@@ -474,19 +466,7 @@ export function buildWorld(L: Level): World {
     parent.addChild(e);
     return e;
   };
-  const S = storeysOf(L),
-    WH = W * H;
-  const floorOf = (x: number, z: number, lv = 0) =>
-    x < 0 || z < 0 || x >= W || z >= H ? F.NONE : def.floor[lv * WH + z * W + x];
-  const isWall = (x: number, z: number, lv = 0) =>
-    lv
-      ? x < 0 || z < 0 || x >= W || z >= H || S.wall[lv * WH + z * W + x] === 1
-      : floorOf(x, z) === F.NONE;
-  const chunks = (fn: (cx0: number, cz0: number, cx1: number, cz1: number) => void) => {
-    for (let cz = 0; cz < H; cz += CHUNK)
-      for (let cx = 0; cx < W; cx += CHUNK)
-        fn(cx, cz, Math.min(W, cx + CHUNK), Math.min(H, cz + CHUNK));
-  };
+  const { S, WH, floorOf, isWall, chunks } = worldGrid(L);
   const cull = buildCull(L, S, theme.fogFar, (e) => add(e), mesh, { device, meshEntity, PVS });
   const ctx: Ctx = {
     L,
@@ -651,39 +631,8 @@ export function buildWorld(L: Level): World {
       0.02,
     );
   };
-  // What the walls say about each room (areas.ts), read off the grid with every side door shut: a burst room's door and
-  // its look-alikes are the same wall there, so nothing hung or coloured from these can tell them apart.
-  const closedS = closedStoreys(ctx).S,
-    areas = areaMap(def, closedS),
-    caps = wallCaps(def, closedS),
-    atriums = indoorAtriumMap(def, closedS);
-  /** The named area's look at tile (x, z) on storey `lv` (`AREA_STYLES[0]`, all blank, outside any). */
-  const areaAt = (x: number, z: number, lv: number) =>
-    AREA_STYLES[x < 0 || z < 0 || x >= W || z >= H ? 0 : areas[lv * WH + z * W + x]];
-  /**
-   * Height above its floor of the ceiling a fixture at (x, z) metres on storey `lv` hangs from: the lowest over the
-   * indoor tiles round the point (lamps sit on tile corners). CEIL_H in an ordinary room, less in a hut, a cab or a
-   * bus, 0 where a room there is open to the sky (nothing to hang from).
-   */
-  const ceilingAt = (x: number, z: number, lv: number): number => {
-    let h = CEIL_H;
-    for (const [ox, oz] of [
-      [-0.3, -0.3],
-      [0.3, -0.3],
-      [-0.3, 0.3],
-      [0.3, 0.3],
-    ]) {
-      const cx = Math.floor((x + ox) / T),
-        cz = Math.floor((z + oz) / T);
-      if (cx < 0 || cz < 0 || cx >= W || cz >= H) continue;
-      const n = lv * WH + cz * W + cx;
-      if (!closedS.wall[n] && isIndoor(closedS.look[n]) && def.floor[n] !== F.NONE)
-        h = Math.min(h, ceilingUnder(caps[n]));
-    }
-    return h;
-  };
-  /** Food-court style atria: lamps under their glazing hang from it as pendants. */
-  const atria = def.decos.filter((d) => d.kind === 'atrium');
+  const plan = fixtures(ctx);
+  const { closedS, caps, areaAt } = plan;
   /** What a prop's look may ask for besides its batch (proplooks.ts): a painted plate, a lamp that flashes. */
   const lookKit: LookKit = {
     sign: (text, m, w, h, fg, bg, lit) => sign(text, m, w, h, fg, bg, lit),
@@ -692,23 +641,7 @@ export function buildWorld(L: Level): World {
     halo: (x, y, z, size, color, k) =>
       glowSpots.push({ x, y, z, size, color, k: k * (0.35 + 0.65 * ctx.night) }),
     night: ctx.night,
-    ceil: (tx, tz, lv) =>
-      tx >= 0 && tz >= 0 && tx < W && tz < H && isIndoor(floorOf(tx, tz, lv))
-        ? ceilingUnder(caps[lv * WH + tz * W + tx])
-        : 0,
-    skylight: (x, z, y) => {
-      const a = atria.find(
-        (a) =>
-          Math.abs(a.y - y) < 0.5 &&
-          x >= a.x &&
-          x <= (a.x1 ?? a.x) &&
-          z >= a.z &&
-          z <= (a.z1 ?? a.z),
-      );
-      return a ? (a.h ?? 8) : 0;
-    },
-    water: (tx, tz) => tx < 0 || tz < 0 || tx >= W || tz >= H || def.floor[tz * W + tx] === F.WATER,
-    waterY: waterLevelOf(def.id),
+    ...plan.location,
   };
   /** Billboards with the `moonsign` look: their tubes are two meshes of their own, lit and dead (built further down). */
   const moonTubes: { off: Geo[]; on: Geo[] }[] = [];
@@ -1064,27 +997,8 @@ export function buildWorld(L: Level): World {
     const ly = l.y ?? 0,
       b = batchFor(l.x, l.z),
       at = (m: pc.Mat4) => trs(l.x, ly, l.z).mul(m);
-    const llv = storeyOfY(ly, S.levels);
-    // The ceiling it hangs from: lower in a hut, a cab, a bus. None in a room open to the sky (a flatcar, a pen):
-    // such a lamp stands on a post like one in the street. Indoor lamps directly beneath a double-height atrium/chasm
-    // void hang from the upper atrium ceiling rather than spawning a streetlamp post indoors!
-    const ch = lampIndoor(ctx, l) ? ceilingAt(l.x, l.z, llv) : 0,
-      low = ch < CEIL_H - 0.01;
-    const ltx0 = Math.floor(l.x / T),
-      ltz0 = Math.floor(l.z / T);
-    const underAtrium =
-      ch === 0 &&
-      lampIndoor(ctx, l) &&
-      llv + 1 < S.levels &&
-      ltx0 >= 0 &&
-      ltz0 >= 0 &&
-      ltx0 < W &&
-      ltz0 < H &&
-      atriums[(llv + 1) * WH + ltz0 * W + ltx0] === 1;
-    if (underAtrium) {
-      let topLv = llv + 1;
-      while (topLv + 1 < S.levels && atriums[(topLv + 1) * WH + ltz0 * W + ltx0] === 1) topLv++;
-      const topH = (topLv - llv + 1) * STOREY - 0.04;
+    const { lv: llv, tx: ltx0, tz: ltz0, ch, low, topH, slab, glazing } = plan.mount(l);
+    if (topH > 0) {
       if (floorOf(ltx0, ltz0, llv) === F.WOOD) {
         // Grand double-height brass library pendant suspended from the skylight ceiling
         const hangY = 4.65;
@@ -1170,26 +1084,8 @@ export function buildWorld(L: Level): World {
         ); // 3 cm under the panel either way
         glowSpots.push({ x: l.x, y: ly + ch - 0.3, z: l.z, size: 1.5, color: 0xcfeaff, k: 0.4 });
       }
-    } else if (
-      atria.some(
-        (a) =>
-          Math.abs(a.y - ly) < 0.5 &&
-          l.x >= a.x &&
-          l.x <= (a.x1 ?? a.x) &&
-          l.z >= a.z &&
-          l.z <= (a.z1 ?? a.z),
-      )
-    ) {
-      // Under an atrium's glazing: a mall pendant on a long rod from the glazing bars, a drum shade, a warm globe.
-      const top =
-        atria.find(
-          (a) =>
-            Math.abs(a.y - ly) < 0.5 &&
-            l.x >= a.x &&
-            l.x <= (a.x1 ?? a.x) &&
-            l.z >= a.z &&
-            l.z <= (a.z1 ?? a.z),
-        )!.h ?? 8;
+    } else if (glazing > 0) {
+      const top = glazing;
       b.add(
         cyl,
         0x2b2840,
@@ -1201,118 +1097,15 @@ export function buildWorld(L: Level): World {
       glows.push(make(ball, 0xffe9b0, trs(l.x, ly + 2.92, l.z, 0, 0, 0, 0.24)));
       glowSpots.push({ x: l.x, y: ly + 2.95, z: l.z, size: 1.8, color: 0xffd9a0, k: 0.6 });
     } else {
-      const ltx = Math.floor(l.x / T),
-        ltz = Math.floor(l.z / T);
-      // Never plant a 3.7 m streetlamp post stabbing into an overhanging bridge/deck slab or rock underpass ceiling directly above!
-      const aboveNode =
-        S.levels > llv + 1 && ltx >= 0 && ltz >= 0 && ltx < W && ltz < H
-          ? (llv + 1) * WH + ltz * W + ltx
-          : -1;
-      const underDeck =
-        aboveNode >= 0 && (def.floor[aboveNode] !== F.NONE || closedS.wall[aboveNode] === 1);
-      if (underDeck) {
-        // Under-bridge / underpass tunnel warm industrial cage bulkhead mounted flush beneath the overhead slab or rock arch
-        const sy = STOREY - (def.floor[aboveNode] !== F.NONE ? SLAB_T : 0.02) - 0.08;
+      if (slab > 0) {
+        const sy = slab - 0.08;
         b.add(cube, 0x2f3246, at(trs(0, sy, 0, 0, 0, 0, 0.56, 0.12, 0.56)), 'box', 0.016);
         b.add(cube, 0x1e2030, at(trs(0, sy - 0.09, 0, 0, 0, 0, 0.48, 0.04, 0.48)), 'none');
         glows.push(make(cube, 0xffe4a8, trs(l.x, ly + sy - 0.1, l.z, 0, 0, 0, 0.4, 0.08, 0.4)));
         glowSpots.push({ x: l.x, y: ly + sy - 0.18, z: l.z, size: 1.75, color: 0xffc46b, k: 0.6 });
       } else if (def.id === 'ch1') {
-        // Zone-aware Ch1 downtown lamps: truss-hung bridge pendant, wall-bracket narrow-alley sconce, rooftop bulkhead bollard,
-        // rail yard flood, canal/plaza globe, or avenue gooseneck.
-        // Strictly require flanking bridge truss bars on BOTH sides of the lamp with ZERO end-overshoot
-        // so passing-bay or rooftop lamps NEVER emit sky-floating pendant rods (`a4_16`, `a2_37`, `39`, `43`)!
-        let trussLo = false,
-          trussHi = false;
-        for (const d of def.decos) {
-          if (d.kind !== 'truss' || Math.abs(d.y - ly) > 1.0) continue;
-          const x1 = d.x1 ?? d.x,
-            z1 = d.z1 ?? d.z;
-          const spanX = Math.abs(x1 - d.x),
-            spanZ = Math.abs(z1 - d.z);
-          if (spanX >= spanZ) {
-            const loX = Math.min(d.x, x1) + 0.35,
-              hiX = Math.max(d.x, x1) - 0.35;
-            if (l.x < loX || l.x > hiX) continue;
-            const dz = l.z - (d.z + z1) * 0.5;
-            if (dz >= 0.3 && dz <= 4.4) trussLo = true;
-            if (dz <= -0.3 && dz >= -4.4) trussHi = true;
-          } else {
-            const loZ = Math.min(d.z, z1) + 0.35,
-              hiZ = Math.max(d.z, z1) - 0.35;
-            if (l.z < loZ || l.z > hiZ) continue;
-            const dx = l.x - (d.x + x1) * 0.5;
-            if (dx >= 0.3 && dx <= 4.4) trussLo = true;
-            if (dx <= -0.3 && dx >= -4.4) trussHi = true;
-          }
-        }
-        const inTruss = trussLo && trussHi;
-        // Detect narrow alleys (wall within 1-2 tiles on one side AND opposite wall within <= 3 tiles) so alley lamps mount on walls!
-        const wallAtTile = (tx: number, tz: number) =>
-          tx >= 0 && tz >= 0 && tx < W && tz < H && closedS.wall[llv * WH + tz * W + tx] === 1;
-        let alleyWall: [number, number, number] | null = null; // [dx, dz, wallDistM] pointing FROM wall INTO alley
-        const lFloor = floorOf(ltx, ltz, llv);
-        if (!inTruss && (lFloor === F.CONCRETE || lFloor === F.SIDEWALK || lFloor === F.ASPHALT)) {
-          const checkAxis = (ax: number, az: number): [number, number, number] | null => {
-            let neg = 0,
-              pos = 0;
-            for (let d = 1; d <= 4; d++) {
-              if (!neg && wallAtTile(ltx - ax * d, ltz - az * d)) neg = d;
-              if (!pos && wallAtTile(ltx + ax * d, ltz + az * d)) pos = d;
-            }
-            if (neg > 0 && pos > 0 && neg + pos - 1 <= 4) {
-              const useNeg = neg <= pos;
-              const dist = useNeg ? neg : pos;
-              if (dist <= 2) {
-                const faceWorld = useNeg
-                  ? ax
-                    ? (ltx - dist + 1) * T
-                    : (ltz - dist + 1) * T
-                  : ax
-                    ? (ltx + dist) * T
-                    : (ltz + dist) * T;
-                const curWorld = ax ? l.x : l.z;
-                const dM = Math.abs(curWorld - faceWorld);
-                if (dM <= 2.4) return [useNeg ? ax : -ax, useNeg ? az : -az, dM];
-              }
-            }
-            return null;
-          };
-          alleyWall = checkAxis(1, 0) ?? checkAxis(0, 1);
-        }
-        let nearWater = false,
-          nearGrass = false,
-          asphDx = 0,
-          asphDz = 0,
-          hasAsph = false;
-        for (const [ox, oz] of [
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1],
-          [2, 0],
-          [-2, 0],
-          [0, 2],
-          [0, -2],
-        ]) {
-          const nf = floorOf(ltx + ox, ltz + oz, llv);
-          if (nf === F.WATER) nearWater = true;
-          if (nf === F.GRASS) nearGrass = true;
-          if (nf === F.ASPHALT) {
-            hasAsph = true;
-            asphDx += ox;
-            asphDz += oz;
-          }
-        }
-        const stName = areaAt(ltx, ltz, llv).name;
-        const nearRail = def.decos.some(
-          (d) =>
-            d.kind === 'rail' &&
-            Math.abs(d.y - ly) < 1.2 &&
-            Math.hypot(l.x - (d.x + (d.x1 ?? d.x)) / 2, l.z - (d.z + (d.z1 ?? d.z)) / 2) <
-              Math.hypot((d.x1 ?? d.x) - d.x, (d.z1 ?? d.z) - d.z) * 0.6 + 6,
-        );
-        if (inTruss) {
+        const { kind, alleyWall, asphDx, asphDz } = plan.street(l, llv);
+        if (kind === 'bridge') {
           // Truss-hung overhead caged industrial bridge pendant (never plants a tall pole inside bridge trusses!)
           b.add(cyl, 0x2b2840, at(trs(0, 4.18, 0, 0, 0, 0, 0.03, 0.72, 0.03)), 'none');
           b.add(cone, 0x35394d, at(trs(0, 3.74, 0, 0, 0, 0, 0.32, 0.24, 0.32)), 'smooth', 0.015);
@@ -1339,21 +1132,21 @@ export function buildWorld(L: Level): World {
             gz = wz + wdz * 0.46;
           glows.push(make(ball, 0xffe4a0, trs(gx, ly + 2.82, gz, 0, 0, 0, 0.14)));
           glowSpots.push({ x: gx, y: ly + 2.8, z: gz, size: 1.9, color: 0xffc068, k: 0.62 });
-        } else if (llv >= 1 && lFloor !== F.ASPHALT && stName !== 'depot_bay') {
+        } else if (kind === 'bollard') {
           // Grounded rooftop / balcony / open bridge passing-bay bulkhead bollard light (NEVER floats in sky or plants tall highway masts!)
           b.add(cube, 0x2f3246, at(trs(0, 0.12, 0, 0, 0, 0, 0.34, 0.24, 0.34)), 'box', 0.016);
           b.add(cyl, 0x3b3e54, at(trs(0, 0.68, 0, 0, 0, 0, 0.12, 0.92, 0.12)), 'smooth', 0.014);
           b.add(cyl, 0x242138, at(trs(0, 1.32, 0, 0, 0, 0, 0.17, 0.08, 0.17)), 'smooth', 0.012);
           glows.push(make(cyl, 0xffe8b0, trs(l.x, ly + 1.18, l.z, 0, 0, 0, 0.11, 0.22, 0.11)));
           glowSpots.push({ x: l.x, y: ly + 1.24, z: l.z, size: 2.0, color: 0xffcb78, k: 0.62 });
-        } else if (nearRail || stName === 'depot_bay' || stName === 'industrial') {
+        } else if (kind === 'yard') {
           // Industrial steel yard floodlight mast
           b.add(cube, 0x3b3e52, at(trs(0, 0.22, 0, 0, 0, 0, 0.34, 0.44, 0.34)), 'box', 0.016);
           b.add(cyl, 0x62687e, at(trs(0, 2.15, 0, 0, 0, 0, 0.06, 3.8, 0.06)), 'smooth', 0.014);
           b.add(cube, 0x3b3e52, at(trs(0, 4.1, 0, 0, 0, 0, 0.72, 0.16, 0.44)), 'box', 0.018);
           glows.push(make(cube, 0xfff0c4, trs(l.x, ly + 3.98, l.z, 0, 0, 0, 0.6, 0.08, 0.32)));
           glowSpots.push({ x: l.x, y: ly + 3.94, z: l.z, size: 2.2, color: 0xffd27a, k: 0.65 });
-        } else if (nearWater || nearGrass) {
+        } else if (kind === 'quay') {
           // Ornate cast-iron canal / plaza frosted globe streetlamp
           b.add(cyl, 0x242138, at(trs(0, 0.28, 0, 0, 0, 0, 0.18, 0.56, 0.18)), 'smooth', 0.018);
           b.add(cyl, 0x2b2840, at(trs(0, 1.82, 0, 0, 0, 0, 0.06, 2.75, 0.06)), 'smooth', 0.014);
@@ -1361,7 +1154,7 @@ export function buildWorld(L: Level): World {
           glows.push(make(ball, 0xfff2cc, trs(l.x, ly + 3.44, l.z, 0, 0, 0, 0.24)));
           b.add(cone, 0x242138, at(trs(0, 3.74, 0, 0, 0, 0, 0.22, 0.22, 0.22)), 'smooth', 0.014);
           glowSpots.push({ x: l.x, y: ly + 3.44, z: l.z, size: 2.0, color: 0xffd180, k: 0.64 });
-        } else if (hasAsph) {
+        } else if (kind === 'arc') {
           // Tall curved gooseneck urban avenue sodium streetlamp reaching gently toward the roadway
           const dirLen = Math.hypot(asphDx, asphDz) || 1;
           const yaw = Math.atan2(asphDx / dirLen, asphDz / dirLen);
@@ -3739,14 +3532,8 @@ export function buildWorld(L: Level): World {
 
         if (d.style === 'truss' || d.style === 'depot') {
           // Industrial open-truss steel transit depot roof bays (grounded columns + Warren trusses + skylight ridge)
-          const alongX = cw >= cd;
-          const longLen = alongX ? cw : cd;
-          const spanLen = alongX ? cd : cw;
-          const bays = Math.max(2, Math.round(longLen / 8));
-          const peakH = Math.min(1.8, Math.max(0.95, spanLen * 0.09));
+          const { alongX, longLen, spanLen, bays, peakH, toW, center } = shedBays(ax, az, cw, cd);
           const roofC = tone(c, 0.55);
-          const toW = (l: number, s: number): [number, number] =>
-            alongX ? [ax + l, az + s] : [ax + s, az + l];
           // Eaves steel tie girders along both perimeter sides
           for (const sideS of [padZ, spanLen - padZ]) {
             for (let i = 0; i < bays; i++) {
@@ -3798,7 +3585,7 @@ export function buildWorld(L: Level): World {
           for (let i = 0; i < bays; i++) {
             const lMid = (longLen * (i + 0.5)) / bays;
             const bayL = longLen / bays - 0.12;
-            const [rx, rz] = toW(lMid, spanLen * 0.5);
+            const [rx, rz] = center(i);
             const rb = batchFor(rx, rz);
             for (const sgn of [-1, 1]) {
               const [px, pz] = toW(lMid, spanLen * (0.5 + sgn * 0.25));

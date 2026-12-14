@@ -6,8 +6,7 @@ import { TILE } from '../../../shared/constants';
 import type { Vec2 } from '../../../shared/level';
 
 // Shared clock for beacon glass and the atmosphere's glare sprites.
-export const BLINK = 1.7,
-  BLINK_ON = 0.55;
+export { BLINK, BLINK_ON } from '../light-site';
 
 export const Source = {
   fluorescent: 0,

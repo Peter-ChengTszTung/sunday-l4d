@@ -503,7 +503,7 @@ export function makeGlow(alpha = 1): pc.ShaderMaterial {
 export interface ToonOpts {
   firstPerson?: boolean;
   guide?: boolean;
-  fog?: boolean;
+  fog?: boolean | number;
   torch?: boolean;
   tex?: pc.Texture;
 }
@@ -516,7 +516,7 @@ export function makeToon(o: ToonOpts = {}): pc.ShaderMaterial {
     fragmentGLSL: (o.firstPerson ? '#define MATERIAL_HAND\n' : '') + toonFS(uv),
   });
   m.setParameter('uTint', [1, 1, 1]);
-  m.setParameter('uFogOn', o.fog === false ? 0 : 1);
+  m.setParameter('uFogOn', o.fog === false ? 0 : typeof o.fog === 'number' ? o.fog : 1);
   m.setParameter('uTorchUse', o.torch === false ? 0 : 1);
   m.setParameter('uCeil', 0);
   if (o.firstPerson) {
@@ -533,7 +533,7 @@ export interface UnlitOpts {
   color?: number;
   alpha?: number;
   blend?: 'normal' | 'add';
-  fog?: boolean;
+  fog?: boolean | number;
   depthTest?: boolean;
   depthWrite?: boolean;
   cull?: 'back' | 'front' | 'none';
@@ -556,7 +556,7 @@ export function makeUnlit(o: UnlitOpts = {}): pc.ShaderMaterial {
   });
   m.setParameter('uTint', rgb(o.color ?? 0xffffff));
   m.setParameter('uAlpha', o.alpha ?? 1);
-  m.setParameter('uFogOn', o.fog === false ? 0 : 1);
+  m.setParameter('uFogOn', o.fog === false ? 0 : typeof o.fog === 'number' ? o.fog : 1);
   if (o.tex) m.setParameter('uTex', o.tex);
   if (o.blend) {
     m.blendType = o.blend === 'add' ? pc.BLEND_ADDITIVE : pc.BLEND_NORMAL;
