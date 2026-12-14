@@ -13,6 +13,9 @@ export const lensTrials = [
   'aaWorldOff',
   'aaDiscard',
   'aaDepthOnly',
+  'holdWorldDepth',
+  'holdHandsDepth',
+  'holdResolve',
   'aoOff',
   'volumeOff',
   'bloomOff',
@@ -70,6 +73,17 @@ export const lensProbe = String.raw`
  };
  const changeLens=mode=>{
    const stages=[...g.camera.camera.afterPasses,...(vm?.afterPasses||[])];
+   if(['holdWorldDepth','holdHandsDepth','holdResolve'].includes(mode)){
+     // Diagnostic only. Retain the already resolved image on this frozen
+     // pose to bound the cost of the blit. All geometry still renders.
+     for(const cam of [vm,g.camera.camera]){
+       if(mode!=='holdResolve'&&mode!==(cam===vm?'holdHandsDepth':'holdWorldDepth'))continue;
+       const rt=cam.renderTarget,resolve=rt.resolve;
+       active.push(()=>{rt.resolve=resolve});
+       rt.resolve=mode==='holdResolve'?function(){}:function(){resolve.call(this,true,false)};
+     }
+     return;
+   }
    if(mode==='aaHandsOff'||mode==='aaWorldOff'){
      const rt=(mode==='aaHandsOff'?vm:g.camera.camera).renderTarget;
      const n=rt.samples;
@@ -86,9 +100,11 @@ export const lensProbe = String.raw`
    if(mode==='aaDiscard'||mode==='aaDepthOnly'){
      for(const rt of [vm.renderTarget,g.camera.camera.renderTarget]){
        const impl=rt.impl,resolve=impl.resolve;
-       if(!impl._glMsaaDepthBuffer||!impl.msaaDepthBufferKey)throw Error('Unexpected attachment');
        active.push(()=>{impl.resolve=resolve});
        impl.resolve=function(...args){
+         // Restoring another trial may have just recreated this target.
+         // PlayCanvas allocates the attachments only on its first draw.
+         if(!this._glMsaaDepthBuffer||!this.msaaDepthBufferKey)throw Error('Unexpected attachment');
          resolve.apply(this,args);
          gl.invalidateFramebuffer(gl.FRAMEBUFFER,mode==='aaDepthOnly'?[gl.DEPTH_ATTACHMENT]:
            [gl.DEPTH_ATTACHMENT,gl.COLOR_ATTACHMENT0]);

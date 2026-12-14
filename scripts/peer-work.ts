@@ -4,6 +4,59 @@
 import assert from 'node:assert/strict';
 import type { Party } from './party';
 
+// The three reduced graphs are diagnostic controls only. They have no
+// game or benchmark-runner switch and cannot count as normal play.
+export type PeerCost = false | 'cpu' | 'audio' | 'oneMix' | 'dry' | 'noVoices';
+export function peerTrial(name: string, bare: boolean): PeerCost {
+  if (!name) return bare ? 'cpu' : false;
+  if (
+    name === 'cpu' ||
+    name === 'audio' ||
+    name === 'oneMix' ||
+    name === 'dry' ||
+    name === 'noVoices'
+  )
+    return name;
+  throw Error('Unknown peer cost probe ' + name);
+}
+
+// Compare four active game and event streams on one M1. Disconnect only
+// a known edge in the local Web Audio graph and put that same edge back.
+// Leave the clock running, all guard nodes in place and the observed mix
+// untouched for the three-peer contention measurement.
+export async function isolateAudio(group: Party, monitor: number, test: PeerCost) {
+  if (!test || test === 'cpu' || test === 'audio') return;
+  const plans = await group.all((p, i) =>
+    p.call(`
+    {
+    const s=g.sound, plan=${JSON.stringify(test)}, restore=[];
+    const cut=(a,b)=>{
+       a.disconnect(b);
+       restore.push(()=>a.connect(b));
+    };
+    if(q.restoreOutput)throw Error('Nested mix tests');
+    if(plan==='oneMix'){
+       if(${i !== monitor})cut(s.outputNode||s.lim,s.ctx.destination);
+    }else {
+       const except=plan==='dry'?['verb']:['world','ui'];
+       for(const bus of except){
+         const g=s.guards.find(t=>t.bus===bus);
+         if(!g?.node)throw Error('No guard on '+bus);
+         cut(g.node,g.to);
+       }
+    }
+    q.restoreOutput=()=>{
+      for(const undo of restore)undo();
+      delete q.restoreOutput;
+    };
+    return {edges:restore.length,context:s.ctx.state,rate:s.ctx.sampleRate};
+    }
+  `),
+  );
+  group.log('audioIsolation', { test, plans });
+  return async () => group.all((p) => p.call('q.restoreOutput()'));
+}
+
 // Durations include children. Group them by name and process to distinguish
 // the audio service from the renderer. Never add nested durations together.
 function summarise(raw: unknown[]) {
@@ -22,8 +75,10 @@ function summarise(raw: unknown[]) {
     if (e.name === 'thread_name') threads.set(e.pid + '/' + e.tid, e.args?.name ?? '');
   }
   const work = new Map<string, number[]>();
+  const render: number[] = [];
   for (const e of events) {
     if (!e.dur) continue;
+    if (e.name === 'AudioDestination::RequestRender' && e.tdur !== undefined) render.push(e.tdur);
     const id =
       (names.get(e.pid) ?? e.pid) +
       ' / ' +
@@ -38,7 +93,11 @@ function summarise(raw: unknown[]) {
     work.set(id, times);
   }
   const ms = (v: number) => Math.round(v) / 1000;
+  render.sort((a, b) => a - b);
+  const percentile = (p: number) => ms(render[Math.floor(render.length * p)] ?? 0);
   return {
+    callbacks: render.length,
+    callbackCpuMs: [percentile(0.5), percentile(0.95), percentile(0.99)],
     events: raw.length,
     top: [...work]
       .sort((a, b) => b[1][1] - a[1][1])

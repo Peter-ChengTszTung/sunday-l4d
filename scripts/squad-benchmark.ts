@@ -2,6 +2,7 @@
 // Keep GPU contention on this machine separate from the single-view score.
 // Both runs drive the same game. The server is never told which to measure.
 import assert from 'node:assert/strict';
+import type { PeerCost } from './peer-work';
 import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
 import { WEAPONS, ZT } from '../shared/constants';
@@ -17,7 +18,7 @@ export async function measureSquad(
   profile: boolean,
   compare: string,
   isolate: boolean,
-  peerCosts: false | 'cpu' | 'audio',
+  peerCosts: PeerCost,
 ) {
   assert(['performance', 'stress', 'skirmish', 'joint'].includes(stage));
   const joint = stage === 'joint',
@@ -36,6 +37,7 @@ export async function measureSquad(
     monitor: observer.label,
     profile,
     concurrentRenderers: stress ? 4 : 1,
+    diagnostic: peerCosts,
     displays: await group.all((p) =>
       p.call(`const d=engine.graphicsDevice;return ${displaySettings}`),
     ),
@@ -86,6 +88,9 @@ export async function measureSquad(
     // Suspend just the three extra rasterizers for the one-view trial.
     // PlayCanvas still advances their controllers and receives game state.
     if (!stress) await group.all((p, i) => p.call(`engine.autoRender=${i === monitor}`));
+    const restoreAudio = peerCosts
+      ? await (await import('./peer-work')).isolateAudio(group, monitor, peerCosts)
+      : undefined;
     try {
       await clients[0].call(
         boss
@@ -134,7 +139,7 @@ export async function measureSquad(
         engine.on('update',q.play);`),
       );
       const endPeers = peerCosts
-        ? await (await import('./peer-work')).peerWork(group, peerCosts === 'audio')
+        ? await (await import('./peer-work')).peerWork(group, peerCosts !== 'cpu')
         : undefined;
       const results = await Promise.all(
         clients.map((p, i) =>
@@ -187,6 +192,7 @@ export async function measureSquad(
         }
       }
     } finally {
+      await restoreAudio?.();
       await group.all((p) =>
         p.call(`if(q.play)engine.off('update',q.play);
         if(q.drew)engine.off('prerender',q.drew);

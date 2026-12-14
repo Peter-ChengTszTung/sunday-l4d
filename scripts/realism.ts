@@ -257,7 +257,7 @@ try {
       args.includes('--play-costs'),
       opt('pair-cost'),
       args.includes('--isolate'),
-      opt('peer-costs') === 'audio' ? 'audio' : args.includes('--peer-costs') ? 'cpu' : false,
+      (await import('./peer-work')).peerTrial(opt('peer-costs'), args.includes('--peer-costs')),
     );
   } else if (opt('restore')) {
     const { recover } = await import('./recover');

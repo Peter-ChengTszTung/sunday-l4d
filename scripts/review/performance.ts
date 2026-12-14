@@ -289,6 +289,7 @@ for (let i = 1; i <= runs; i++)
       assert.equal(run.status, 0, 'Inspect ' + join(output, name + '.log'));
     }
     const { startup, samples } = json(file);
+    assert(!startup.diagnostic, 'Do not score diagnostic peer runs: ' + name);
     assert(samples.length, 'No measured samples in ' + name);
     const displays = party ? startup.screens : [[...startup.screen, startup.renderer]];
     assert.equal(displays.length, party ? 4 : 1, name + ' client count');

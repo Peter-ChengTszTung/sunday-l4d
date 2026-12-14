@@ -1,6 +1,7 @@
 // Four or eight distinct browser profiles and WebSockets, one authoritative room.
 // Exercise presentation boundaries and compare the *received* event tuples.
 import assert from 'node:assert/strict';
+import type { PeerCost } from './peer-work';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launchChromium, type CdpPage } from './cdp';
@@ -182,7 +183,7 @@ export async function party(
   profile = false,
   compare = '',
   isolate = false,
-  peers: false | 'cpu' | 'audio' = false,
+  peers: PeerCost = false,
 ) {
   const full = stage === 'capacity';
   const size = full ? MAX_PLAYERS : 4;
