@@ -264,17 +264,32 @@ export async function party(
     const leader = full ? 4 : 0;
     group.room = await group.team[leader].start(url, flags, '', map);
     assert.match(group.room, /^[A-Z0-9]+$/);
-    // Stagger construction in a full room on one computer to keep
-    // initial shader compilation peaks off the main simulation thread.
-    const others = group.team.filter((_, i) => i !== leader);
-    const batch = full ? 3 : 1;
-    for (let i = 0; i < others.length; i += batch) {
-      await Promise.all(
-        others.slice(i, i + batch).map(async (p) => {
-          const options = full && group.team.indexOf(p) >= 5 ? 'lang=zh-hant&' + flags : flags;
-          assert.equal(await p.start(url, options, group.room, map), group.room);
-        }),
+    // Eight independent Chromium GPU processes share one machine here.
+    // Serialize cold starts and let already-joined players keep updating
+    // without resubmitting the idle scene during the next shader compile.
+    // Resume every camera and require real frames before the first check.
+    const joined = async (i: number) => {
+      if (!full) return;
+      const p = group.team[i];
+      await p.call('engine.autoRender=false');
+      const memory = await p.page.heap(true);
+      console.log('Joined', labels[i], modes[i], memory.usedSize, memory.backingStorageSize);
+    };
+    await joined(leader);
+    for (const [i, p] of group.team.entries()) {
+      if (i === leader) continue;
+      const options = full && i >= 5 ? 'lang=zh-hant&' + flags : flags;
+      if (full) console.log('Joining', labels[i], modes[i]);
+      assert.equal(await p.start(url, options, group.room, map), group.room);
+      await joined(i);
+    }
+    if (full) {
+      await group.all((p) =>
+        p.call(`q.capacityDraws=0;
+        engine.on('postrender',()=>q.capacityDraws++);
+        engine.autoRender=true;`),
       );
+      await group.wait('q.capacityDraws>=3&&engine.autoRender', 'all eight cameras drawing');
     }
     await group.roster('entry');
     if (!full)
@@ -325,6 +340,7 @@ export async function party(
           health: number[];
           lang: string;
           snaps: number;
+          draws: number;
         }>(`
         const team=Array.from(document.getElementById('team').children);
         const visible=team.filter(e=>{
@@ -332,7 +348,7 @@ export async function party(
           return r.width&&r.height&&r.left>=-.5&&r.right<=innerWidth+.5&&r.top>=-.5&&r.bottom<=innerHeight+.5;
         });
         return {name:${JSON.stringify(labels[i])},members:team.length,visible:visible.length,
-           style:g.presentation,lang:document.documentElement.lang,snaps:q.snaps,
+           style:g.presentation,lang:document.documentElement.lang,snaps:q.snaps,draws:q.capacityDraws,
            health:[engine.stats.audio.running,engine.stats.audio.trips],dpr:devicePixelRatio,frame:[engine.graphicsDevice.width,engine.graphicsDevice.height]};
       `),
       );
@@ -343,6 +359,7 @@ export async function party(
         assert.equal(r.visible, size - 1);
         assert.equal(r.lang, labels.indexOf(r.name) >= 5 ? 'zh-Hant' : 'en');
         assert(r.snaps > 15);
+        assert(r.draws > 15, r.name + ' stopped rendering');
       }
     } else if (stage === 'room') await exercise(group);
     else if (stage === 'labels') await plates(group);

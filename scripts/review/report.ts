@@ -368,7 +368,7 @@ function validation() {
     '1.25': 'Balanced',
     '2': 'Sharp',
   };
-  html += `<h3>One full room</h3><p>The eight browser profiles below joined ${esc(room.entry[0].room)} from the same desktop. Each registered one game WebGL context, one audio context and one live socket. Each saw seven other survivors and reported the same ${room.revive.hp[0]} health after the revival. The table shows the internal render size at 1.5 device pixels per CSS pixel. The links open four shared moments from that player’s camera.</p>
+  html += `<h3>One full room</h3><p>The eight browser profiles below joined ${esc(room.entry[0].room)} from the same desktop. They joined one at a time. Already connected clients continued receiving updates while the next client loaded. All eight cameras resumed drawing before the first roster check. Each registered one game WebGL context, one audio context and one live socket. Each saw seven other survivors and reported the same ${room.revive.hp[0]} health after the revival. The table shows the internal render size at 1.5 device pixels per CSS pixel. The links open four shared moments from that player’s camera.</p>
   ${table(
     ['Player', 'Preset', 'Language', 'Picture', 'Remote rigs', 'Snapshots'],
     room.entry.map((r, i) => {
