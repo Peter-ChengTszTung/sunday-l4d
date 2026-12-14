@@ -711,7 +711,13 @@ if (!preview) {
     const file = name === 'realism' ? 'README.md' : name + '.md';
     // The archive opens at the evidence root. Keep links to its measurements
     // relative and identify repository-only source paths as text.
-    const document = readFileSync(join('docs', name + '.md'), 'utf8')
+    const markdown = readFileSync(join('docs', name + '.md'), 'utf8');
+    // The reader can deduplicate identical art. A direct link from the
+    // text still needs its own named file in the portable review.
+    for (const [, path] of markdown.matchAll(/\]\(reviews\/realism\/([^#)\s]+)(?:#[^)]*)?\)/g)) {
+      if (!path.endsWith('/') && !files.has(path)) asset(path);
+    }
+    const document = markdown
       .replaceAll('](reviews/realism/', '](')
       .replace(/\[([^\]\n]+)\]\(\.\.\/([\w./-]+)\)/g, '$1 (`$2`)');
     writeFileSync(join(root, file), document);

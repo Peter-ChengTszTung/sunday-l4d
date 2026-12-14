@@ -3,7 +3,7 @@ import { checkpoint } from '../checkpoint';
 // Keep each full frame beside the other instead of aligning unlike cameras.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { CARRY_ST } from '../../shared/quests';
 import { getLevel } from '../../shared/chapters';
@@ -86,9 +86,24 @@ function pair(
 ) {
   const a = shot(dir, id + '-' + seats[0], left),
     b = shot(dir, id + '-' + seats[1], right);
-  assert.deepEqual([a.width, a.height], [b.width, b.height]);
-  const width = a.width * 2,
-    height = a.height;
+  // Live players have independent pixel caps. Compare the two unscaled
+  // screenshots that we actually join. Keep the WebGL sizes as evidence.
+  const pixels = (capture: typeof a) => {
+    const png = readFileSync(join(root, capture.source.path));
+    assert.equal(png.readUInt32BE(0), 0x89504e47);
+    assert.equal(png.toString('ascii', 12, 16), 'IHDR');
+    const w = png.readUInt32BE(16),
+      h = png.readUInt32BE(20);
+    assert(w > 0 && h > 0 && capture.width > 0 && capture.height > 0);
+    assert(Math.abs((capture.width * h) / w - capture.height) <= 1, capture.source.path);
+    return [w, h];
+  };
+  const [w, height] = pixels(a);
+  assert.deepEqual([w, height], pixels(b), dir + '/' + id);
+  const width = w * 2;
+  if ([a, b].some((s) => s.width !== w || s.height !== height)) {
+    note += ` Captured at ${w} × ${height} per view. Game canvases measured ${a.width} × ${a.height} on the left and ${b.width} × ${b.height} on the right.`;
+  }
   const frame = sideBySide(a.source.path, b.source.path, dir + '/pair-' + id + '.jpg');
   cards.push({
     section: 'Stills',
