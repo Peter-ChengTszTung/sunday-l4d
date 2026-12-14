@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { CHAPTERS } from '../../shared/chapters';
 import type { Sample } from '../live-benchmark';
 import { releasePath, root } from './files';
+import { thermalReader } from './thermal';
 
 const [tag, ...flags] = process.argv.slice(2);
 assert(tag && /^[\w-]+$/.test(tag), 'Name this set of trials');
@@ -71,6 +72,7 @@ const build = read
 const json = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 const save = (path: string, value: unknown) =>
   writeFileSync(path, JSON.stringify(value, null, 2) + '\n');
+const readThermal = monitor && !read ? thermalReader() : undefined;
 const host = () => {
   const mac = platform() === 'darwin';
   // Only aggregate counters. Do not save device identifiers or process lists.
@@ -105,6 +107,7 @@ const host = () => {
       ].map((m) => [m[1], +m[2]]),
     ),
     thermal: thermal.trim(),
+    throttling: readThermal?.(),
     pressure: Object.fromEntries(
       [...snapshot.matchAll(/^(Swapins|Swapouts|Pages occupied by compressor):\s+(\d+)/gm)].map(
         (m) => [m[1], +m[2]],

@@ -13,6 +13,7 @@ type Host = {
   gpu: Record<string, number>;
   times?: { active: number; idle: number };
   thermal: string;
+  throttling?: { level: string; active: number };
   pressure: Record<string, number>;
 };
 type Manifest = {
@@ -151,6 +152,7 @@ for (const tag of tags) {
           gpuPercent: host.gpu['Device Utilization %'],
           swapouts: host.pressure.Swapouts - before.pressure.Swapouts,
           thermal: host.thermal,
+          throttling: host.throttling,
         };
       });
       hosts.push({ name, times });
