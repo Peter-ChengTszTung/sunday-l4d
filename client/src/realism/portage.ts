@@ -9,7 +9,8 @@ import type { Wrist } from './care';
 import { SHOULDER } from './skeleton';
 import { comfort } from './comfort';
 
-export type Load = 'drum' | 'coupling';
+import type { Load } from '../mission-items';
+export type { Load };
 const assets = new Map<Load, pc.Mesh>();
 export function cargoMesh(key: Load) {
   let m = assets.get(key);

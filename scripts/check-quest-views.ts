@@ -38,6 +38,9 @@ async function exercise(classic: boolean) {
   const { Ch6View } = classic
     ? await import('../client/src/classic/ch6view')
     : await import('../client/src/ch6view');
+  const { pickupGeo } = classic
+    ? await import('../client/src/classic/pickups')
+    : await import('../client/src/pickups');
   const taken = new Map<number, boolean>();
   const world = {
     L: getLevel(0),
@@ -113,6 +116,8 @@ async function exercise(classic: boolean) {
     for (const p of L.def.pickups.filter((p) => p.look === 'drum' || p.group === 'coupling')) {
       const id = p.id;
       loads++;
+      const key = p.group === 'coupling' ? 'coupling' : 'drum';
+      const node = (classic ? 'load-' : 'dropped-') + key;
       for (const st of [
         CARRY_ST.HELD,
         CARRY_ST.DROPPED,
@@ -127,6 +132,27 @@ async function exercise(classic: boolean) {
         quests.update(1 / 60, frame);
         assert.equal(quests.heldBy(7), st === CARRY_ST.HELD ? id : -1);
         assert.equal(quests.heldBy(8), -1);
+        const shell = app.root.findByName(node);
+        assert.equal(!!shell, st === CARRY_ST.DROPPED || (classic && st === CARRY_ST.HELD), node);
+        if (st === CARRY_ST.DROPPED) {
+          const z = shell!.getPosition();
+          assert(Math.hypot(z.x - 10, z.z - 30) < 0.0001);
+          assert(Math.abs(z.y - 4.2 - (key === 'drum' ? 0.215 : 0.098)) < 0.012);
+          // Test the rims at both ends. A centred axis alone would let a
+          // larger collar lift the heel or put it through the floor.
+          const m = shell!.getWorldTransform().data;
+          const { pos } = pickupGeo(key);
+          const low = [Infinity, Infinity];
+          for (let j = 0; j < pos.length; j += 3) {
+            const end = Number(pos[j + 1] > 0);
+            const y = m[1] * pos[j] + m[5] * pos[j + 1] + m[9] * pos[j + 2] + m[13];
+            low[end] = Math.min(low[end], y - frame.y);
+          }
+          for (const y of low)
+            assert(Math.abs(y) < 0.012, node + ' floor offsets in metres ' + low);
+        }
+        if ('loadFor' in quests)
+          assert.equal(quests.loadFor(7), st === CARRY_ST.HELD ? key : undefined);
         assert.equal(taken.get(id), st !== CARRY_ST.HOME);
         const expected =
           st === CARRY_ST.HOME ? undefined : { state: st, pid: 7, x: 10, z: 30, y: 4.2 };

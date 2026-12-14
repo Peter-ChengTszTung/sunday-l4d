@@ -9,6 +9,7 @@ import type { Level, Rect, VehicleKind } from '../../shared/level';
 import { CARRY_ST, SPLIT_ST } from '../../shared/quests';
 import { type Geo, toMesh } from './geo';
 import { app, device, meshEntity, makeUnlit, toonMat, flatMat, setRot } from './gfx';
+import { carriedItem } from './mission-items';
 import { cargoMesh, type Load } from './realism/portage';
 import type { FX } from './fx';
 import type { World } from './world';
@@ -19,7 +20,7 @@ export interface Ch5Deps {
   fx: FX;
   /** The world being drawn (its pickups: a carry item away from home hides its pickup). */
   world: () => World;
-  /** Teammates, by id (remotes.ts): a drum a teammate carries is drawn on them. */
+  /** Teammates, by id (remotes.ts): the load a teammate carries is drawn on them. */
   mates: Map<number, Mate>;
 }
 
@@ -45,7 +46,7 @@ export class Ch5View extends QuestState<CarView> {
   private L: Level | null = null;
   private readonly meshes: pc.Mesh[] = [];
   /** Only dropped loads live here. Carriers attach the same mesh to their respective rigs. */
-  private readonly drums = new Map<number, pc.Entity>();
+  private readonly loads = new Map<number, pc.Entity>();
 
   /** The switches of the split step in play (built when it begins, gone when it ends), and the step they were built for. */
   private swViews: SwitchView[] = [];
@@ -149,11 +150,11 @@ export class Ch5View extends QuestState<CarView> {
     y: number,
   ): void {
     if (state === CARRY_ST.HOME) {
-      this.dropDrum(item);
+      this.removeLoad(item);
       return;
     }
     if (state === CARRY_ST.DONE || state === CARRY_ST.HELD) {
-      this.dropDrum(item);
+      this.removeLoad(item);
       if (state === CARRY_ST.DONE) {
         const carrier = pid === this.last.myId ? this.last : this.d.mates.get(pid);
         if (carrier)
@@ -162,11 +163,11 @@ export class Ch5View extends QuestState<CarView> {
       return;
     }
     const key = this.itemKey(item);
-    let e = this.drums.get(item);
+    let e = this.loads.get(item);
     if (!e) {
       e = meshEntity(cargoMesh(key), toonMat, undefined, 'dropped-' + key);
       (this.root ?? app.root).addChild(e);
-      this.drums.set(item, e);
+      this.loads.set(item, e);
     }
     // The collar is slightly wider than the heel. Tip the pin down
     // towards the heel so both rings make contact with the floor.
@@ -176,7 +177,7 @@ export class Ch5View extends QuestState<CarView> {
     this.d.fx.poof({ x, y: y + 0.144, z }, 0xb3a387, 5, 0.32);
   }
   private itemKey(item: number): Load {
-    return this.L?.def.pickups[item]?.group === 'coupling' ? 'coupling' : 'drum';
+    return carriedItem(this.L?.def.pickups[item]);
   }
   loadFor(pid: number) {
     const held = this.heldBy(pid);
@@ -205,7 +206,7 @@ export class Ch5View extends QuestState<CarView> {
     setRot(c.body, -e.dip * 0.009, 0, moving ? Math.sin(e.t * 31) * 0.0025 : 0);
     c.body.setLocalPosition(0, moving ? Math.abs(Math.sin(e.t * 17)) * 0.012 : 0, 0);
   }
-  /** Once a frame, after the remotes: ease the vehicles along, keep carried drums on their carriers, work the switches and the delivery marking. */
+  /** Once a frame, after the remotes: ease the vehicles along, keep held items on their carriers, work the switches and the delivery marking. */
   update(dt: number, f: Ch5Frame): void {
     const t = this.advance(dt);
     this.stepThings(dt, t, f.quest);
@@ -216,12 +217,12 @@ export class Ch5View extends QuestState<CarView> {
   }
 
   override clear(): void {
-    for (const id of this.drums.keys()) this.dropDrum(id);
+    for (const id of this.loads.keys()) this.removeLoad(id);
     super.clear();
   }
   dispose(): void {
-    for (const e of this.drums.values()) e.destroy();
-    this.drums.clear();
+    for (const e of this.loads.values()) e.destroy();
+    this.loads.clear();
     this.swViews = [];
     this.area = null;
     for (const v of this.vehs) for (const car of v.cars) car.dispose();
@@ -237,11 +238,11 @@ export class Ch5View extends QuestState<CarView> {
     this.meshes.push(m);
     return m;
   }
-  private dropDrum(item: number): void {
-    const e = this.drums.get(item);
+  private removeLoad(item: number): void {
+    const e = this.loads.get(item);
     if (e) {
       e.destroy();
-      this.drums.delete(item);
+      this.loads.delete(item);
     }
   }
   /** What the step in play puts in the world: a split's two switches, a carry's delivery area (rebuilt when the step changes). */

@@ -1672,6 +1672,15 @@ export class Chibi implements HordeItem {
   rightGrip(out: pc.Vec3) {
     return this.armR.getLocalTransform().transformPoint(this.palm, out);
   }
+  /** Centre of the narrow coupling pin against the outside of the raised left
+   * palm. Keep it clear of the head as that arm comes up or reloads. */
+  couplingGrip(out: pc.Vec3) {
+    this.armL.getLocalTransform().transformPoint(this.palm, out);
+    out.x = Math.min(-0.48, out.x - 0.15);
+    out.y = Math.max(this.armL.getLocalPosition().y + 0.14, out.y + 0.035);
+    out.z += 0.08;
+    return out;
+  }
   get bodyPitch() {
     return this.p.rootX;
   }

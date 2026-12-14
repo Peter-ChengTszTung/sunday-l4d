@@ -39,6 +39,7 @@ import {
   type Prop,
   type Deco,
 } from '../../shared/level';
+import { missionItem } from './mission-items';
 import { type Geo, box, sphere, cylinder, make, merge, trs, toMesh, inflateSmooth } from './geo';
 import {
   app,
@@ -1400,8 +1401,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       pv.light = add(lamp);
       lamp.enabled = false;
     } else {
-      const id =
-        p.kind === 'item' ? (p.group === 'coupling' ? 'coupling' : (p.look ?? 'part')) : p.kind;
+      const id = p.kind === 'item' ? missionItem(p) : p.kind;
       const yaw =
         matYaws.get(p.id) ??
         (hash2(p.id, 17) - 0.5) * 1.52 + (hash2(p.id, 16) < 0.49 ? 0 : Math.PI);

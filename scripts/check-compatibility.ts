@@ -21,7 +21,9 @@ import {
   animMed,
   weaponIndex,
 } from '../shared/constants';
-import { BACT, BOSS_IDS, BOSS_TYPE, bossIdOf, packAux, auxAct } from '../shared/bosses';
+import { isBossCue } from '../client/src/view-events';
+import { BFX, BACT, BOSS_IDS, BOSS_TYPE, bossIdOf, packAux, auxAct } from '../shared/bosses';
+import { missionItem, missionModels, carriedItem } from '../client/src/mission-items';
 import { chapterCount, getLevel } from '../shared/chapters';
 import { TESTROOM_CH } from '../shared/testroom';
 import { propUnits, type Pickup, type Prop } from '../shared/level';
@@ -65,6 +67,10 @@ exact(
   'medical models',
 );
 exact(BOSS_IDS, declaredIds('BossId', 'shared/bosses.ts'), 'bosses');
+const cues = Object.values(BFX);
+assert.equal(cues.length, new Set(cues).size, 'overlapping boss effect IDs');
+assert(cues.every((c) => Number.isInteger(c) && c >= 0 && isBossCue(c)));
+assert(!isBossCue(-1) && !isBossCue(Math.max(...cues) + 1));
 exact(Object.keys(BACT), BOSS_IDS, 'boss acts');
 assert.equal(SPECIAL_LOOKS.length, ZTYPES.length);
 assert.deepEqual(
@@ -184,7 +190,23 @@ assert(!aid.step(helper, false, 0.18).held);
 const items = declaredIds('ItemLook'),
   controls = declaredIds('ObjLook'),
   notes = declaredIds('NoteLook');
-const loose = ['ammo', 'armor', ...MEDS.map((m) => m.id), ...items];
+const variants = Object.values(missionModels).flatMap((group) => Object.values(group));
+const loose = [...new Set(['ammo', 'armor', ...MEDS.map((m) => m.id), ...items, ...variants])];
+function checkItem(q: Pickup, name: string) {
+  if (q.look === 'part' || q.look === 'key') {
+    assert(
+      q.group && Object.hasOwn(missionModels[q.look], q.group),
+      name + ' unreviewed mission variant ' + q.look + '/' + q.group,
+    );
+  }
+  const model = missionItem(q);
+  assert(q.look && items.includes(q.look) && loose.includes(model), name + ' missing ' + q.look);
+}
+assert.throws(
+  () => checkItem({ look: 'part', group: 'new-machine' } as Pickup, 'fixture'),
+  /unreviewed/,
+);
+
 function control(q: Pickup, props: Prop[], name: string) {
   assert(q.look && controls.includes(q.look), name + ' unknown control');
   const at = props.filter(
@@ -211,13 +233,24 @@ for (const ch of maps) {
       if (!anchors++)
         assert.throws(() => control({ ...q, x: q.x + 0.05 }, props, name), /control anchor/);
     } else {
-      const key = q.kind === 'item' ? q.look : q.kind;
+      if (q.kind === 'item') checkItem(q, name);
+      const key = q.kind === 'item' ? missionItem(q) : q.kind;
       assert(key && [...equipment, ...loose].includes(key), name + ' missing ' + key);
       drops++;
     }
   }
   for (const n of d.notes) assert(!n.look || notes.includes(n.look), d.id + ' note ' + n.id);
   for (const s of d.steps) {
+    if (s.kind === 'carry' || s.gates?.some((g) => g.carry !== undefined)) {
+      const cargo = d.pickups.filter((q) => q.kind === 'item' && q.group === s.group);
+      assert(cargo.length > 0, d.id + ' has no load for ' + s.group);
+      for (const q of cargo)
+        assert.equal(
+          carriedItem(q),
+          missionItem(q),
+          d.id + ' carry differs from pickup ' + s.group,
+        );
+    }
     for (const id of s.pair ?? [])
       assert.equal(d.pickups[id]?.kind, 'obj', d.id + ' unbound control');
     if (s.kind === 'use')
@@ -283,7 +316,11 @@ assert.throws(
   () => meshContract({ ...valid, finish: valid.finish!.map(() => -1) }, 'fixture', true),
   /unsupported material/,
 );
-for (const p of [classicPickups, realPickups]) assert(!p.hasPickupModel('not-an-item'));
+for (const p of [classicPickups, realPickups])
+  for (const bad of ['not-an-item', 'constructor']) {
+    assert(!p.hasPickupModel(bad));
+    assert.throws(() => p.pickupGeo(bad), /supply model/);
+  }
 for (const [gunW, { id }] of WEAPONS.entries()) {
   assert.equal(weaponIndex(id), gunW);
   const c = classicKit.buildGun(id),
@@ -321,7 +358,17 @@ for (const [gunW, { id }] of WEAPONS.entries()) {
 }
 assert.throws(() => classicKit.buildGun('missing' as never), /No Classic model/);
 assert.throws(() => inventoryArt('missing' as never, true));
-exact([...supplyList], [...loose, 'coupling'], 'supply catalogue');
+exact([...supplyList], loose, 'supply catalogue');
+assert.throws(() => supplies('missing').build(true), /No supply model/);
+for (const key of ['coupling', 'tankerValve', 'staffToken']) {
+  for (const p of [classicPickups, realPickups]) {
+    assert.notDeepEqual(
+      p.pickupGeo(key).pos,
+      p.pickupGeo(key === 'staffToken' ? 'key' : 'part').pos,
+      key + ' reuses generic geometry',
+    );
+  }
+}
 for (const id of loose) {
   for (const p of [classicPickups, realPickups]) {
     assert(p.hasPickupModel(id), 'missing supply ' + id);
@@ -397,6 +444,12 @@ function actor(kind: 'Classic' | 'Realism', look: ChibiLook, name: string, type?
     name + ' frozen rig',
   );
   if (!isZombie && c instanceof C.Chibi) {
+    for (let k = 0; k < 24; k++) c.animate('carry', k / 30, 1 / 30, 0);
+    const pin = c.couplingGrip(new Vec3());
+    assert(
+      pin.x <= -0.48 && pin.x > -0.56 && pin.y > 0.82 && Math.abs(pin.z) < 0.16,
+      name + ' missing coupling grip ' + pin,
+    );
     c.braced = true;
     exercise('down');
     const grip = c.rightGrip(new Vec3());

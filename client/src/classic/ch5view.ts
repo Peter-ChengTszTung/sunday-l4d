@@ -1,6 +1,6 @@
 // QuestState owns wire data, collision samples and animation timing.
 // Draws: a car is its body (toon + ink, one merged mesh each), its lamps (one unlit mesh, only while it is stopped) and,
-// on the bus, the stop arm (toon + ink). A drum is one draw. A switch is five, and only during its split step.
+// on the bus, the stop arm (toon + ink). A carried load is one draw. A switch is five, and only during its split step.
 import * as pc from 'playcanvas';
 import { PLAYER, STOREY } from '../../../shared/constants';
 import type { Level, Rect, VehicleKind } from '../../../shared/level';
@@ -19,6 +19,7 @@ import {
   setRot,
   WORLD,
 } from './gfx';
+import { carriedItem, type Load } from '../mission-items';
 import { pickupGeo } from './pickups';
 import type { FX } from './fx';
 import type { World } from './world';
@@ -29,7 +30,7 @@ export interface Ch5Deps {
   fx: FX;
   /** The world being drawn (its pickups: a carry item away from home hides its pickup). */
   world: () => World;
-  /** Teammates, by id (remotes.ts): a drum a teammate carries is drawn on them. */
+  /** Teammates, by id (remotes.ts): the load a teammate carries is drawn on them. */
   mates: Map<number, Mate>;
 }
 
@@ -255,9 +256,10 @@ export class Ch5View extends QuestState<CarView> {
   private root: pc.Entity | null = null;
   private L: Level | null = null;
   private readonly meshes: pc.Mesh[] = [];
-  /** One drum model per carry item away from home (on the floor, or on its carrier). */
-  private readonly drums = new Map<number, pc.Entity>();
-  private drumMesh: pc.Mesh | null = null;
+  /** One cargo model per carry item away from home (on the floor, or on its carrier). */
+  private readonly loads = new Map<number, pc.Entity>();
+  private readonly loadMeshes = new Map<Load, pc.Mesh>();
+  private readonly left = new pc.Vec3();
   /** The switches of the split step in play (built when it begins, gone when it ends), and the step they were built for. */
   private swViews: SwitchView[] = [];
   /** The delivery area's floor marking, for a carry step or a hold with carry gates. */
@@ -270,7 +272,7 @@ export class Ch5View extends QuestState<CarView> {
     vertexAlpha: true,
   });
   private readonly lampMat = makeUnlit({});
-  /** The world camera (found on first need): a drum of your own is fixed to its frame. */
+  /** The world camera (found on first need): the cargo you carry is fixed to its frame. */
   private cam: pc.Entity | null = null;
 
   constructor(private readonly d: Ch5Deps) {
@@ -326,32 +328,35 @@ export class Ch5View extends QuestState<CarView> {
     y: number,
   ): void {
     if (state === CARRY_ST.HOME) {
-      this.dropDrum(item);
+      this.removeLoad(item);
       return;
     }
     if (state === CARRY_ST.DONE) {
       // Delivered: it goes in a puff and a ring of stars where it was set down.
-      const e = this.drums.get(item);
+      const e = this.loads.get(item);
       if (e) {
         const p = e.getPosition();
         this.d.fx.poof({ x: p.x, y: p.y, z: p.z }, 0xfff3d6, 8, 0.4);
         this.d.fx.burst({ x: p.x, y: p.y + 0.3, z: p.z }, 0xffd43b, 8, 4, 0.16, true, 0.6, 2);
       }
-      this.dropDrum(item);
+      this.removeLoad(item);
       return;
     }
-    let e = this.drums.get(item);
+    const key = carriedItem(this.L?.def.pickups[item]);
+    let e = this.loads.get(item);
     if (!e) {
-      this.drumMesh ??= toMesh(device, pickupGeo('drum'));
-      e = meshEntity(this.drumMesh, toonMat);
+      let mesh = this.loadMeshes.get(key);
+      if (!mesh) this.loadMeshes.set(key, (mesh = toMesh(device, pickupGeo(key))));
+      e = meshEntity(mesh, toonMat, undefined, 'load-' + key);
       (this.root ?? app.root).addChild(e);
-      this.drums.set(item, e);
+      this.loads.set(item, e);
     }
     e.enabled = true;
     if (state === CARRY_ST.DROPPED) {
       // On its side where it fell, at whatever angle it rolled to.
-      e.setPosition(x, y + 0.215, z);
-      e.setEulerAngles(90, (item * 57) % 360, 0);
+      const pin = key === 'coupling';
+      e.setPosition(x, y + (pin ? 0.109 : 0.215), z);
+      e.setEulerAngles(pin ? 87.24 : 90, (item * 57) % 360, 0);
       e.setLocalScale(1, 1, 1);
       this.d.fx.poof({ x, y: y + 0.2, z }, 0xd8cfe8, 5, 0.32);
     }
@@ -377,15 +382,15 @@ export class Ch5View extends QuestState<CarView> {
     setRot(c.body, e.dip * 0.022, 0, moving ? Math.sin(e.t * 31) * 0.0025 : 0);
     c.body.setLocalPosition(0, moving ? Math.abs(Math.sin(e.t * 17)) * 0.012 : 0, 0);
   }
-  /** Once a frame, after the remotes: ease the vehicles along, keep carried drums on their carriers, work the switches and the delivery marking. */
+  /** Once a frame, after the remotes: ease the vehicles along, keep held items on their carriers, work the switches and the delivery marking. */
   update(dt: number, f: Ch5Frame): void {
     const t = this.advance(dt);
     this.stepThings(dt, t);
     for (const [id, it] of this.items) {
-      const e = this.drums.get(id);
+      const e = this.loads.get(id);
       if (!e || it.state !== CARRY_ST.HELD) continue;
       if (it.pid === f.myId) {
-        // Yours: on your left shoulder, a blue curve at the edge of the view that sways as you walk. Not across a scope.
+        // Yours: on your left shoulder, a load at the edge of the view that sways as you walk. Not across a scope.
         // Fixed to the view (the world camera's own frame), so it sits at the left edge at any pitch: half size, its side
         // and yellow band toward you, well clear of the crosshair and the sidearm. Without a camera, where it was: by your shoulder.
         const sway = Math.sin(t * 6.5) * 0.008,
@@ -424,10 +429,20 @@ export class Ch5View extends QuestState<CarView> {
       }
       // A teammate's: lying along their left shoulder under the raised arm (chibi.ts 'carry' pose).
       const m = this.d.mates.get(it.pid);
-      e.enabled = !!m && m.chibi.group.enabled && m.near;
+      e.enabled = !!m && m.chibi.root.enabled && m.chibi.group.enabled && m.near;
       e.setLocalScale(1, 1, 1);
-      // Across both shoulders behind the head, high enough to clear it: it shows from either side, from the front and from behind.
-      if (m) {
+      if (m && e.enabled) {
+        if (carriedItem(this.L?.def.pickups[id]) === 'coupling') {
+          // A pin is much narrower than a drum. Lay it along the shoulder
+          // with the yellow eye forward, following the animated chibi.
+          const root = m.chibi.root;
+          root.getWorldTransform().transformPoint(m.chibi.couplingGrip(this.left), this.left);
+          e.setPosition(this.left);
+          e.setRotation(root.getRotation());
+          e.rotateLocal(-82, 0, 0);
+          continue;
+        }
+        // A wide drum rests across both shoulders behind the head.
         const s = Math.sin(m.ry),
           c = Math.cos(m.ry);
         e.setPosition(m.x + s * 0.2, m.y + 1.5, m.z + c * 0.2);
@@ -437,12 +452,12 @@ export class Ch5View extends QuestState<CarView> {
   }
 
   override clear(): void {
-    for (const id of this.drums.keys()) this.dropDrum(id);
+    for (const id of this.loads.keys()) this.removeLoad(id);
     super.clear();
   }
   dispose(): void {
-    for (const e of this.drums.values()) e.destroy();
-    this.drums.clear();
+    for (const e of this.loads.values()) e.destroy();
+    this.loads.clear();
     this.swViews = [];
     this.area = null;
     this.root?.destroy();
@@ -457,11 +472,11 @@ export class Ch5View extends QuestState<CarView> {
     this.meshes.push(m);
     return m;
   }
-  private dropDrum(item: number): void {
-    const e = this.drums.get(item);
+  private removeLoad(item: number): void {
+    const e = this.loads.get(item);
     if (e) {
       e.destroy();
-      this.drums.delete(item);
+      this.loads.delete(item);
     }
   }
   /** What the step in play puts in the world: a split's two switches, a carry's delivery area (rebuilt when the step changes). */

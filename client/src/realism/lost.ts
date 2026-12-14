@@ -1,5 +1,6 @@
 // Items that change hands during a campaign. Maintain the same anchor on
 // a surface, in a display, or while being carried between objectives.
+import { admission, power, shutoff } from './mission-supplies';
 import { M, tau, tint, type Paint, type V } from './forge';
 import {
   Supply,
@@ -411,6 +412,14 @@ export function salvage(f: Supply, key: string) {
     case 'keycard':
     case 'key':
       return keyring(f, key === 'keycard');
+    case 'tankerValve':
+      return shutoff(f);
+    case 'staffToken':
+      return admission(f);
+    case 'carBattery':
+      return power(f, false);
+    case 'powerCell':
+      return power(f, true);
     case 'coupling':
       return couplingPin(f);
     case 'drum':
@@ -486,7 +495,9 @@ export function salvage(f: Supply, key: string) {
       f.stamp(gilt, 0, 0.0355, 0.021, 0.148, 0.009, true);
       break;
     }
-    default: {
+    default:
+      throw new Error('No supply model for ' + key);
+    case 'part': {
       f.lathe(
         graphite,
         [0, 0, 0],

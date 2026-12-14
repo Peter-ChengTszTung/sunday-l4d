@@ -52,6 +52,7 @@ import { PVS } from './pvs';
 import { buildCull, type CullStats, type WorldCull } from '../cull';
 import { worldGun } from './viewmodel';
 import { snorerAsleepGeo } from './chibi';
+import { missionItem } from '../mission-items';
 import { inkGeo, pickupGeo, noteGeo, noteModel, noteStands } from './pickups';
 import { drawMoonSign, drawPropLook, drawStoryTrail, maskNoteGeo, type LookKit } from './proplooks';
 import { drawShell } from './shells';
@@ -4103,7 +4104,7 @@ export function buildWorld(L: Level): World {
         float.addChild(meshEntity(arrowMesh, objMat));
         break;
       case 'item':
-        float.addChild(meshEntity(floatMesh(p.look ?? 'part'), toonMat));
+        float.addChild(meshEntity(floatMesh(missionItem(p)), toonMat));
         break;
       default: {
         const gun = worldGun(p.kind);

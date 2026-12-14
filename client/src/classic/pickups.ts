@@ -4,6 +4,7 @@ import {
   type Geo,
   box,
   cylinder,
+  star,
   make,
   merge,
   inflateBox,
@@ -408,6 +409,89 @@ const piece = (m: ReturnType<typeof trs>, color: number, t = 0.02): Geo[] => {
   hullOf.set(hull, solid);
   return [solid, hull];
 };
+// Keep the existing terminals and yellow cell caps for both battery jobs.
+FLOAT.carBattery = FLOAT.powerCell = FLOAT.part;
+
+// The riding and floor versions share the same centreline. Eye, striped
+// keeper, machined shoulders and the steel shank of Tanker 13's pin.
+FLOAT.coupling = () =>
+  inkModel(
+    [],
+    [
+      ...round(0.073, 0.52, 0x59617d, 0, -0.062, 0, 1, 0.016),
+      ...round(0.084, 0.073, 0xc7d3e5, 0, -0.259, 0, 1, 0.011),
+      ...round(0.084, 0.071, 0xc7d3e5, 0, 0.061, 0, 1, 0.011),
+      ...round(0.104, 0.078, 0xffcb3d, 0, 0.155, 0, 1, 0.013),
+      ...round(0.074, 0.023, 0x29213d, 0, -0.081, 0, 1, 0),
+      ...inkGroup(
+        [
+          [0.139, 0.035, 0.044, 0xffcd45, 0, 0.303, 0],
+          ...[-1, 1].map((s): BoxPart => [0.035, 0.122, 0.045, 0xe69631, s * 0.052, 0.246, 0]),
+        ],
+        0.011,
+      ),
+    ],
+  );
+
+// Boardwalk staff medallion, readable on either face of the spin.
+FLOAT.staffToken = () =>
+  inkModel(
+    [],
+    [
+      ...round(0.206, 0.059, 0xf9b63c, 0, 0, 0, 1, 0.019).map((g) =>
+        make(g, undefined, trs(0, 0, 0, Math.PI / 2)),
+      ),
+      make(cylinder(16), 0x2f9a9c, trs(0, 0, 0, Math.PI / 2, 0, 0, 0.164, 0.067, 0.164)),
+      ...[-1, 1].map((s) =>
+        make(
+          star(5, 0.124, 0.061),
+          0xffe478,
+          trs(0, 0, s * 0.035, 0, s < 0 ? Math.PI : 0, Math.PI / 2),
+        ),
+      ),
+      ...inkGroup(
+        [
+          [0.07, 0.11, 0.035, 0xd75051, 0, 0.228, 0],
+          [0.119, 0.042, 0.035, 0xff7852, 0, 0.282, 0],
+        ],
+        0.013,
+      ),
+    ],
+  );
+
+// Spoked return wheel with a brass stem behind the hub.
+FLOAT.tankerValve = () => {
+  const out: Geo[] = [];
+  for (let i = 0; i < 12; i++) {
+    const a = (Math.PI * i) / 6;
+    out.push(
+      ...piece(
+        trs(0.194 * Math.cos(a), 0.194 * Math.sin(a), 0.039, 0, 0, a, 0.045, 0.112, 0.055),
+        0xe34c44,
+        0.011,
+      ),
+    );
+  }
+  for (let i = 0; i < 2; i++)
+    out.push(
+      ...piece(
+        trs(0, 0, 0.027, 0, 0, (Math.PI * (i + 0.25)) / 2, 0.375, 0.041, 0.043),
+        0xa63546,
+        0.008,
+      ),
+    );
+  return inkModel(
+    [],
+    [
+      ...out,
+      make(cylinder(10), 0xe9a03b, trs(0, 0, -0.048, Math.PI / 2, 0, 0, 0.039, 0.18, 0.039)),
+      make(cylinder(6), 0x615374, trs(0, 0, -0.099, Math.PI / 2, 0, 0, 0.071, 0.055, 0.071)),
+      make(cylinder(10), 0xb52a3a, trs(0, 0, 0.034, Math.PI / 2, 0, 0, 0.065, 0.079, 0.065)),
+      make(cylinder(6), 0xffcf54, trs(0, 0, 0.078, Math.PI / 2, 0, 0, 0.038, 0.031, 0.038)),
+    ],
+  );
+};
+
 // A key on a fob (a crane key, a cab key): a brass key and a red tag hanging either side of a steel split ring.
 FLOAT.key = () => {
   const K = trs(-0.1, 0.02, 0, 0, 0, 0.3),
@@ -674,14 +758,15 @@ export const noteStands = (key: string): boolean =>
   key === 'flyer' || key === 'whiteboard' || key === 'chalkboard';
 
 const geoCache = new Map<string, Geo>();
-/** Geometry of the pickup model `key` (a supply or medical item kind, or a quest item look); unknown keys get the spare part. */
+/** Geometry of the pickup model `key` (a supply or medical item kind, or a quest item look). */
 export function pickupGeo(key: string): Geo {
   let g = geoCache.get(key);
   if (!g) {
-    g = (FLOAT[key] ?? FLOAT.part)();
+    if (!Object.hasOwn(FLOAT, key)) throw new Error('No Classic supply model for ' + key);
+    g = FLOAT[key]();
     geoCache.set(key, g);
   }
   return g;
 }
 /** Whether `key` has its own pickup model. */
-export const hasPickupModel = (key: string): boolean => key in FLOAT;
+export const hasPickupModel = (key: string): boolean => Object.hasOwn(FLOAT, key);
