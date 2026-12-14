@@ -47,6 +47,7 @@ export function report(
   proof: string,
   preview: boolean,
   startScreens: string,
+  trials: string,
 ) {
   const scope = raw<{ total: Match; chapters: Record<string, Match> }>(proof);
   const m = scope.total;
@@ -173,7 +174,7 @@ export function report(
       'Peak bodies',
       'Kills',
     ];
-    html += `<h2 id="report-speed">Coast Road performance</h2>
+    html += `<h2 id="report-speed">Performance</h2>${trials}<h3>Coast Road performance</h3>
    <p>Release builds in Chromium on ANGLE Metal, one client at a time. The reference build came from ${checkpoint.slice(0, 7)}. Local server with a calm director and player damage disabled. The driver jumps to the weighbridge step, walks, spawns a wave of 96 infected through the server and fires in the live room. Camera motions and individual kills vary between runs. The desktop presents at about 60 Hz. Two additional 1440p runs compare disabling Smooth edges (AA off) with enabling it again (AA repeat).</p>
    <p>Combat at 1080p from separate live runs · ${workload.join(' · ')}</p>
    ${table(columns, times)}

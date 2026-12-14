@@ -20,6 +20,7 @@ import { takes, spreads, subjects, descriptions, panels, interfaceShots } from '
 import { root, asset, ref, files, raw, shot, verifyFile, type Shot, type Recording } from './files';
 import { listeningRoom } from './listen';
 import { report } from './report';
+import { trialTables } from './trials';
 import { opening } from './opening';
 import { live, sideBySide } from './live';
 import type { Card } from './reader';
@@ -459,7 +460,14 @@ if (!preview) {
     asset(file);
   }
 }
-const rendered = report(movies, proof, preview, startScreens);
+const trialSets = process.argv.find((arg) => arg.startsWith('--trials='))?.slice(9);
+const rendered = report(
+  movies,
+  proof,
+  preview,
+  startScreens,
+  trialSets === undefined ? '' : trialTables(trialSets),
+);
 const source = (id: string) => readFileSync(join('scripts/review', id), 'utf8');
 const reader = stripTypeScriptTypes(source('reader.ts'));
 const page = source('index.html')
