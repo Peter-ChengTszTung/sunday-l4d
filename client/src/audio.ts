@@ -21,6 +21,7 @@ import { register, roll } from './sound/organ';
 // water-jet loop + drown splash + steam wash, Pool Floatie boing/pop, Tooth Fairy jingle/giggle/trip/escape, Counting
 // Sheep bleats/hop/windup/count/clink, `quiet` stealth tension drone + trip klaxon, Dream Wheel Ferris creak/hum, and
 // Chapter 6 coastal boardwalk (`ch6a`) + foggy Snoozeland (`ch6b`) beds.
+import type { BossCue } from './view-events';
 import {
   Soundfield,
   impulse,
@@ -3808,7 +3809,7 @@ export class Sfx {
    * A boss effect (shared/bosses.ts BFX `fx`, with its `a` and `b`) by a boss of ZT `type` at (x, z); `mine`: it is
    * about you (you were swallowed, slapped, crushed...). Hit-rate effects are throttled.
    */
-  bossFx(fx: number, _type: number, x: number, z: number, mine: boolean, a = 0, b = 0): void {
+  bossFx(fx: BossCue, _type: number, x: number, z: number, mine: boolean, a = 0, b = 0): void {
     const sy = this.srcY,
       l = this.lis,
       d = Math.hypot(x - l.x, sy === null ? 0 : sy - (l.y ?? 0), z - l.z);
@@ -4530,6 +4531,8 @@ export class Sfx {
           this.vocal(780, 940, 950, 2400, 0.15, 0.01, 0.12, 0.24);
         });
         break;
+      default:
+        fx satisfies never;
     }
   }
 

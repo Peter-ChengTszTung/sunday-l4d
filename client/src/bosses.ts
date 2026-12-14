@@ -9,6 +9,7 @@
 //   - what covers your own view: the belly's inside while swallowed, the sheet, the knocked-flat daze.
 // Everything is built in code, pooled, and costs nothing while unused (entities are made on first use and parked).
 // Positions: metres; y = floor height unless noted.
+import type { BossCue } from './view-events';
 import * as pc from 'playcanvas';
 import { comfort } from './realism/comfort';
 import { B } from './realism/skeleton';
@@ -645,7 +646,7 @@ export class BossView {
   }
 
   /** A boss effect ('bfx', shared/bosses.ts BFX): see BFX for what (x, y, z), `a` and `b` mean per effect. */
-  fx(zid: number, fx: number, x: number, y: number, z: number, a: number, b: number): void {
+  fx(zid: number, fx: BossCue, x: number, y: number, z: number, a: number, b: number): void {
     const F = this.d.fx,
       zd = this.d.zeds.get(zid),
       s = zd ? ZTYPES[zd.type].scale : 2;
@@ -1019,6 +1020,8 @@ export class BossView {
         F.burst(at(0.3), 0xb4f05a, 3, 3, 0.08);
         F.burst(at(0.3), 0xff8fc4, 2, 2.5, 0.08, true, 0.3, 2);
         break;
+      default:
+        fx satisfies never;
     }
   }
 

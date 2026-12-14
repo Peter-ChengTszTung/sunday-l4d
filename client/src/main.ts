@@ -102,6 +102,7 @@ import type { MateView, HelpView, SwitchView } from './hud';
 import { Net } from './net';
 import { ShootingRange } from './range';
 import { draft, initLobby, chapterParts, chapterName } from './lobby';
+import { isBossCue } from './view-events';
 import { castShot, spreadDir, type AimBasis, type V3 } from './shots';
 import { rangePanelHtml } from './rangepanel';
 import { rangeLevel } from '../../shared/range';
@@ -2914,6 +2915,7 @@ function onEvent(ev: GameEvent): void {
     case 'bfx': {
       const [, zid, kind, x, y, z, a, b] = ev,
         zd = zeds.get(zid);
+      if (!isBossCue(kind)) break;
       sfx.at(y).bossFx(kind, zd?.type ?? -1, x, z, a === me.id, a, b);
       bossView.fx(zid, kind, x, y, z, a, b);
       // The Snorer's first inhales of an attempt: say what the bubble is for.

@@ -1,4 +1,11 @@
+import { BFX } from '../../shared/bosses';
 import type { V3 } from './shots';
+
+// Numeric on the wire for compatibility with a newer room. Narrow it once
+// at the shared boundary. Every supported ID needs both sights and sounds.
+export type BossCue = (typeof BFX)[keyof typeof BFX];
+const bossCues = new Set<number>(Object.values(BFX));
+export const isBossCue = (id: number): id is BossCue => bossCues.has(id);
 
 /** The same accepted game event can reach either renderer. Resolve
  * the current model by id inside its graph, never across that boundary. */
