@@ -781,6 +781,7 @@ if (spawnSync('glslangValidator', ['--version']).status === 0) {
   const dir = mkdtempSync(join(tmpdir(), 'horde-glsl-'));
   const variants = [
     ['solid', gfx.toonMat],
+    ['wall', gfx.wallMat],
     ['floor', gfx.toonTexMat],
     ['ceiling', gfx.ceilMat],
     ['decal', gfx.makeDecal()],

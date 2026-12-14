@@ -29,6 +29,7 @@ const { buildWorld } = await import('../client/src/world');
 // Derive order and visibility from all procedural geometry, even variants
 // which the production client defers until the camera needs them.
 const { Stock } = await import('../client/src/realism/stock');
+const { M } = await import('../client/src/realism/forge');
 Stock.eager = true;
 const gfx = await import('../client/src/gfx');
 const { Chibi, survivorLook, zombieLook, zombieHorde } = await import('../client/src/chibi');
@@ -151,17 +152,28 @@ fx.update(0.016, new pc.Quat(), at);
 // Verify the actual GPU inputs of all specialised materials. A new surface
 // family must deliberately opt into the general shader or extend its role.
 function checkPlanes(ch: string) {
-  let floors = 0;
+  let floors = 0,
+    walls = 0;
+  const cast = new Set(gfx.app.scene.layers.getLayerById(gfx.CAST)!.meshInstances);
   for (const mi of gfx.app.scene.layers.getLayerByName('World')!.meshInstances) {
     const mat = mi.material as PC.ShaderMaterial;
     if (!mat) continue;
     const decal = mat.shaderDesc?.uniqueName === 'ToonDecal';
     const ceiling = mat === gfx.ceilMat;
     const floor = mat === gfx.toonTexMat;
-    if (!decal && !floor && !ceiling) continue;
+    const wall = mat === gfx.wallMat;
+    if (!decal && !floor && !ceiling && !wall) continue;
     if (floor) floors++;
-    const role = ceiling ? 'ceiling' : decal ? 'decal' : 'floor';
-    if (
+    const role = wall ? 'wall' : ceiling ? 'ceiling' : decal ? 'decal' : 'floor';
+    if (wall) {
+      walls++;
+      if (
+        !mat.getDefine('ARCHITECTURE') ||
+        !cast.has(mi) ||
+        gfx.structureDepth(mat) !== gfx.shellSurface
+      )
+        fail(ch + ' wall shader, depth or shadow missing');
+    } else if (
       mat.defines.get('PLANE_CEIL') !== String(+ceiling) ||
       mat.defines.get('FIXED_FINISH') !== (ceiling ? undefined : '255')
     )
@@ -177,9 +189,11 @@ function checkPlanes(ch: string) {
     for (let i = 3; i < rgba.length; i += 4) {
       const tag = rgba[i];
       if (
-        ceiling
-          ? tag === 0 || tag === 1 || tag === 2 || tag === 5
-          : tag === 255 || (floor && (tag === 3 || tag === 6))
+        wall
+          ? tag < 10 || tag === 255 || tag === M.hoarding
+          : ceiling
+            ? tag === 0 || tag === 1 || tag === 2 || tag === 5
+            : tag === 255 || (floor && (tag === 3 || tag === 6))
       )
         continue;
       fail(ch + ' ' + role + ' cannot render tag ' + tag + ' on ' + mi.node.name);
@@ -187,6 +201,7 @@ function checkPlanes(ch: string) {
     }
   }
   if (!floors) fail(ch + ' no textured floor');
+  if (!walls) fail(ch + ' no wall batches');
 }
 const inertSfx = new Proxy(function () {}, { get: () => () => undefined }) as never;
 
@@ -201,6 +216,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
   const inland = !['ch6a', 'ch6b'].includes(L.def.id);
   for (const mat of [
     gfx.toonMat,
+    gfx.wallMat,
     gfx.ceilMat,
     gfx.toonTexMat,
     gfx.sceneryMat,

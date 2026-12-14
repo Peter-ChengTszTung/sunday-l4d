@@ -27,7 +27,7 @@ import { interiorFinishes } from './realism/venues';
 // can be looked down on, and a roof over rooms with nothing built on them.
 import { TILE, STOREY } from '../../shared/constants';
 import { F, WALL, hash2 } from '../../shared/level';
-import { toonMat, ceilMat, cityMat, flatMat, canvasTexture, rgb, type V3 } from './gfx';
+import { wallMat, ceilMat, cityMat, flatMat, canvasTexture, rgb, type V3 } from './gfx';
 import { type Ctx, newGeo, beam, quad, aabb, mul, mix3 } from './worldkit';
 import { trs } from './geo';
 import { crowns as pines, patchModels } from './blueprints/woodland';
@@ -1455,7 +1455,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock) {
       if (b.x >= cx0 * T && b.x < cx1 * T && b.z >= cz0 * T && b.z < cz1 * T)
         dispensary(b, walls, shopPanes);
     // Lit panes and ink strokes lie on the wall faces (within a few centimetres): "deco", dropped once in the fog.
-    ctx.put(walls, toonMat);
+    ctx.put(walls, wallMat);
     ctx.put(flat, flatMat, true);
     for (const mi of ctx.put(shopPanes, cityMat, true)) mi.setParameter('uTex', fronts);
 

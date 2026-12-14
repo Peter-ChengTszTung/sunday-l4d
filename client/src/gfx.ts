@@ -99,7 +99,7 @@ export { rgb, type V3 };
  *   HORDE_DEPTH 251 < crowd cover with a positive depth bias and no colour writes    hordeSurface
  *   ITEM   250  <=   guns in hands, pick-up models, mounted guns (ink in the mesh)    toonInkMat
  *   SCENERY_DEPTH 241 < biased depth of instanced, opaque scenery only                scenerySurface
- *   SOLID  240  <=   walls, props, slab edges, stairs, clutter: the big occluders     toonMat
+ *   SOLID  240  <=   walls, props, slab edges, stairs, clutter: the big occluders     toonMat / wallMat
  *   DOOR   230  <    doors                                                            a chapter's makeToon
  *   GOO_INK 220 <    the ink hull of a goo glob                                       outlineMat
  *   CHAR   210  <    survivors, and zombies drawn one by one                          toonPartsMat
@@ -681,6 +681,12 @@ foliageMat.cull = pc.CULLFACE_NONE;
 foliageMat.update();
 drawAs(DRAW.SOLID, foliageMat);
 
+// Architecture is generated first, before the solids that touch it.
+// Keep the same tie order (newer material first, LESS_EQUAL) for walls
+// and let the wall program omit finishes that never occur in arch.ts.
+export const wallMat = drawAs(DRAW.SOLID, makeToon());
+if (flags.get('wallShader') !== 'all') wallMat.setDefine('ARCHITECTURE', true);
+wallMat.update();
 export const toonMat = drawAs(DRAW.SOLID, makeToon());
 
 /**
@@ -859,7 +865,7 @@ export const floorSurface = earlyDepth(
 const cover = flags.get('structureDepth') !== '0';
 export function structureDepth(mat: pc.Material) {
   if (!cover) return;
-  if (mat === toonMat) return shellSurface;
+  if (mat === toonMat || mat === wallMat) return shellSurface;
   if (mat === toonTexMat || mat === ceilMat) return floorSurface;
 }
 /** Shared flat (unlit, fogged) vertex-colour material and the double-sided ink used for beam strokes. */
@@ -992,6 +998,7 @@ export function setTerrain(kind: 0 | 1 | 2 | 3) {
   const inland = kind < 2 && flags.get('terrainShader') !== 'all';
   for (const mat of [
     toonMat,
+    wallMat,
     toonTexMat,
     ceilMat,
     sceneryMat,
@@ -1209,6 +1216,7 @@ export function meshEntity(
       ms.every(
         (m) =>
           m === toonMat ||
+          m === wallMat ||
           m === sceneryMat ||
           m === foliageMat ||
           m === toonInkMat ||
@@ -1395,6 +1403,7 @@ export function prewarmShaders(): void {
   };
   const mats: pc.Material[] = [
     toonMat,
+    wallMat,
     toonInkMat,
     toonVM,
     handSurface,

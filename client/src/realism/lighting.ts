@@ -376,7 +376,11 @@ ${pile}
         }
       }
     }
-    #ifndef PLANE_CEIL
+    #if defined(ARCHITECTURE)
+    // The screen below computes every finish term on the hoarding.
+    // The distant tree line also emits a small amount of light.
+    float emit=0.;
+    #elif !defined(PLANE_CEIL)
     ${finishes}
     ${pigment}
     ${ageing}
@@ -456,6 +460,8 @@ ${foliage ? plantMask : ''}
   uniform vec3 uLightLv;
   #ifdef PLANE_CEIL
     const float uCeil=float(PLANE_CEIL);
+  #elif defined(ARCHITECTURE)
+    const float uCeil=0.;
   #else
     uniform float uCeil;
   #endif
@@ -637,7 +643,9 @@ ${foliage ? plantMask : ''}
       lights=pow(lights,vec2(5.))*smoothstep(vec2(.016),vec2(.19),lm.gb);
       c+=(uLampWarm*lights.x+uLampCool*lights.y)*f*(.92+puddle*1.23);
     }
-    #ifndef PLANE_CEIL
+    #if defined(ARCHITECTURE)
+    c+=emit*base;
+    #elif !defined(PLANE_CEIL)
     ${foliage ? transmission : polish}
     #endif
     c*=shade;
