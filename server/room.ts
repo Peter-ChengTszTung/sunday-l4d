@@ -272,8 +272,8 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
   /** Each safe room's (start + checkpoints) medkits in reveal order: one per survivor is stocked. */
   private safeMeds: number[][] = [];
   private thinned = new Set<number>();
-  /** Survivors whose revive made progress this tick (ANIM.REVIVE in their snapshot). */
-  private readonly revivers = new Set<number>();
+  /** Accepted helper → patient this tick, the source of ANIM.REVIVE and its optional target. */
+  private readonly revivers = new Map<number, number>();
   events: GameEvent[] = [];
   time = 0;
   private kills = 0;
@@ -7231,7 +7231,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
         continue;
       if (revived.has(tg.id)) continue;
       revived.add(tg.id);
-      this.revivers.add(p.id);
+      this.revivers.set(p.id, tg.id);
       tg.revNeed = PLAYER.reviveTime;
       tg.revT += dt * revMul * this.useMul(p);
       if (tg.revT >= tg.revNeed) {
@@ -7911,7 +7911,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
   private snapshot(): void {
     const p: PlayerSnap[] = [];
     for (const q of this.players.values()) {
-      p.push([
+      const row: PlayerSnap = [
         q.id,
         r2(q.x),
         r2(q.y),
@@ -7929,7 +7929,10 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
         packThrowables((wi) => q.thr[wi] ?? 0),
         q.mount ?? -1,
         this.statusOf(q),
-      ]);
+      ];
+      const patient = this.revivers.get(q.id);
+      if (patient !== undefined) row.push(patient);
+      p.push(row);
     }
     // Each zombie goes in full, or as an [id] stub (see ZombieWire) when it has not changed since it was last
     // sent, or when it is far from every survivor and this is not its turn. A state change always goes out at once.

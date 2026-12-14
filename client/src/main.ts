@@ -3838,8 +3838,7 @@ function updateMe(dt: number): void {
     // Not off a downed one (you crouch over them to help them up) or while held.
     if (!me.pinned && !manned && !seated)
       for (const m of mates.values()) {
-        if (m.st !== PSTATE.ALIVE || !m.chibi.group.enabled || Math.abs(m.y - me.gy) > 1.2)
-          continue;
+        if (m.st !== PSTATE.ALIVE || !m.received || Math.abs(m.y - me.gy) > 1.2) continue;
         const min = PLAYER.radius * 2,
           dx = me.x - m.x,
           dz = me.z - m.z;

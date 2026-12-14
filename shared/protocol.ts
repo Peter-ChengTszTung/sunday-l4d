@@ -3,7 +3,8 @@ import type { LootKind } from './level';
 
 // [id, x, y, z, yaw, pitch, hp, state, weapon, meds (counts per kind, see constants.ts packMeds: a lone medkit is 1), reviveFrac, anim (the 'p' message's
 // `a` echoed: constants.ts ANIM bits), respawnIn, armor, throwables (counts per kind, see constants.ts packThrowables), mount (ChapterDef.mounts index
-// manned, -1 = none), status (constants.ts PSTATUS bits: knocked down, under a sheet, swallowed, rooted, buzzing, carrying)]
+// manned, -1 = none), status (constants.ts PSTATUS bits: knocked down, under a sheet, swallowed, rooted, buzzing, carrying),
+// optional patient id for a revive accepted this tick (ANIM.REVIVE)]
 export type PlayerSnap = [
   number,
   number,
@@ -22,6 +23,7 @@ export type PlayerSnap = [
   number,
   number,
   number,
+  number?,
 ];
 // Player y is the absolute height of their feet (floor height of their storey/stair + any jump).
 // [id, type, x, z, yaw, state, y, aux] (y: absolute feet height in metres, including stairs and climbs).

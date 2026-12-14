@@ -12,7 +12,8 @@ import {
   WEAPONS,
 } from '../../shared/constants';
 import type { Pose } from './cast';
-import { ACT } from './remote-state';
+/** A teammate's hands-busy action, from their ANIM bits. */
+export const ACT = { NONE: 0, RELOAD: 1, HEAL: 2, REVIVE: 3 } as const;
 
 type Values<T> = T[keyof T];
 export const infectedPoses = {

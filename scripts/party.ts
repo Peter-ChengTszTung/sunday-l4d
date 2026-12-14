@@ -388,6 +388,10 @@ async function exercise(g: Party) {
   await c.page.key('KeyE', true);
   try {
     await c.until(`g.mates.get(${g.ids[0]}).rev>.25`, 'helping');
+    await g.wait(
+      `(m.id===${g.ids[medic]}?m:g.mates.get(${g.ids[medic]})).reviving===${g.ids[0]}`,
+      'correct patient on every client',
+    );
     await g.capture('aid');
     await g.wait(
       `(m.id===${g.ids[0]}?m:g.mates.get(${g.ids[0]})).st===0&&q.events.some(e=>e[0]==='revived')`,
@@ -397,6 +401,10 @@ async function exercise(g: Party) {
     await c.page.key('KeyE', false);
   }
   await g.frames(18);
+  await g.wait(
+    `(m.id===${g.ids[medic]}?m:g.mates.get(${g.ids[medic]})).reviving===0`,
+    'revive target cleared',
+  );
   const steps = await g.all((p) =>
     p.call<unknown[][]>("return q.events.filter(e=>['down','revived'].includes(e[0]))"),
   );

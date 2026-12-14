@@ -17,6 +17,8 @@ A room receives the same join, movement, action and snapshot messages from every
 
 Each renderer maps the same world coordinates, held item, state transitions and events onto its own rig. Math used for input, collision, hits, revive range, action eligibility, objective locations and traversal belongs upstream of the view. Never derive a gameplay decision from a rendered mesh, its bounds, current LOD or an animation frame. In particular, actor occlusion (`sight.ts`) and scenery occlusion (`cull.ts`) are rendering optimisations. A cut corner or an open door can reveal a target. Use conservative occluders and prove visibility against both sets of triangles.
 
+For revives, the room sets `ANIM.REVIVE` and appends the accepted patient ID at `PlayerSnap[17]` only for a helper on that tick. Everyone else keeps the 17-field tuple. Use `RemoteState.patient` for the rig and progress bar, including when this browser is the patient. A host without the optional field uses the nearest downed fallback. Never infer that a player moved or respawned from the visibility of a PlayCanvas entity. Run `npm run check:revival` for competing claims, floors and older snapshots.
+
 ## Adding content
 
 1. Append stable identifiers and rows to the existing shared registries. Keep the chapter index, entity ID and tuple indices stable. Define behaviour once. For a special or boss implement its host contract, state machine, flags, shared auxiliary data and event mapping. For a pickup or weapon use the shared inventory, input and combat path. Record contact IDs on accepted actions. Optional cosmetic tails stay backwards compatible.

@@ -2,13 +2,14 @@
 import {
   RemoteState,
   type Companion,
+  type SelfView,
+  companion,
   type Infected,
   ACT,
-  ACT_HEAR,
   interpolate,
   movePartner,
 } from '../remote-state';
-export { ACT } from '../remote-state';
+export { ACT, type SelfView } from '../remote-state';
 import * as pc from 'playcanvas';
 import {
   PLAYER,
@@ -35,7 +36,6 @@ import {
   RAD,
   CARRIED,
   MATE_SWINGS,
-  MATE_TOSS,
   TOSS_BACK,
   MATE_SHOVE,
   mateSwingPose,
@@ -45,7 +45,6 @@ import {
   ASLEEP_FAR,
   ASLEEP_HZ,
   zombiePose,
-  PartnerMotion,
 } from '../actor-motion';
 export { walls } from '../remote-state';
 import type { FX } from './fx';
@@ -60,18 +59,8 @@ export interface Mate extends Companion<Chibi> {
   color: string;
   tag: pc.Entity;
   gun: pc.Entity | null;
-  gunW: number;
   gunPivot: pc.Entity;
-  tilt: number;
   stride: number;
-  /** Seconds left of the close-in swing pose, and swings seen so far (alternating cuts use it). */ swing: number;
-  swings: number;
-  /** Seconds left of a throw (MATE_TOSS) and of a shove (MATE_SHOVE); a gun's kick from its last shot (1 -> 0). */
-  toss: number;
-  shove: number;
-  kick: number;
-  gesture: PartnerMotion;
-  /** Body drawn (not swallowed by the fog); the name tag shows regardless. */ near: boolean;
   actTag: ActionTag;
 }
 
@@ -90,15 +79,6 @@ interface Corpse {
   /** The Snorer: seconds he rolls away for before he pops (he keeps his pose and turns over and over). */ roll?: number;
 }
 
-/** You, as the remotes see you: where you stand (`y` feet, `gy` floor) and face. */
-export interface SelfView {
-  id: number;
-  x: number;
-  y: number;
-  z: number;
-  gy: number;
-  yaw: number;
-}
 /** The listener for a frame: the camera (position and rotation), the floor under it, and the level. */
 export interface RemotesView {
   cam: V3 & { rot: pc.Quat };
@@ -160,48 +140,16 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
     gunPivot.setLocalPosition(0.1, 0.74, 0);
     chibi.root.addChild(gunPivot);
     const m: Mate = {
-      id: r.id,
+      ...companion(r.id, chibi),
       name: r.name,
       look: r.look,
       color,
-      chibi,
       tag,
       gun: null,
-      gunW: -1,
       gunPivot,
-      tilt: 0,
-      x: 0,
-      y: 0,
-      z: 0,
-      ry: 0,
-      tx: 0,
-      ty: 0,
-      tz: 0,
-      tr: 0,
-      hp: 100,
-      st: 0,
-      respawn: 0,
-      rev: 0,
-      speed: 0,
       stride: 0,
-      swing: 0,
-      swings: 0,
-      toss: 0,
-      shove: 0,
-      kick: 0,
-      gesture: new PartnerMotion(),
-      near: true,
-      mount: -1,
-      pitch: 0,
-      aim: 0,
-      status: 0,
-      anim: 0,
-      act: 0,
-      actW: 0,
-      actT: 0,
       actTag,
     };
-    this.mates.set(r.id, m);
     return m;
   }
 
@@ -216,22 +164,6 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       m.gunPivot.addChild(m.gun);
       m.gunW = w;
     }
-  }
-  /** Teammate `m` swung close-in weapon `wi` (a 'shot' event): play the swing on their chibi. */
-  swung(m: Mate, wi: number): void {
-    m.swing = MATE_SWINGS[WEAPONS[wi]?.id]?.secs ?? 0.4;
-    m.swings++;
-  }
-  /** Teammate `m` threw something (a 'shot' event with a throwable): the arm goes back and over. */
-  tossed(m: Mate): void {
-    // Drawn back to aim already: straight into the fling.
-    m.toss = m.anim & ANIM.LOB ? MATE_TOSS * (1 - TOSS_BACK) : MATE_TOSS;
-  }
-  /** Teammate `m` shoved (a 'shove' event): both arms thrust out, with the whoosh where they stand. */
-  shoved(m: Mate): void {
-    m.shove = MATE_SHOVE;
-    const { sfx, me } = this.deps;
-    if (Math.hypot(m.x - me.x, m.y - me.gy, m.z - me.z) < ACT_HEAR) sfx.at(m.y).shove(m.x, m.z);
   }
   /** Teammate `m` fired a gun (a 'shot' event): it kicks back in their hands. */
   fired(m: Mate): void {
@@ -253,31 +185,6 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       default:
         return '';
     }
-  }
-
-  /** Teammate `pid` used a medical item: a puff of pink crosses on them. */
-  healed(pid: number): void {
-    const m = this.mates.get(pid);
-    if (m?.chibi.group.enabled)
-      this.deps.fx.burst({ x: m.x, y: m.y + 1.1, z: m.z }, 0xff7eb6, 6, 2.2, 0.1, true, 0.55, -1);
-  }
-
-  /** How far along teammate `m`'s action is (0..1): their reload or med by its time, a revive by the downed one's progress. */
-  private actProgress(m: Mate): number {
-    if (m.act === ACT.RELOAD) return m.actT / (WEAPONS[m.actW]?.reload || 1);
-    if (m.act === ACT.HEAL) return m.actT / (MEDS[m.actW]?.time || 1);
-    // Reviving: the nearest downed teammate's revive bar (yours is on your own HUD; then count the revive time).
-    let best = -1,
-      bd = PLAYER.useRange + 1;
-    for (const o of this.mates.values()) {
-      if (o === m || o.st !== PSTATE.DOWN) continue;
-      const d = Math.hypot(o.x - m.x, o.z - m.z);
-      if (d < bd) {
-        bd = d;
-        best = o.rev;
-      }
-    }
-    return best >= 0 ? best : m.actT / PLAYER.reviveTime;
   }
 
   // --------------------------------------------------------------- zombies
@@ -374,7 +281,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
     torches.length = 0;
     for (const m of this.mates.values()) {
       if (
-        !m.chibi.group.enabled ||
+        !m.received ||
         m.st !== PSTATE.ALIVE ||
         !(m.anim & ANIM.TORCH) ||
         m.status & PSTATUS.SWALLOWED
@@ -416,7 +323,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       (x - cam.x) ** 2 + (y - cam.y) ** 2 + (z - cam.z) ** 2 > far2;
     const k = Math.min(1, dt * 13);
     for (const m of this.mates.values()) {
-      if (!m.chibi.group.enabled) continue;
+      if (!m.received || m.st === PSTATE.DEAD) continue;
       const px = m.x,
         pz = m.z;
       movePartner(m, k, dt);

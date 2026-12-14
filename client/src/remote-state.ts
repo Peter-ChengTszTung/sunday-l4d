@@ -1,6 +1,7 @@
 // One roster, snapshot interpreter and interpolation law for both presentations.
 // The simulation reads these positions for traces, pickup prompts and revives.
 // The renderer supplies the figure and equipment for a newly seen actor.
+import { ACT, MATE_SWINGS, MATE_TOSS, TOSS_BACK, MATE_SHOVE, PartnerMotion } from './actor-motion';
 import type { Level } from '../../shared/level';
 import type { V3 } from './shots';
 import { Sight } from './sight';
@@ -11,6 +12,8 @@ import {
   ZTYPES,
   ZT,
   ZSTATE,
+  PLAYER,
+  MEDS,
   PSTATE,
   ANIM,
   isBoss,
@@ -64,6 +67,18 @@ const TIPS: Record<number, string> = {
   [ZT.FLOATIE]: 'New threat: Pool Floatie — pops loud on death and bounces shoves back',
 };
 
+/** You, as the remotes see you: where you stand (`y` feet, `gy` floor) and face. */
+export interface SelfView {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  gy: number;
+  yaw: number;
+  pitch: number;
+  st: number;
+  rev: number;
+}
 interface Figure {
   group: Entity;
   dispose(): void;
@@ -94,11 +109,62 @@ export interface Companion<T extends Figure> extends Target {
   act: number;
   actW: number;
   actT: number;
+  reviving: number;
+  /** Whether a snapshot has arrived since this roster entry was added. */
+  received: boolean;
+  gunW: number;
+  tilt: number;
+  /** Seconds left of the close-in swing pose, and swings seen so far (alternating cuts use it). */ swing: number;
+  swings: number;
+  /** Seconds left of a throw (MATE_TOSS) and of a shove (MATE_SHOVE); a gun's kick from its last shot (1 -> 0). */
+  toss: number;
+  shove: number;
+  kick: number;
+  gesture: PartnerMotion;
+  /** Body drawn (not swallowed by the fog); the name tag shows regardless. */ near: boolean;
+}
+export function companion<T extends Figure>(id: number, chibi: T): Companion<T> {
+  return {
+    id,
+    chibi,
+    received: false,
+    reviving: 0,
+    gunW: -1,
+    tilt: 0,
+    x: 0,
+    y: 0,
+    z: 0,
+    ry: 0,
+    tx: 0,
+    ty: 0,
+    tz: 0,
+    tr: 0,
+    hp: PLAYER.hp,
+    st: PSTATE.ALIVE,
+    respawn: 0,
+    rev: 0,
+    speed: 0,
+    swing: 0,
+    swings: 0,
+    toss: 0,
+    shove: 0,
+    kick: 0,
+    gesture: new PartnerMotion(),
+    near: true,
+    mount: -1,
+    pitch: 0,
+    aim: 0,
+    status: 0,
+    anim: 0,
+    act: 0,
+    actW: 0,
+    actT: 0,
+  };
 }
 interface Bindings {
   hud: { feed(message: string): void };
   inRange(): boolean;
-  me: { x: number; gy: number; z: number };
+  me: SelfView;
   sfx: ClassicSound | SpatialSound;
   fx: ClassicFX | SpatialFX;
 }
@@ -122,8 +188,7 @@ export interface Infected<T extends Figure> extends Target {
   sawT: number;
   lookT: number;
 }
-/** A teammate's hands-busy action, from their ANIM bits. */
-export const ACT = { NONE: 0, RELOAD: 1, HEAL: 2, REVIVE: 3 } as const;
+export { ACT } from './actor-motion';
 export const actOf = (a: number): number =>
   a & ANIM.REVIVE ? ACT.REVIVE : a & ANIM.HEAL ? ACT.HEAL : a & ANIM.RELOAD ? ACT.RELOAD : ACT.NONE;
 
@@ -186,7 +251,8 @@ export abstract class RemoteState<T extends Figure, M extends Companion<T>, D ex
         m.chibi.dispose();
         this.mates.delete(id);
       }
-    for (const r of list) if (r.id !== myId && !this.mates.has(r.id)) this.addMate(r);
+    for (const r of list)
+      if (r.id !== myId && !this.mates.has(r.id)) this.mates.set(r.id, this.addMate(r));
   }
 
   /** Teammates' part of a snapshot (your own entry, `myId`, is skipped). */
@@ -196,7 +262,8 @@ export abstract class RemoteState<T extends Figure, M extends Companion<T>, D ex
       if (id === myId) continue;
       const m = this.mates.get(id);
       if (!m) continue;
-      const fresh = !m.chibi.group.enabled && st !== PSTATE.DEAD;
+      const fresh = (!m.received || m.st === PSTATE.DEAD) && st !== PSTATE.DEAD;
+      m.received = true;
       m.tx = x;
       m.ty = y;
       m.tz = z;
@@ -209,6 +276,7 @@ export abstract class RemoteState<T extends Figure, M extends Companion<T>, D ex
       m.pitch = rx;
       m.status = p[16] ?? 0;
       m.anim = anim ?? 0;
+      m.reviving = m.anim & ANIM.REVIVE ? (p[17] ?? 0) : 0;
       this.setAct(m, actOf(m.anim), m.anim & ANIM.HEAL ? animMed(m.anim) : w);
       if (fresh || Math.hypot(x - m.x, z - m.z) > 8 || Math.abs(y - m.y) > 2) {
         m.x = x;
@@ -244,6 +312,63 @@ export abstract class RemoteState<T extends Figure, M extends Companion<T>, D ex
       if ('releaseAction' in sfx) sfx.at(m.ty).reload(what, at, m);
       else sfx.at(m.ty).reload(what, at);
     } else if (act === ACT.HEAL) sfx.at(m.ty).bandage(at);
+  }
+
+  /** Teammate `m` swung close-in weapon `wi` (a 'shot' event): play the swing on their chibi. */
+  swung(m: Companion<T>, wi: number): void {
+    m.swing = MATE_SWINGS[WEAPONS[wi]?.id]?.secs ?? 0.4;
+    m.swings++;
+  }
+  /** Teammate `m` threw something (a 'shot' event with a throwable): the arm goes back and over. */
+  tossed(m: Companion<T>): void {
+    // Drawn back to aim already: straight into the fling.
+    m.toss = m.anim & ANIM.LOB ? MATE_TOSS * (1 - TOSS_BACK) : MATE_TOSS;
+  }
+  /** Teammate `m` shoved (a 'shove' event): both arms thrust out, with the whoosh where they stand. */
+  shoved(m: Companion<T>): void {
+    m.shove = MATE_SHOVE;
+    const { sfx, me } = this.deps;
+    if (Math.hypot(m.x - me.x, m.y - me.gy, m.z - me.z) < ACT_HEAR) sfx.at(m.y).shove(m.x, m.z);
+  }
+  /** Teammate `pid` used a medical item: a puff of pink crosses on them. */
+  healed(pid: number): void {
+    const m = this.mates.get(pid);
+    if (m?.received && m.st !== PSTATE.DEAD)
+      this.deps.fx.burst({ x: m.x, y: m.y + 1.1, z: m.z }, 0xff7eb6, 6, 2.2, 0.1, true, 0.55, -1);
+  }
+
+  /** How far along teammate `m`'s action is (0..1): their reload or med by its time, a revive by the downed one's progress. */
+  protected actProgress(m: Companion<T>): number {
+    if (m.act === ACT.RELOAD) return m.actT / (WEAPONS[m.actW]?.reload || 1);
+    if (m.act === ACT.HEAL) return m.actT / (MEDS[m.actW]?.time || 1);
+    return this.patient(m)?.rev ?? m.actT / PLAYER.reviveTime;
+  }
+  /** Follow the server's accepted target, including the local patient.
+   * Older hosts omit the id. Only then estimate by proximity on this floor. */
+  protected patient(m: Companion<T>) {
+    const self = this.deps.me;
+    if (m.reviving) {
+      const patient = self.id === m.reviving ? self : this.mates.get(m.reviving);
+      return patient?.st === PSTATE.DOWN ? patient : undefined;
+    }
+    let best: Pick<SelfView, 'x' | 'y' | 'z' | 'rev'> | undefined;
+    let bd = PLAYER.useRange + 0.25;
+    if (self.id !== m.id && self.st === PSTATE.DOWN) {
+      const dist = Math.hypot(self.x - m.x, self.y - m.y, self.z - m.z);
+      if (dist < bd) {
+        bd = dist;
+        best = self;
+      }
+    }
+    for (const o of this.mates.values()) {
+      if (o.id === m.id || o.st !== PSTATE.DOWN) continue;
+      const d = Math.hypot(o.x - m.x, o.y - m.y, o.z - m.z);
+      if (d < bd) {
+        bd = d;
+        best = o;
+      }
+    }
+    return best;
   }
 
   /** A zombie snapshot: add new ones, update targets, cue state changes, drop the ones gone. */
