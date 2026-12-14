@@ -11,13 +11,15 @@ export async function recover(
 ) {
   const sample = () =>
     page.eval<{
-      art: null | { digest: string; moment: number[] };
+      art: null | { digest: string; moment: number[]; coverage: number; mismatches: number };
       prep?: {
         delivered: number;
         running: boolean;
         leaves: boolean;
         extended: boolean;
         extras: number;
+        bags: boolean;
+        linen: boolean;
       };
       shaders: number;
       draws: number;
@@ -28,8 +30,8 @@ export async function recover(
  for(let k=0;k<12;k++)await Promise.race([new Promise(ok=>engine.once('frameend',ok)),new Promise((_,bad)=>setTimeout(()=>bad(Error('no frame '+errors)),3000))]);
  engine.timeScale=0;
  const tex=d.scope.resolve('uHerbarium').getValue();
- let art=null;
- if (tex) {
+ const mask=d.scope.resolve('uLeafMask').getValue();
+ function read(tex) {
    const prev=gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
    const target=gl.createFramebuffer(), side=gl.READ_FRAMEBUFFER;
    const data=new Uint8Array(tex.width*tex.height*4);
@@ -42,11 +44,21 @@ export async function recover(
     gl.bindFramebuffer(side,prev);
     gl.deleteFramebuffer(target);
    }
+   if(gl.getError()!==gl.NO_ERROR)throw Error('Cannot read texture '+tex.name);
+   return data;
+ }
+ let art=null;
+ if(tex){
+   if(!mask || mask.width!==tex.width || mask.height!==tex.height || mask.anisotropy!==tex.anisotropy)
+     throw Error('Mismatched leaf coverage texture');
+   const data=read(tex),shadow=read(mask);
+   let mismatches=0;
+   for(let i=0;i<data.length;i+=4)if(data[i+3]!==shadow[i])mismatches++;
    const moment=[0,0,0,0];
    for(let i=0;i<data.length;i++)moment[i%4]+=data[i];
    const digest=[...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].map(v=>v.toString(16).padStart(2,'0')).join('');
-   art={moment,digest};
- }
+   art={moment,digest,mismatches,coverage:data.length/4};
+ }else if(mask)throw Error('Coverage texture without atlas');
  return {art,prep,shaders:programs.filter(p=>gl.isProgram(p)).length,draws:engine.stats.drawCalls.total}
  })()`);
   const before = await sample();
@@ -75,7 +87,13 @@ export async function recover(
       0,
     );
     assert.equal(before.prep?.extras, !blocked && before.prep?.extended ? extra : 0);
+    assert.equal(before.prep?.bags, !blocked && before.prep?.extended);
+    assert.equal(before.prep?.linen, !blocked);
     assert(before.art && after.art);
+    for (const art of [before.art, after.art]) {
+      assert.equal(art.coverage, 2048 * 2048);
+      assert.equal(art.mismatches, 0, 'Leaf shadow opacity differs from atlas alpha');
+    }
     const a = before.art.moment,
       b = after.art.moment;
     assert(
