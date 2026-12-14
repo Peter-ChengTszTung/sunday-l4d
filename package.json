@@ -68,6 +68,7 @@
     "check:wayfind": "tsx scripts/check-wayfind.ts",
     "check:blueprints": "tsx scripts/check-blueprints.ts",
     "check:blueprint-views": "tsx scripts/check-blueprint-views.ts",
+    "check:door-views": "tsx scripts/check-door-views.ts",
     "check:infrastructure": "tsx scripts/check-infrastructure.ts",
     "check:prop-views": "tsx scripts/check-prop-views.ts",
     "check:prefabs": "tsx scripts/check-prefabs.ts",

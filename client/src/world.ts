@@ -1,3 +1,4 @@
+import { doorMotion, bossGateTravel } from './door-plan';
 import { infrastructure, strut } from './infrastructure';
 import { siteFabrication } from './blueprints/site-fabrication';
 import { extractor, girder } from './realism/portal';
@@ -80,15 +81,7 @@ import { shade } from './blueprints/awning';
 import { mixPaint } from './realism/forge';
 import { setPiece } from './blueprints/collection';
 import { fixtures } from './fixtures';
-import {
-  deck,
-  pivotArm,
-  pivotStand,
-  leaf,
-  aperture,
-  closureTone,
-  type Closure,
-} from './realism/closures';
+import { deck, pivotArm, pivotStand, leaf, aperture, closureTone } from './realism/closures';
 
 import { stores, matRise, tarpaulin } from './blueprints/shelter';
 import { Source } from './realism/gridlights';
@@ -1349,130 +1342,19 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
   // ------------------------------------------------------------------ doors
   const leafMat = mat(drawAs(DRAW.DOOR, makeToon({ guide: true })));
   const moving = (parent: pc.Entity, g: Geo) => add(meshEntity(mesh(g), leafMat), parent);
-  /**
-   * Hinged doors swing instead of sliding. Each hinge is a pivot whose local +z is the moving part's
-   * length; `closed` and `open` are its two rotations, blended by the view's progress.
-   */
-  interface Hinge {
-    pivot: pc.Entity;
-    closed: pc.Quat;
-    open: pc.Quat;
-  }
-  const yawed = (yaw: number, pitch: number): pc.Quat =>
-    new pc.Quat().mul2(
-      new pc.Quat().setFromEulerAngles(0, yaw, 0),
-      new pc.Quat().setFromEulerAngles(pitch, 0, 0),
-    );
-  const hingesFor = (d: (typeof def.doors)[number], root: pc.Entity, base: number): Hinge[] => {
-    const alongX = d.x1 - d.x0 >= d.z1 - d.z0;
-    const w = (d.x1 - d.x0 + 1) * T,
-      dd = (d.z1 - d.z0 + 1) * T;
-    if (d.kind === 'bridge') {
-      // A bascule leaf hinged on the gap's near edge: raised it stands upright, lowered it lies on the deck
-      // across the gap (a hair proud of it, so the two never share a plane).
-      const len = alongX ? dd : w,
-        wid = alongX ? w : dd;
-      const pivot = add(new pc.Entity('leaf'), root);
-      pivot.setPosition(d.x0 * T + (alongX ? w / 2 : 0), base, d.z0 * T + (alongX ? 0 : dd / 2));
-      const cx = (d.x0 + d.x1 + 1) * T * 0.5,
-        cz = (d.z0 + d.z1 + 1) * T * 0.5;
-      const rail = def.decos.some(
-        (a) =>
-          a.kind === 'rail' &&
-          a.z1 !== undefined &&
-          a.x1 !== undefined &&
-          Math.abs(a.y - base) < 0.01 &&
-          Math.min(a.x, a.x1) <= cx &&
-          Math.max(a.x, a.x1) >= cx &&
-          Math.min(a.z, a.z1) <= cz &&
-          Math.max(a.z, a.z1) >= cz,
-      );
+  const doors = doorMotion(ctx, closedS, {
+    bridge(pivot, wid, len, rail) {
       moving(pivot, deck(wid, len, rail));
-      const yaw = alongX ? 0 : 90;
-      return [{ pivot, closed: yawed(yaw, -90), open: yawed(yaw, 0) }];
-    }
-    // Boom gate: a post at each end of the opening, an arm from each meeting in the middle; they swing up.
-    const L = alongX ? w : dd,
-      out: Hinge[] = [],
-      armY = 1.05;
-    for (const end of [0, 1]) {
-      const sgn = end ? -1 : 1,
-        off = 0.3;
-      const px = alongX ? d.x0 * T + (end ? w - off : off) : d.x0 * T + w / 2;
-      const pz = alongX ? d.z0 * T + dd / 2 : d.z0 * T + (end ? dd - off : off);
+    },
+    arm(pivot, len) {
+      moving(pivot, pivotArm(len));
+    },
+    stand(root, px, base, pz, armY, alongX) {
       const stand = moving(root, pivotStand(armY));
       stand.setPosition(px, base, pz);
       if (alongX) stand.setEulerAngles(0, 90, 0);
-      const pivot = add(new pc.Entity('arm'), root);
-      pivot.setPosition(px, base + armY, pz);
-      const len = L / 2 - off - 0.05;
-      moving(pivot, pivotArm(len));
-      const yaw = alongX ? (sgn > 0 ? 90 : -90) : sgn > 0 ? 0 : 180;
-      out.push({ pivot, closed: yawed(yaw, 0), open: yawed(yaw, -82) });
-    }
-    return out;
-  };
-  // (Burst-room side doors are not here: sidedoors.ts draws them, with their look-alikes.)
-  // A 'boss' door is no door: the bulk of a boss lying in the way (the Snorer, docs/ch5-contract.md). Nothing is drawn for it.
-  const doorViews = def.doors
-    .filter((d) => d.kind !== 'side' && d.kind !== 'boss' && !d.look)
-    .map((d) => {
-      const w = (d.x1 - d.x0 + 1) * T,
-        dd = (d.z1 - d.z0 + 1) * T;
-
-      if (d.kind === 'bridge' || d.kind === 'boom') {
-        const e = add(new pc.Entity(d.kind));
-        const base = (d.lv ?? 0) * STOREY;
-        const hinges = hingesFor(d, e, base);
-        // Seconds for a full swing: the drawbridge takes its time, the boom flicks up.
-        const secs = d.kind === 'bridge' ? 7 : 1.8;
-        const v = {
-          d,
-          e,
-          x: 0,
-          z: 0,
-          base,
-          slide: new Float32Array(4),
-          h: CEIL_H,
-          y: CEIL_H / 2,
-          open: false,
-          hinges,
-          p: 0,
-          secs,
-        };
-        for (const h of hinges) h.pivot.setLocalRotation(h.closed);
-        return v;
-      }
-      // With storeys the door stops 3 cm under the floor above (at the hung ceiling): its top on that floor flickered.
-      const dh = S.levels > 1 ? 0.03 : 0;
-      const lv = d.lv ?? 0,
-        base = lv * STOREY;
-      // Its height: a storey, or in a wall lower than that (a bus, a hut, a locomotive cab, a fence) the wall's own, so it
-      // does not stand up over the roof. Read off the walls at the two ends of the doorway.
-      let dhh = CEIL_H - dh;
-      {
-        const alongX = d.x1 - d.x0 >= d.z1 - d.z0;
-        const jamb = (cx: number, cz: number): void => {
-          if (cx < 0 || cz < 0 || cx >= W || cz >= H) return;
-          const n = lv * WH + cz * W + cx,
-            top = closedS.top[n] - base;
-          if (closedS.wall[n] === 1 && top < CEIL_H - 0.01)
-            dhh = Math.min(dhh, Math.max(2, top - 0.02));
-        };
-        if (alongX)
-          for (let cz = d.z0; cz <= d.z1; cz++) {
-            jamb(d.x0 - 1, cz);
-            jamb(d.x1 + 1, cz);
-          }
-        else
-          for (let cx = d.x0; cx <= d.x1; cx++) {
-            jamb(cx, d.z0 - 1);
-            jamb(cx, d.z1 + 1);
-          }
-      }
-      const x = ((d.x0 + d.x1 + 1) / 2) * T,
-        z = ((d.z0 + d.z1 + 1) / 2) * T;
-      const kind = d.kind as Closure;
+    },
+    panel({ d, x, z, w, dd, h: dhh, base }, kind) {
       const len = Math.max(w, dd),
         tone = closureTone(kind, d.id + Math.floor(x * 2) + Math.floor(z));
       const frame = add(
@@ -1509,22 +1391,13 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
         len * 0.5,
       ]);
       e.render!.meshInstances[0].setParameter('uSlide', slide);
-      const v = {
-        d,
-        e,
-        x,
-        z,
-        base,
-        slide,
-        h: dhh,
-        y: CEIL_H / 2,
-        open: false,
-        hinges: [] as Hinge[],
-        p: 0,
-        secs: 0,
+
+      return (_y, travel) => {
+        slide[1] = travel;
+        e.enabled = travel < 0.998;
       };
-      return v;
-    });
+    },
+  });
   // A closed boss gate stops sight as well as travel. Keep the bundles
   // together in the same local doorway frame until the room releases it.
   const bossPiles = def.doors
@@ -1611,23 +1484,6 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       : null;
   if (moonOn) moonOn.enabled = false;
   const rollers = crossings(ctx);
-  const _q = new pc.Quat();
-  /** Hinged doors: pose every hinge at progress `p` (0 closed, 1 open), eased in and out. */
-  const swingDoor = (v: DoorView): void => {
-    const k = v.p * v.p * (3 - 2 * v.p);
-    for (const h of v.hinges) h.pivot.setLocalRotation(_q.slerp(h.closed, h.open, k));
-  };
-  type DoorView = (typeof doorViews)[number];
-  /** `y` is the door's centre above its own floor, as if it slid: closed at CEIL_H / 2. */
-  const doorTarget = (v: DoorView) =>
-    CEIL_H / 2 + (v.open ? (v.d.kind === 'shutter' ? CEIL_H - 0.3 : -CEIL_H - 0.1) : 0);
-  const placeDoor = (v: DoorView): void => {
-    const extent = v.d.kind === 'shutter' ? CEIL_H - 0.3 : CEIL_H + 0.1;
-    const travel = Math.min(1, Math.abs(v.y - CEIL_H / 2) / extent);
-    v.slide[1] = travel;
-    v.e.enabled = travel < 0.998;
-  };
-
   // ---------------------------------------------------------------- pickups
   // Supplies rest on their authored floor. Only the active instances are
   // uploaded. Retaking or respawning a pickup changes the list, never the mesh.
@@ -1731,18 +1587,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
           v.pose(v.p);
         }
       }
-      for (const v of doorViews) {
-        v.open = !!(mask & (1 << v.d.id));
-        if (instant) {
-          if (v.hinges.length) {
-            v.p = v.open ? 1 : 0;
-            swingDoor(v);
-          } else {
-            v.y = doorTarget(v);
-            placeDoor(v);
-          }
-        }
-      }
+      doors.set(mask, instant);
     },
     breakDoor(doorId) {
       sideDoors.set(doorId, true);
@@ -1792,25 +1637,10 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       for (const v of bossPiles) {
         const goal = v.open ? 1 : 0;
         if (v.p === goal) continue;
-        v.p = goal > v.p ? Math.min(1, v.p + dt * 1.4) : Math.max(0, v.p - dt * 3);
+        v.p = bossGateTravel(v.p, goal, dt);
         v.pose(v.p);
       }
-      for (const v of doorViews) {
-        if (v.hinges.length) {
-          const goal = v.open ? 1 : 0;
-          if (v.p !== goal) {
-            v.p =
-              goal > v.p ? Math.min(goal, v.p + dt / v.secs) : Math.max(goal, v.p - dt / v.secs);
-            swingDoor(v);
-          }
-          continue;
-        }
-        const target = doorTarget(v);
-        if (Math.abs(target - v.y) > 0.001) {
-          v.y += (target - v.y) * Math.min(1, dt * 1.8);
-          placeDoor(v);
-        }
-      }
+      doors.update(dt);
       for (const p of pickups) {
         if (!p.light?.enabled) continue;
         const flash = Math.sin(t * (p.taken ? 14 : 4.62)) > 0.24;

@@ -19,7 +19,8 @@ const bone = oxide(0xbab5a1),
   yellow = oxide(0xbb8839),
   red = oxide(0x9e3d28);
 const paint = (c: number): Paint => [c, M.dye];
-export type Closure = 'shutter' | 'lift' | 'barricade' | 'fence';
+import type { Closure } from '../door-plan';
+export type { Closure } from '../door-plan';
 
 /** Paint confined to a single surface. Clip the bars at both ends. */
 export function chevrons(

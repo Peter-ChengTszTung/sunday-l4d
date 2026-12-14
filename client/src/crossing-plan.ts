@@ -1,8 +1,9 @@
 // Departure and arrival footprints in metres. A barrier's low strips
 // and the vehicle on them must agree about which end receives the load.
-import { STOREY, TILE } from '../../../shared/constants';
-import type { Ctx } from '../worldkit';
-import type { Door, DoorLook } from '../../../shared/level';
+import { STOREY, TILE } from '../../shared/constants';
+import { doorRole } from './door-plan';
+import type { Ctx } from './worldkit';
+import type { Door, DoorLook } from '../../shared/level';
 export type Crossing = Exclude<DoorLook, 'container'> | 'wagon' | 'hoist';
 export type Route = {
   d: Door;
@@ -21,7 +22,7 @@ export function routes({ def, isWall }: Pick<Ctx, 'def' | 'isWall'>): Route[] {
     WH = W * H,
     T = TILE;
   return def.doors
-    .filter((d) => !!d.look && d.kind !== 'side' && d.kind !== 'boss')
+    .filter((d) => doorRole(d) === 'crossing')
     .map((d) => {
       const lv = d.lv ?? 0,
         base = lv * STOREY,

@@ -1,6 +1,6 @@
 import { portals, type Portal } from '../realism/docks';
 import type { Link } from '../realism/actuation';
-import { routes, landing, type Route } from '../realism/routes';
+import { routes, landing, type Route } from '../crossing-plan';
 // Blueprint parts with an optional parametric surface in the same local
 // envelope. Placement, palette inheritance and attachment names are the
 // standard PropBlueprint contract. These parts are batched by Stock at two

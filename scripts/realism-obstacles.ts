@@ -5,7 +5,7 @@ import * as pc from 'playcanvas';
 import { app, device } from '../client/src/gfx';
 import { toMesh } from '../client/src/geo';
 import { crossings } from '../client/src/realism/crossings';
-import { routes, type Crossing } from '../client/src/realism/routes';
+import { routes, type Crossing } from '../client/src/crossing-plan';
 import type { Ctx } from '../client/src/worldkit';
 import { railBase } from '../client/src/blueprints/bogie';
 

@@ -1,3 +1,4 @@
+import { crossingTravel } from '../door-plan';
 import { runway } from '../blueprints/berths';
 // Interactive barricades use the same drawn materials as parked traffic,
 // while the gameplay mask, travel, ease and timing remain door-driven.
@@ -11,7 +12,7 @@ import { tractor, capsized } from '../blueprints/recovery';
 import { procession } from '../blueprints/festival';
 import { display } from './stock';
 import { ease } from './forge';
-import { routes, type Crossing, type Route } from './routes';
+import { routes, type Crossing, type Route } from '../crossing-plan';
 import type { AxleSink } from './axles';
 const { PI, sin, hypot } = Math;
 const colors: Record<Crossing, number> = {
@@ -129,7 +130,7 @@ function obstruction(ctx: Stage, r: Route) {
     },
     update(dt: number) {
       if (p === goal) return;
-      p = goal > p ? Math.min(1, p + dt / 3.2) : Math.max(0, p - dt / 1.2);
+      p = crossingTravel(p, goal, dt);
       place(p);
     },
     dispose() {

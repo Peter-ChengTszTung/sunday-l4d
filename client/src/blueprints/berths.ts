@@ -8,7 +8,7 @@ const { sin, cos, abs, round, min, PI } = Math;
 
 import { ash, blackIron, railYellow, industrial, scaleRust } from './bogie';
 import { TILE } from '../../../shared/constants';
-import type { Crossing } from '../realism/routes';
+import type { Crossing } from '../crossing-plan';
 import { chevrons } from '../realism/closures';
 
 export function platform(id: Crossing, w: number, d: number) {
