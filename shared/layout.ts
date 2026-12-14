@@ -18,18 +18,23 @@ import {
   type StampResult,
 } from './prefabs';
 import {
+  buildGarageRamp,
   buildIntersection,
   buildOffsetJunction,
   buildParkingDeck,
+  buildParkingGarage,
   buildRoad,
   buildRoadBend,
   buildRoadRamp,
   buildRoundabout,
   buildTerminatedStreet,
+  type GarageRampSpec,
   type IntersectionOpts,
   type OffsetJunctionHandle,
   type OffsetJunctionSpec,
   type ParkingDeckSpec,
+  type ParkingGarageHandle,
+  type ParkingGarageSpec,
   type RoadBendHandle,
   type RoadBendSpec,
   type RoadHandle,
@@ -43,16 +48,27 @@ import {
 } from './roads';
 import { planDistrict, type DistrictPlanResult, type DistrictPlanSpec } from './planner';
 import { buildSplineRoad, type SplineRoadHandle, type SplineRoadSpec } from './spline-roads';
+import { buildTownhouseRow, type TownhouseRowSpec } from './dual-grid';
 import { furnishRoom, type FurnishOpts, type FurnishResult, type RoomKitId } from './rooms';
 import {
   buildAlley,
+  buildCanalQuay,
   buildElevatedDeck,
   buildPark,
   buildPlaza,
+  buildRailEmbankment,
+  buildUnderpassTunnel,
+  buildViaductBridge,
   type AlleySpec,
+  type CanalQuayHandle,
+  type CanalQuaySpec,
   type ElevatedDeckSpec,
   type ParkSpec,
   type PlazaSpec,
+  type RailEmbankmentSpec,
+  type UnderpassTunnelHandle,
+  type UnderpassTunnelSpec,
+  type ViaductBridgeSpec,
 } from './sites';
 
 export interface ZoneHandle extends Rect {
@@ -87,6 +103,8 @@ export interface ZoneSpec {
   /** Optional explicit interior AreaStyle name (avoids areas.ts regexes). */
   area?: AreaStyleName;
   dressing?: DressingKitId;
+  /** Suppress indoor ceiling/pendant generation over outdoor F.WOOD decks/bridges. */
+  openSky?: boolean;
 }
 
 export type CornerSlot =
@@ -199,8 +217,16 @@ export class MapLayout {
     try {
       this.b.level(lv);
       this.b.carve(x0, z0, x1, z1, spec.floor);
-      if (spec.area || spec.dressing)
-        this.b.areaStyle(x0, z0, x1, z1, spec.area ?? 'none', spec.dressing);
+      if (spec.area || spec.dressing || spec.openSky)
+        this.b.areaStyle(
+          x0,
+          z0,
+          x1,
+          z1,
+          spec.area ?? 'none',
+          spec.dressing,
+          spec.openSky ? { openSky: true } : undefined,
+        );
     } finally {
       this.b.level(saved);
     }
@@ -472,6 +498,22 @@ export class MapLayout {
     return this.registerZone(spec.id, r, r.lv ?? this.b.storey);
   }
 
+  /** Build a gentle >= 4-tile vehicular garage ramp with plain concrete kerb walls. */
+  garageRamp(spec: GarageRampSpec): ZoneHandle {
+    const r = buildGarageRamp(this.b, spec);
+    return this.registerZone(spec.id, r, r.lv ?? spec.lv);
+  }
+
+  /** Build a multi-storey plain-concrete parking garage shell with vehicular ramps and parapet roof deck. */
+  parkingGarage(spec: ParkingGarageSpec): ParkingGarageHandle {
+    const h = buildParkingGarage(this.b, spec);
+    this.registerZone(spec.id, h.bounds, 0);
+    for (let k = 0; k < h.decks.length; k++) {
+      this.registerZone(`${spec.id}.l${k}`, h.decks[k], k);
+    }
+    return h;
+  }
+
   /** Furnish a carved zone or room Rect using a declarative RoomKit. */
   furnish(rect: Rect, kitId: RoomKitId, opts?: FurnishOpts): FurnishResult {
     return furnishRoom(this.b, rect, kitId, opts);
@@ -499,6 +541,41 @@ export class MapLayout {
   elevatedDeck(spec: ElevatedDeckSpec): ZoneHandle {
     const r = buildElevatedDeck(this.b, spec);
     return this.registerZone(spec.id, r, r.lv ?? 1);
+  }
+
+  /** Build a solid railway embankment spine with visual steel tracks and zero unreachable walkable tiles. */
+  railEmbankment(spec: RailEmbankmentSpec): ZoneHandle {
+    const r = buildRailEmbankment(this.b, spec);
+    return this.registerZone(spec.id, r, r.lv ?? 0);
+  }
+
+  /** Build a 100% roofed portal-to-portal embankment underpass tunnel with optional shutter and overhead rails. */
+  underpassTunnel(spec: UnderpassTunnelSpec): UnderpassTunnelHandle {
+    const h = buildUnderpassTunnel(this.b, spec);
+    this.registerZone(spec.id, h.rect, h.rect.lv ?? 0);
+    if (h.doorId !== undefined) this.doors.set(`${spec.id}.shutter`, h.doorId);
+    return h;
+  }
+
+  /** Build a grounded elevated viaduct / footbridge with Brute-safe piers, optional trusses, passing bay, and approaches. */
+  viaductBridge(spec: ViaductBridgeSpec): ZoneHandle {
+    const r = buildViaductBridge(this.b, spec);
+    return this.registerZone(spec.id, r, r.lv ?? 1);
+  }
+
+  /** Build a paired stone-quay canal with navigable towpaths, waterfront props, barges, and crossing footbridges. */
+  canalQuay(spec: CanalQuaySpec): CanalQuayHandle {
+    const h = buildCanalQuay(this.b, spec);
+    const lv = h.water.lv ?? this.b.storey;
+    this.registerZone(`${spec.id}.water`, h.water, lv);
+    if (h.negBank) this.registerZone(`${spec.id}.negBank`, h.negBank, lv);
+    if (h.posBank) this.registerZone(`${spec.id}.posBank`, h.posBank, lv);
+    return h;
+  }
+
+  /** Subdivide a long urban/canalfront backdrop strip into distinct 6-8 tile townhouses with street-aligned ridges. */
+  townhouseRow(spec: TownhouseRowSpec): Rect[] {
+    return buildTownhouseRow(this.b, spec);
   }
 
   /** Register a named world anchor. */

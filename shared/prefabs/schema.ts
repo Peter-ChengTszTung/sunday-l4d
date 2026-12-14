@@ -1,17 +1,21 @@
 // Multi-storey Building Prefab & Skin schema (dependency-free, shared between server, client tools, and linters).
 import type {
   AreaStyleName,
+  Deco,
   Door,
   DressingKitId,
   PropLook,
   PropType,
+  RailStyle,
   RampDir,
+  RampStyle,
   Rect,
   SkinOverride,
   WallKind,
 } from '../level';
 
 export type Rot90 = 0 | 90 | 180 | 270;
+export type BevelCorner = 'nw' | 'ne' | 'sw' | 'se';
 
 export interface BuildingSkin {
   id: string;
@@ -19,6 +23,11 @@ export interface BuildingSkin {
     color: number;
     roof?: number;
     roofKind?: 'flat' | 'gable';
+    ridgeAxis?: 'x' | 'z';
+    parapet?: boolean;
+    roofClutter?: boolean;
+    pilasters?: boolean;
+    industrial?: boolean;
     logs?: boolean;
     plain?: boolean;
     blank?: boolean;
@@ -52,6 +61,24 @@ export interface PrefabStair {
   dir: RampDir;
   ladder?: boolean;
   floor?: number;
+  /** Optional rendering style ('stairs' | 'garage_ramp' | 'steel_stairs' | 'fire_escape' | 'stone_stairs'). */
+  style?: RampStyle;
+}
+
+export interface PrefabBevel {
+  lv: number;
+  x: number;
+  z: number;
+  corner: BevelCorner;
+}
+
+export interface PrefabRailZone {
+  lv: number;
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  style: RailStyle;
 }
 
 export interface PrefabOpening {
@@ -64,8 +91,8 @@ export interface PrefabOpening {
   z1: number;
   /** Floor type carved when opening is 'open' (defaults to F.INTERIOR). */
   floor?: number;
-  /** 'open' = carved doorway; or a Door kind to create a Door and return its id. */
-  kind: 'open' | Door['kind'];
+  /** 'open' = carved doorway; 'walled' = sealed by default (opt-in via `opts.doors`); or a Door kind. */
+  kind: 'open' | 'walled' | Door['kind'];
   label?: string;
 }
 
@@ -86,6 +113,26 @@ export interface PrefabProp {
   big?: boolean;
 }
 
+export interface PrefabDeco {
+  lv: number;
+  kind: Deco['kind'];
+  /** Local float tile coordinates (automatically rotated/mirrored by stampBuilding). */
+  x: number;
+  z: number;
+  x1?: number;
+  z1?: number;
+  w?: number;
+  h?: number;
+  d?: number;
+  y?: number;
+  rot?: number;
+  color?: number;
+  style?: string;
+  text?: string;
+  /** Optional opening socket name; when set, emit this deco only when that socket is NOT 'walled'. */
+  ifSocketOpen?: string;
+}
+
 export interface BuildingPrefab {
   id: string;
   /** Bounding footprint in tiles and storey count. */
@@ -103,9 +150,18 @@ export interface BuildingPrefab {
   fills?: { lv: number; x0: number; z0: number; x1: number; z1: number }[];
   /** Upper-storey air cutouts (mezzanines, balconies, atriums; renders with railings). */
   opens?: { lv: number; x0: number; z0: number; x1: number; z1: number }[];
+  /** Optional 45° chamfered exterior wall corners (auto-rotated & mirrored on stamp). */
+  bevels?: PrefabBevel[];
+  /** Optional upper-storey edge barrier style overrides ('parapet' | 'iron' | 'standard' | 'none'). */
+  railStyles?: PrefabRailZone[];
   stairs?: PrefabStair[];
+  /** Exterior perimeter openings (each tested independently by single-opening connectivity lint). */
   openings: PrefabOpening[];
+  /** Internal doors between rooms (e.g. safe-room entry shutters); returned in `StampResult.doors` and overridable via `opts.doors`. */
+  internalDoors?: PrefabOpening[];
   props?: PrefabProp[];
+  /** Optional architectural decos (portico arches, station canopies, signs) transformed with the prefab. */
+  decos?: PrefabDeco[];
   lamps?: { lv: number; x: number; z: number }[];
   /** Named local anchors exposed to quest scripts (tile coords relative to building origin). */
   anchors?: Record<string, { lv: number; x: number; z: number }>;

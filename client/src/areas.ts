@@ -28,8 +28,15 @@ const DIRS = [
 
 // ---------------------------------------------------------------------------------------- named areas
 export type CeilKind = 'tile' | 'concrete' | 'dark' | 'timber';
+export type FloorPattern =
+  | 'checker'
+  | 'terracotta'
+  | 'terrazzo'
+  | 'epoxy_garage'
+  | 'platform_tactile'
+  | 'roof_membrane';
 /**
- * The look of a named area's rooms. Walls and ceiling are drawn by arch.ts; `floor`, `drains` and `pillar` are
+ * The look of a named area's rooms. Walls and ceiling are drawn by arch.ts; `floor`, `floorPattern`, `drains` and `pillar` are
  * for the floor and prop builders (ground.ts, world.ts), which own those surfaces.
  */
 export interface AreaStyle {
@@ -42,6 +49,7 @@ export interface AreaStyle {
   ceil?: CeilKind;
   ceilColor?: number;
   floor?: number;
+  /** Optional rich procedural indoor floor pattern (ground.ts). */ floorPattern?: FloorPattern;
   /** Drain lines on the floor (a wet market). */ drains?: boolean;
   /** Painted parking-bay stall lines and drive-aisle dashes (a parking garage). */ parking?: boolean;
   pillar?: number;
@@ -49,15 +57,33 @@ export interface AreaStyle {
 /** Index 0 is "no area". */
 export const AREA_STYLES: AreaStyle[] = [
   { name: 'none' },
-  { name: 'pizzeria', wallLo: 0xc9584a, wallHi: 0xf3e2c0, rail: 0xfff1e0 },
+  {
+    name: 'pizzeria',
+    wallLo: 0xb84c3e,
+    wallHi: 0xf4e3c3,
+    rail: 0xffeccf,
+    ceil: 'timber',
+    floor: 0xb86f54,
+    floorPattern: 'terracotta',
+  },
   { name: 'laundry', wallHi: 0x7fd0d8, rail: 0xf2fbff },
-  { name: 'diner', wallHi: 0x5ff2e0, wallLo: 0x2fa89c, rail: 0xfff1e0 },
+  {
+    name: 'diner',
+    wallHi: 0x5ff2e0,
+    wallLo: 0x2fa89c,
+    rail: 0xfff1e0,
+    ceil: 'timber',
+    ceilColor: 0xe6decb,
+    floor: 0xede8dc,
+    floorPattern: 'checker',
+  },
   {
     name: 'garage',
     wallHi: 0x8a87a6,
     wallLo: 0x6a6788,
     ceil: 'concrete',
     floor: 0x4a4766,
+    floorPattern: 'epoxy_garage',
     parking: true,
     pillar: 0x9a94c0,
   },
@@ -160,6 +186,66 @@ export const AREA_STYLES: AreaStyle[] = [
     wallLo: 0xd9cbb8,
     rail: 0xfff3e0,
   },
+  // Chapter 1 revamp bespoke interior themes (avoiding Ch6b pastel pavilion bleed)
+  {
+    name: 'food_court',
+    wallHi: 0xeadac4,
+    wallLo: 0x6d5248,
+    rail: 0xf2c14e,
+    strip: 0xd95f4a,
+    ceil: 'timber',
+    floor: 0xd4bfa8,
+    floorPattern: 'terrazzo',
+  },
+  {
+    name: 'ferry_terminal',
+    wallHi: 0xe6ecf2,
+    wallLo: 0x2e4a6b,
+    rail: 0xd8a84a,
+    strip: 0x4fd4f0,
+    ceil: 'timber',
+    floor: 0xbac4d0,
+    floorPattern: 'terrazzo',
+  },
+  {
+    name: 'library_hall',
+    wallHi: 0xefe2ca,
+    wallLo: 0x6b4735,
+    rail: 0xd4a95a,
+    ceil: 'timber',
+    floor: 0x9c7250,
+  },
+  {
+    name: 'depot_bay',
+    wallHi: 0x6c7388,
+    wallLo: 0x3b4054,
+    rail: 0xffc83d,
+    hazard: true,
+    ceil: 'concrete',
+    floor: 0x55586c,
+    floorPattern: 'platform_tactile',
+    drains: true,
+  },
+  {
+    name: 'safe_room',
+    wallHi: 0xead5b2,
+    wallLo: 0x8a5b44,
+    rail: 0xf4c95d,
+    ceil: 'timber',
+    floor: 0xd6ae76,
+  },
+  // Warm cream & transit-teal interior paneling for walkable bus shells (e.g. Hospital Shuttle No. 4)
+  {
+    name: 'bus_cabin',
+    wallHi: 0xeee8d8,
+    wallLo: 0x3b8f88,
+    rail: 0xe8c776,
+    ceil: 'dark',
+    ceilColor: 0xcbc7dc,
+    floor: 0x62667a,
+  },
+  // Back-alley zone tag: suppresses glowing retail mall shopfronts & awnings on flanking walls (`a1_29`–`33` Crust Alley!)
+  { name: 'alley' },
 ];
 const STYLE_ID: Record<string, number> = Object.fromEntries(AREA_STYLES.map((s, i) => [s.name, i]));
 
@@ -251,15 +337,23 @@ export function areaMap(def: ChapterDef, G: Grid): Uint8Array {
   out = new Uint8Array(WH * levels);
   const ok = (n: number) => !G.wall[n] && isIndoor(G.look[n]) && G.look[n] !== F.SAFE;
   if (def.areaOverrides) {
+    const alleyId = STYLE_ID['alley'];
+    const underpassId = STYLE_ID['underpass'];
     for (const o of def.areaOverrides) {
-      const id = STYLE_ID[o.style];
+      const id = o.style === 'none' && o.dressing === 'alley' ? alleyId : STYLE_ID[o.style];
       if (!id) continue;
+      const allowOutdoor = id === alleyId || id === underpassId;
       const lv = Math.max(0, Math.min(levels - 1, o.lv)),
         base = lv * WH;
       for (let z = Math.max(0, o.z0); z <= Math.min(H - 1, o.z1); z++)
         for (let x = Math.max(0, o.x0); x <= Math.min(W - 1, o.x1); x++) {
           const n = base + z * W + x;
-          if (ok(n)) out[n] = id;
+          if (
+            !G.wall[n] &&
+            (isIndoor(G.look[n]) || (allowOutdoor && G.look[n] !== F.NONE)) &&
+            (G.look[n] !== F.SAFE || o.style === 'safe_room')
+          )
+            out[n] = id;
         }
     }
   }
@@ -319,7 +413,257 @@ export function areaMap(def: ChapterDef, G: Grid): Uint8Array {
       }
     }
   }
+  // Override interior tiles inside walkable bus shells (e.g. Shuttle No. 4) with warm cabin paneling
+  // so surrounding depot/industrial AreaOverrides never turn a bus interior into a dark hazard bunker.
+  const busId = STYLE_ID['bus_cabin'];
+  if (busId) {
+    for (const rule of FACADE_RULES) {
+      if (rule.ch !== def.id || rule.shell !== 'bus') continue;
+      for (const l of def.labels) {
+        if (!rule.re.test(l.text)) continue;
+        const lv = Math.max(0, Math.min(levels - 1, rule.lv ?? Math.round(l.y / STOREY))),
+          lx = Math.floor(l.x),
+          lz = Math.floor(l.z),
+          base = lv * WH;
+        for (let z = Math.max(0, lz + rule.rect[1]); z <= Math.min(H - 1, lz + rule.rect[3]); z++)
+          for (
+            let x = Math.max(0, lx + rule.rect[0]);
+            x <= Math.min(W - 1, lx + rule.rect[2]);
+            x++
+          ) {
+            const n = base + z * W + x;
+            if (!G.wall[n] && isIndoor(G.look[n])) out[n] = busId;
+          }
+      }
+    }
+  }
   areaMemo.set(G.wall, out);
+  return out;
+}
+
+// ----------------------------------------------------------------------- open-sky decks & indoor atriums
+const openSkyMemo = new WeakMap<Uint8Array, Uint8Array>();
+/**
+ * Per node: 1 where an indoor-classified floor type (such as outdoor `F.WOOD` boardwalks, canal bridges,
+ * piers, or timber viaducts) is intentionally open to the sky — via `AreaOverride.openSky` or automatic
+ * detection of unenclosed outdoor `F.WOOD` decks on Ch1. Zero ceilings, beams, roof slabs or indoor pendants.
+ */
+export function openSkyMap(def: ChapterDef, G: Grid): Uint8Array {
+  let out = openSkyMemo.get(G.wall);
+  if (out) return out;
+  const { W, H } = def,
+    { WH, levels } = G;
+  out = new Uint8Array(WH * levels);
+  if (def.areaOverrides) {
+    for (const o of def.areaOverrides) {
+      if (!o.openSky) continue;
+      const lv = Math.max(0, Math.min(levels - 1, o.lv)),
+        base = lv * WH;
+      for (let z = Math.max(0, o.z0); z <= Math.min(H - 1, o.z1); z++)
+        for (let x = Math.max(0, o.x0); x <= Math.min(W - 1, o.x1); x++) {
+          const n = base + z * W + x;
+          if (!G.wall[n] && def.floor[n] !== F.NONE) out[n] = 1;
+        }
+    }
+  }
+  // Defensive auto-detection for Ch1 outdoor F.WOOD decks (promenade boardwalks, river piers, canal bridges):
+  // any connected F.WOOD component that has < 28% of its perimeter enclosed by building walls is outdoor.
+  if (def.id === 'ch1') {
+    const seen = new Uint8Array(WH * levels);
+    const comp: number[] = [];
+    for (let k = 0; k < levels; k++) {
+      const o = k * WH;
+      for (let c0 = 0; c0 < WH; c0++) {
+        const start = o + c0;
+        if (seen[start] || out[start] || G.wall[start] || G.look[start] !== F.WOOD) continue;
+        comp.length = 0;
+        comp.push(c0);
+        seen[start] = 1;
+        let wallEdges = 0,
+          openEdges = 0,
+          touchesWater = false;
+        for (let i = 0; i < comp.length; i++) {
+          const c = comp[i],
+            x = c % W,
+            z = (c / W) | 0;
+          if (k > 0 && def.floor[c] === F.WATER) touchesWater = true;
+          for (const [ox, oz] of DIRS) {
+            const ax = x + ox,
+              az = z + oz;
+            if (ax < 0 || az < 0 || ax >= W || az >= H) {
+              openEdges++;
+              continue;
+            }
+            const m = o + az * W + ax;
+            if (!G.wall[m] && G.look[m] === F.WOOD) {
+              if (!seen[m] && !out[m]) {
+                seen[m] = 1;
+                comp.push(az * W + ax);
+              }
+              continue;
+            }
+            if (G.wall[m] && def.wallKind[m] === WALL.BUILDING) wallEdges++;
+            else {
+              openEdges++;
+              if (def.floor[m] === F.WATER) touchesWater = true;
+            }
+          }
+        }
+        const total = wallEdges + openEdges;
+        if (touchesWater || (total > 0 && wallEdges / total < 0.28)) {
+          for (const c of comp) out[o + c] = 1;
+        }
+      }
+    }
+  }
+  openSkyMemo.set(G.wall, out);
+  return out;
+}
+
+const atriumMemo = new WeakMap<Uint8Array, Uint8Array>();
+/**
+ * Per node (`lv >= 1`): 1 for an open-air void inside an enclosed multi-storey building (e.g. a double-height
+ * library reading-nave atrium or a parking-garage deck collapse chasm), sitting over an indoor non-openSky
+ * floor and surrounded on all sides by indoor rooms or building walls.
+ */
+export function indoorAtriumMap(def: ChapterDef, G: Grid): Uint8Array {
+  let out = atriumMemo.get(G.wall);
+  if (out) return out;
+  const { W, H } = def,
+    { WH, levels } = G;
+  out = new Uint8Array(WH * levels);
+  if (levels < 2) {
+    atriumMemo.set(G.wall, out);
+    return out;
+  }
+  const openSky = openSkyMap(def, G);
+  const seen = new Uint8Array(WH * levels);
+  const comp: number[] = [];
+  for (let k = 1; k < levels; k++) {
+    const o = k * WH,
+      topNeeded = (k + 1) * STOREY - 0.15;
+    const isVoid = (c: number): boolean => {
+      const n = o + c;
+      if (G.wall[n] || !def.air[n] || def.floor[n] !== F.NONE) return false;
+      const lo = n - WH;
+      if (def.ramp[lo]) return false;
+      return (isIndoor(G.look[lo]) && !openSky[lo]) || out[lo] === 1;
+    };
+    for (let c0 = 0; c0 < WH; c0++) {
+      const start = o + c0;
+      if (seen[start] || !isVoid(c0)) continue;
+      comp.length = 0;
+      comp.push(c0);
+      seen[start] = 1;
+      let enclosed = true,
+        indoorEdges = 0;
+      for (let i = 0; i < comp.length; i++) {
+        const c = comp[i],
+          x = c % W,
+          z = (c / W) | 0;
+        for (const [ox, oz] of DIRS) {
+          const ax = x + ox,
+            az = z + oz;
+          if (ax < 0 || az < 0 || ax >= W || az >= H) {
+            enclosed = false;
+            continue;
+          }
+          const ac = az * W + ax,
+            m = o + ac;
+          if (isVoid(ac)) {
+            if (!seen[m]) {
+              seen[m] = 1;
+              comp.push(ac);
+            }
+            continue;
+          }
+          const okIndoor = !G.wall[m] && isIndoor(G.look[m]) && !openSky[m];
+          const okWall = G.wall[m] && def.wallKind[m] === WALL.BUILDING && G.top[m] >= topNeeded;
+          if (okIndoor) indoorEdges++;
+          else if (!okWall) enclosed = false;
+        }
+      }
+      // Require at least one adjacent walkable indoor gallery/deck on storey k so 1-storey rooms
+      // wrapped in tall 8.4 m walls are NOT mistaken for multi-storey interior atriums.
+      if (enclosed && indoorEdges > 0 && comp.length > 0) {
+        for (const c of comp) out[o + c] = 1;
+      }
+    }
+  }
+  atriumMemo.set(G.wall, out);
+  return out;
+}
+
+const stairCapMemo = new WeakMap<Uint8Array, Uint8Array>();
+/**
+ * Per node (`lv >= 1`): 1 for an enclosed top-level stairwell cutout (`def.air[n] === 1` directly over an
+ * indoor ramp on `lv - 1`, with no floor or wall above it on `lv + 1`, enclosed on all 4 sides by indoor
+ * rooms and/or full-height `WALL.BUILDING` walls). Ensures enclosed stair headhouses (e.g. `stair_tower`)
+ * receive a watertight ceiling and roof cap with zero rain leaking inside.
+ */
+export function enclosedStairCapMap(def: ChapterDef, G: Grid): Uint8Array {
+  let out = stairCapMemo.get(G.wall);
+  if (out) return out;
+  const { W, H } = def,
+    { WH, levels } = G;
+  out = new Uint8Array(WH * levels);
+  if (levels < 2) {
+    stairCapMemo.set(G.wall, out);
+    return out;
+  }
+  const openSky = openSkyMap(def, G);
+  const seen = new Uint8Array(WH * levels);
+  const comp: number[] = [];
+  for (let k = 1; k < levels; k++) {
+    const o = k * WH,
+      topNeeded = (k + 1) * STOREY - 0.15;
+    const isStairHole = (c: number): boolean => {
+      const n = o + c;
+      if (G.wall[n] || !def.air[n] || def.floor[n] !== F.NONE) return false;
+      if (k + 1 < levels && (def.floor[n + WH] !== F.NONE || G.wall[n + WH])) return false;
+      const lo = n - WH;
+      return def.ramp[lo] !== 0 && isIndoor(G.look[lo]) && !openSky[lo];
+    };
+    for (let c0 = 0; c0 < WH; c0++) {
+      const start = o + c0;
+      if (seen[start] || !isStairHole(c0)) continue;
+      comp.length = 0;
+      comp.push(c0);
+      seen[start] = 1;
+      let enclosed = true,
+        indoorEdges = 0;
+      for (let i = 0; i < comp.length; i++) {
+        const c = comp[i],
+          x = c % W,
+          z = (c / W) | 0;
+        for (const [ox, oz] of DIRS) {
+          const ax = x + ox,
+            az = z + oz;
+          if (ax < 0 || az < 0 || ax >= W || az >= H) {
+            enclosed = false;
+            continue;
+          }
+          const ac = az * W + ax,
+            m = o + ac;
+          if (isStairHole(ac)) {
+            if (!seen[m]) {
+              seen[m] = 1;
+              comp.push(ac);
+            }
+            continue;
+          }
+          const okIndoor = !G.wall[m] && isIndoor(G.look[m]) && !openSky[m];
+          const okWall = G.wall[m] && def.wallKind[m] === WALL.BUILDING && G.top[m] >= topNeeded;
+          if (okIndoor) indoorEdges++;
+          else if (!okWall) enclosed = false;
+        }
+      }
+      if (enclosed && indoorEdges > 0 && comp.length > 0) {
+        for (const c of comp) out[o + c] = 1;
+      }
+    }
+  }
+  stairCapMemo.set(G.wall, out);
   return out;
 }
 
@@ -341,6 +685,9 @@ export function wallCaps(def: ChapterDef, G: Grid): Float32Array {
   const { W, H } = def,
     { WH, levels } = G;
   out = new Float32Array(WH * levels);
+  const openSky = openSkyMap(def, G);
+  const atrium = indoorAtriumMap(def, G);
+  const openAbove = (n: number, k: number): boolean => k + 1 < levels && atrium[n + WH] === 1;
   const queue: number[] = [];
   for (let k = 0; k < levels; k++) {
     const o = k * WH,
@@ -349,7 +696,7 @@ export function wallCaps(def: ChapterDef, G: Grid): Float32Array {
     let low = false;
     for (let c = 0; c < WH; c++) {
       const n = o + c;
-      if (G.wall[n] || !isIndoor(G.look[n])) continue;
+      if (G.wall[n] || !isIndoor(G.look[n]) || openSky[n] || openAbove(n, k)) continue;
       const x = c % W,
         z = (c / W) | 0;
       let cap = -1;
@@ -369,7 +716,8 @@ export function wallCaps(def: ChapterDef, G: Grid): Float32Array {
     }
     if (!low) {
       for (let c = 0; c < WH; c++)
-        if (!G.wall[o + c] && isIndoor(G.look[o + c])) out[o + c] = CEIL_H;
+        if (!G.wall[o + c] && isIndoor(G.look[o + c]) && !openSky[o + c] && !openAbove(o + c, k))
+          out[o + c] = CEIL_H;
       continue;
     }
     // Breadth first from every tile beside a wall: the rest take the cap of the nearest of them.
@@ -382,13 +730,20 @@ export function wallCaps(def: ChapterDef, G: Grid): Float32Array {
           az = z + oz;
         if (ax < 0 || az < 0 || ax >= W || az >= H) continue;
         const m = o + az * W + ax;
-        if (out[m] || G.wall[m] || !isIndoor(G.look[m])) continue;
+        if (out[m] || G.wall[m] || !isIndoor(G.look[m]) || openSky[m] || openAbove(m, k)) continue;
         out[m] = out[o + c];
         queue.push(az * W + ax);
       }
     }
     for (let c = 0; c < WH; c++)
-      if (!out[o + c] && !G.wall[o + c] && isIndoor(G.look[o + c])) out[o + c] = CEIL_H; // (a room with no wall at all)
+      if (
+        !out[o + c] &&
+        !G.wall[o + c] &&
+        isIndoor(G.look[o + c]) &&
+        !openSky[o + c] &&
+        !openAbove(o + c, k)
+      )
+        out[o + c] = CEIL_H; // (a room with no wall at all)
   }
   capMemo.set(G.wall, out);
   return out;
@@ -419,6 +774,20 @@ export interface Facade {
   oz?: number;
   /** Window style and other per-building dice are rolled from this point (one building, one style). */ sx: number;
   sz: number;
+  /** Optional raised parapet rim around flat roofs. */ parapet?: boolean;
+  /** Optional deterministic low-poly rooftop mechanical clutter (HVAC, vents, skylights). */ roofClutter?: boolean;
+}
+/** A flat building roof rect eligible for coping parapets and/or procedural rooftop mechanical clutter. */
+export interface FlatRoof {
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  y: number;
+  wallColor: number;
+  roofColor: number;
+  parapet: boolean;
+  clutter: boolean;
 }
 /** A gabled roof over a whole small building: tile rect (inclusive), the wall top it sits on (m), its colours. */
 export interface Roof {
@@ -472,6 +841,7 @@ export interface Buildings {
   /** Per node: index into `facades`, -1 for none. */ facadeOf: Int16Array;
   facades: Facade[];
   roofs: Roof[];
+  flatRoofs: FlatRoof[];
   shells: Shell[];
   /** Props that are a shell's nose (`Shell.nose`): the shell draws them, so their own model is left out. */
   noses: Set<Prop>;
@@ -514,8 +884,12 @@ const FACADE_RULES: FacadeRule[] = [
     re: /^SHUTTLE No\. 4$/,
     rect: [-7, 2, 7, 6],
     color: 0xdff3ea,
+    color2: 0x3fb8a8,
     plain: true,
+    blank: true,
     shell: 'bus',
+    text: 'HOSPITAL SHUTTLE',
+    route: '4',
   },
   // Bertha's cab (docs/ch3-props-revamp.md N1): the 6 x 4 block south-east of her label, cream over cherry. Her hood
   // is the `bus` prop west of it, so that end is her front (the open end, toward the flatcar, is the gangway).
@@ -767,6 +1141,7 @@ export function buildings(def: ChapterDef, G: Grid): Buildings {
   const facadeOf = new Int16Array(N).fill(-1),
     facades: Facade[] = [],
     roofs: Roof[] = [],
+    flatRoofs: FlatRoof[] = [],
     shells: Shell[] = [],
     noses = new Set<Prop>();
   /** Roof colour asked for by a rule, per ground cell (0: none). */
@@ -789,6 +1164,8 @@ export function buildings(def: ChapterDef, G: Grid): Buildings {
         ox: x0,
         oz: z0,
         alongX: x1 - x0 >= z1 - z0,
+        parapet: o.parapet,
+        roofClutter: o.roofClutter,
       };
       facades.push(fac);
       const topLv = Math.min(levels, o.storeys ? lv + o.storeys : levels);
@@ -811,9 +1188,21 @@ export function buildings(def: ChapterDef, G: Grid): Buildings {
           x1,
           z1,
           y: btop,
-          alongX: x1 - x0 < z1 - z0,
+          alongX: o.ridgeAxis ? o.ridgeAxis === 'x' : x1 - x0 >= z1 - z0,
           gable: o.color,
           color: o.roof ?? ROOF_COLORS[0],
+        });
+      } else if (btop >= OPEN_TOP_H && (o.parapet || o.roofClutter)) {
+        flatRoofs.push({
+          x0,
+          z0,
+          x1,
+          z1,
+          y: btop,
+          wallColor: o.color,
+          roofColor: o.roof ?? 0x3b3850,
+          parapet: !!o.parapet,
+          clutter: !!o.roofClutter,
         });
       }
     }
@@ -1049,7 +1438,7 @@ export function buildings(def: ChapterDef, G: Grid): Buildings {
       });
     }
   }
-  out = { facadeOf, facades, roofs, shells, noses };
+  out = { facadeOf, facades, roofs, flatRoofs, shells, noses };
   buildingMemo.set(G.wall, out);
   return out;
 }

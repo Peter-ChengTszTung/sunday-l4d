@@ -50,6 +50,8 @@ export interface SplineRoadSpec {
   guardrail?: boolean;
   /** Guardrail spacing along outer setback in tiles (default 6). */
   guardrailEvery?: number;
+  /** Emit zebra crosswalk markings cleanly aligned with the road tangent at start & end (default false). */
+  endCrosswalks?: boolean;
   /**
    * Prune thin 1–2 tile protruding building slivers along the curve, auto-bevel 45° building corners,
    * and assign cohesive ~14-tile building facade bands so curved urban roads have clean architecture
@@ -516,6 +518,8 @@ export function buildSplineRoad(b: LevelBuilder, spec: SplineRoadSpec): SplineRo
         b.facadeStyle(box.x0, box.z0, box.x1, box.z1, {
           color: CURVE_PALETTE[box.idx % CURVE_PALETTE.length],
           storeys: 2,
+          parapet: true,
+          roofClutter: true,
         });
       }
     }
@@ -594,7 +598,42 @@ export function buildSplineRoad(b: LevelBuilder, spec: SplineRoadSpec): SplineRo
       }
     }
 
-    // 3. Register RoadSpline metadata on LevelBuilder (when core-grid's roadSpline() is present)
+    // 3. Optional tangent-aligned start/end crosswalk markings
+    if (spec.endCrosswalks && samples.length >= 3) {
+      const emitCw = (idxA: number, idxB: number) => {
+        const [ax, az] = samples[idxA];
+        const [bx, bz] = samples[idxB];
+        const alongZ = Math.abs(bz - az) >= Math.abs(bx - ax);
+        const hw = Math.max(1, Math.floor(asphaltHalfW));
+        const cx = Math.round(ax);
+        const cz = Math.round(az);
+        if (alongZ) {
+          b.roadMarking({
+            kind: 'crosswalk',
+            lv,
+            x0: Math.max(1, cx - hw),
+            z0: Math.max(1, cz - 1),
+            x1: Math.min(b.W - 2, cx + hw),
+            z1: Math.min(b.H - 2, cz + 1),
+            axis: 'z',
+          });
+        } else {
+          b.roadMarking({
+            kind: 'crosswalk',
+            lv,
+            x0: Math.max(1, cx - 1),
+            z0: Math.max(1, cz - hw),
+            x1: Math.min(b.W - 2, cx + 1),
+            z1: Math.min(b.H - 2, cz + hw),
+            axis: 'x',
+          });
+        }
+      };
+      emitCw(1, 2);
+      emitCw(samples.length - 2, samples.length - 1);
+    }
+
+    // 4. Register RoadSpline metadata on LevelBuilder (when core-grid's roadSpline() is present)
     const spline: RoadSplineData = {
       id: spec.id,
       lv,

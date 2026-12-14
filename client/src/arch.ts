@@ -30,6 +30,9 @@ import {
   wallCaps,
   ceilingUnder,
   buildings,
+  indoorAtriumMap,
+  enclosedStairCapMap,
+  openSkyMap,
   BOX_PAINT,
   type CeilKind,
   type Roof,
@@ -629,7 +632,43 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
   // how high the walls round each indoor tile let its ceiling be, buildings with their own facade and roof.
   const area = areaMap(def, closed.S),
     caps = wallCaps(def, closed.S),
-    { facadeOf, facades, roofs } = buildings(def, closed.S);
+    atrium = indoorAtriumMap(def, closed.S),
+    stairCap = enclosedStairCapMap(def, closed.S),
+    openSky = openSkyMap(def, closed.S),
+    { facadeOf, facades, roofs, flatRoofs, shells } = buildings(def, closed.S);
+  /** True iff node `nd` is genuinely enclosed indoors (excludes open-sky wooden bridges/piers/boardwalks). */
+  const isEnclosedIndoor = (nd: number): boolean =>
+    nd >= 0 && nd < N && isIndoor(look[nd]) && !openSky[nd];
+  // Track tile edges closely straddled by overhead indoor lamps so ceiling beams never bisect a fixture.
+  const lampEdgeX = new Uint8Array(N);
+  const lampEdgeZ = new Uint8Array(N);
+  for (const l of def.lamps) {
+    const lk = Math.max(0, Math.min(levels - 1, Math.floor(((l.y ?? 0) + 0.5) / STOREY)));
+    const tx = Math.floor(l.x / T),
+      tz = Math.floor(l.z / T);
+    if (tx < 0 || tz < 0 || tx >= W || tz >= H) continue;
+    const fx = l.x - tx * T,
+      fz = l.z - tz * T;
+    if (fx < 0.7) lampEdgeX[lk * WH + tz * W + tx] = 1;
+    else if (fx > T - 0.7 && tx + 1 < W) lampEdgeX[lk * WH + tz * W + (tx + 1)] = 1;
+    if (fz < 0.7) lampEdgeZ[lk * WH + tz * W + tx] = 1;
+    else if (fz > T - 0.7 && tz + 1 < H) lampEdgeZ[lk * WH + (tz + 1) * W + tx] = 1;
+  }
+  /** True when tile (x,z) on storey k sits inside a vehicle shell (bus/loco), where heavy ceiling beams do not belong. */
+  const inVehicleShell = (x: number, z: number, k: number): boolean => {
+    for (const sh of shells) {
+      if (
+        (sh.kind === 'bus' || sh.kind === 'loco') &&
+        sh.lv === k &&
+        x >= sh.x0 &&
+        x <= sh.x1 &&
+        z >= sh.z0 &&
+        z <= sh.z1
+      )
+        return true;
+    }
+    return false;
+  };
   /** Height of the ceiling over indoor node `n` above its floor: CEIL_H, lower under low walls, 0 where the room is open to the sky. */
   const ceilH = (n: number): number => ceilingUnder(caps[n]);
   const inb = (x: number, z: number) => x >= 0 && z >= 0 && x < W && z < H;
@@ -661,8 +700,6 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
   };
   /** Wall (or off the map) at tile (x,z) of storey k. */
   const wallAt = (x: number, z: number, k: number) => !inb(x, z) || wall[k * WH + z * W + x] === 1;
-  // The highest an eye gets (top storey, including spectator/ride/lobby cameras up to the storey ceiling): wall tops above this are never seen from above.
-  const eyeMax = levels * STOREY;
   // Under a bright sky, lit glass and neon fall back towards unlit colours.
   const dim = (c: V3, k = 0.65): V3 => mix3(mix3(c, rgb(0x4a4470), k), c, night);
 
@@ -670,7 +707,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
   const room = new Int32Array(N).fill(-1);
   const stack: number[] = [];
   for (let i = 0; i < N; i++) {
-    if (room[i] >= 0 || !isIndoor(look[i])) continue;
+    if (room[i] >= 0 || !isEnclosedIndoor(i)) continue;
     room[i] = i;
     stack.push(i);
     const o = i - (i % WH);
@@ -683,7 +720,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
           nz = cz + oz;
         if (nx < 0 || nz < 0 || nx >= W || nz >= H) continue;
         const n = o + nz * W + nx;
-        if (room[n] < 0 && look[n] === look[i]) {
+        if (room[n] < 0 && look[n] === look[i] && !openSky[n]) {
           room[n] = i;
           stack.push(n);
         }
@@ -707,17 +744,78 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
       ? rgb(pal[Math.floor(k * pal.length)])
       : interiorPalette[Math.floor(k * interiorPalette.length)];
   };
-  /** Colour of the outside of building wall node `n`: its building's own (areas.ts), or its 3x3 block's from the chapter's palette. */
+  // On Ch1, unify default building colors per 3D connected WALL.BUILDING component of matching roof height
+  // (including upper-storey walls standing over walkable 1F shops!) so continuous walls NEVER show 6 m vertical two-tone splits (`a3_57`, `59`, `60`).
+  const compColor = def.id === 'ch1' ? new Uint32Array(N) : null;
+  if (compColor) {
+    const q: number[] = [];
+    for (let k = 0; k < levels; k++) {
+      for (let z = 0; z < H; z++) {
+        for (let x = 0; x < W; x++) {
+          const n0 = k * WH + z * W + x;
+          if (compColor[n0] || !wall[n0] || def.wallKind[n0] !== WALL.BUILDING || facadeOf[n0] >= 0)
+            continue;
+          const baseTop = segTop[n0];
+          const colHex =
+            theme.buildings[Math.floor(hash2(x * 7 + 91, z * 11 + 17) * theme.buildings.length)];
+          compColor[n0] = colHex;
+          q.length = 0;
+          q.push(n0);
+          for (let qi = 0; qi < q.length; qi++) {
+            const cur = q[qi],
+              ck = (cur / WH) | 0,
+              rem = cur - ck * WH,
+              cx = rem % W,
+              cz = (rem / W) | 0;
+            for (const [dx, dz] of DIRS) {
+              const nx = cx + dx,
+                nz = cz + dz;
+              if (!inb(nx, nz)) continue;
+              const nn = ck * WH + nz * W + nx;
+              if (
+                compColor[nn] ||
+                !wall[nn] ||
+                def.wallKind[nn] !== WALL.BUILDING ||
+                facadeOf[nn] >= 0
+              )
+                continue;
+              if (Math.abs(segTop[nn] - baseTop) > 0.25) continue;
+              compColor[nn] = colHex;
+              q.push(nn);
+            }
+            for (const dk of [-1, 1]) {
+              const nk = ck + dk;
+              if (nk < 0 || nk >= levels) continue;
+              const nn = nk * WH + rem;
+              if (
+                compColor[nn] ||
+                !wall[nn] ||
+                def.wallKind[nn] !== WALL.BUILDING ||
+                facadeOf[nn] >= 0
+              )
+                continue;
+              if (Math.abs(segTop[nn] - baseTop) > 0.25) continue;
+              compColor[nn] = colHex;
+              q.push(nn);
+            }
+          }
+        }
+      }
+    }
+  }
+  /** Colour of the outside of building wall node `n`: its building's own (areas.ts), 3D component color (Ch1), or 3x3 block palette. */
   const facadeColor = (n: number, x: number, z: number): V3 =>
     facadeOf[n] >= 0
       ? rgb(facades[facadeOf[n]].color)
-      : rgb(
-          theme.buildings[
-            Math.floor(
-              hash2(Math.floor(x / 3) + 91, Math.floor(z / 3) + 17) * theme.buildings.length,
-            )
-          ],
-        );
+      : compColor && compColor[n]
+        ? rgb(compColor[n])
+        : rgb(
+            theme.buildings[
+              Math.floor(
+                hash2(Math.floor(x / 3) + 91, Math.floor(z / 3) + 17) * theme.buildings.length,
+              )
+            ],
+          );
 
   // Forest. A hedge wall taller than FOREST_MIN is a stand of trees: its faces a trunk band under dark canopy, and
   // on the columns within TREE_ROWS tiles of open ground a crown each (`tree`: which row, 1 = the edge). Not where
@@ -1003,7 +1101,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
       } else {
         const sampleN = wall[nB] ? bevelOpenNode(bx, bz, k, bkB) : nB;
         const f = sampleN >= 0 ? look[sampleN] : F.NONE;
-        if (isIndoor(f) && sampleN >= 0) {
+        if (sampleN >= 0 && isEnclosedIndoor(sampleN)) {
           // Up to the room's ceiling. In a room open to the sky (walls too low to carry one: a flatcar's sides), to the top
           // of the wall and no higher.
           const ch = ceilH(sampleN),
@@ -1067,17 +1165,226 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
     return 0;
   };
 
-  /** An indoor node (not a stair) whose ceiling is a roof: there is a storey above, and nothing of it stands here. */
+  /** An indoor node (not a stair) whose ceiling is a roof: nothing of a storey above stands on it (including top-storey rooms). */
   const roofed = (nd: number): boolean => {
-    if (!multi || nd + WH >= N || !isIndoor(look[nd]) || def.ramp[nd] || wall[nd] || ceilH(nd) <= 0)
-      return false;
+    if (!multi || !isEnclosedIndoor(nd) || def.ramp[nd] || wall[nd] || ceilH(nd) <= 0) return false;
+    if (nd + WH >= N) return true;
     const up = nd + WH;
-    return def.floor[up] === F.NONE && !wall[up] && !isIndoor(look[up]);
+    return def.floor[up] === F.NONE && !wall[up] && !isEnclosedIndoor(up);
   };
 
-  /** Top of the roof over a `roofed` node: a slab on the ceiling, or under low walls level with their top. */
+  /**
+   * Top of the roof over each `roofed` node:
+   * - Under low walls: flush with the low wall top (`yb + ceilH + ROOF_T`).
+   * - Inside a taller enclosed building shell (e.g. a 1-storey shop wrapped by 8.4 m walls + upper doorway lintels):
+   *   raised cleanly to the enclosing parapet roofline so tall buildings never show a 3.9 m deep sunken roof pit.
+   * - Otherwise: flush with the storey top (`yb + CEIL_H + 0.04`) instead of a proud un-inked 0.3 m lid.
+   */
+  const roofTopArr = new Float32Array(N);
+  if (multi) {
+    const seen = new Uint8Array(N);
+    const comp: number[] = [];
+    for (let k = 0; k < levels; k++) {
+      const o = k * WH;
+      const baseTop = (k + 1) * STOREY;
+      for (let c = 0; c < WH; c++) {
+        const start = o + c;
+        if (seen[start] || !roofed(start)) continue;
+        comp.length = 0;
+        comp.push(start);
+        seen[start] = 1;
+        let hasLow = false;
+        let enclosed = true;
+        let minWallTop = Infinity;
+        for (let i = 0; i < comp.length; i++) {
+          const nd = comp[i];
+          const lc = nd - o;
+          const x = lc % W,
+            z = (lc / W) | 0;
+          if (ceilH(nd) < CEIL_H) hasLow = true;
+          for (const [dx, dz] of DIRS) {
+            const ax = x + dx,
+              az = z + dz;
+            if (!inb(ax, az)) {
+              enclosed = false;
+              continue;
+            }
+            const m = o + az * W + ax;
+            if (roofed(m)) {
+              if (!seen[m]) {
+                seen[m] = 1;
+                comp.push(m);
+              }
+              continue;
+            }
+            if (stairCap[m]) continue;
+            const upM = k + 1 < levels ? m + WH : -1;
+            if (wall[m] && def.wallKind[m] === WALL.BUILDING) {
+              minWallTop = Math.min(minWallTop, segTop[m]);
+            } else if (upM >= 0 && wall[upM] && def.wallKind[upM] === WALL.BUILDING) {
+              // Ground-floor doorway under an upper-storey building wall lintel
+              minWallTop = Math.min(minWallTop, segTop[upM]);
+            } else {
+              enclosed = false;
+            }
+          }
+        }
+        const raised =
+          !hasLow && enclosed && Number.isFinite(minWallTop) && minWallTop > baseTop + 0.5;
+        for (const nd of comp) {
+          const ch = ceilH(nd);
+          roofTopArr[nd] = ch < CEIL_H ? k * STOREY + ch + ROOF_T : raised ? minWallTop : baseTop;
+        }
+      }
+    }
+  }
   const roofY = (nd: number): number =>
-    ((nd / WH) | 0) * STOREY + (ceilH(nd) < CEIL_H ? ceilH(nd) : CEIL_H) + ROOF_T;
+    roofTopArr[nd] || ((nd / WH) | 0) * STOREY + (ceilH(nd) < CEIL_H ? ceilH(nd) + ROOF_T : CEIL_H);
+
+  /**
+   * True iff tile (x, z) has a real, non-walkable solid building roof (wall top or enclosed `roofed` room cap)
+   * at `targetY` (±0.18 m), with nothing built above it and not already covered by a PolyBuilding.
+   */
+  const solidRoofAt = (x: number, z: number, targetY: number): boolean => {
+    if (!inb(x, z)) return false;
+    const c = z * W + x;
+    if (polyInfos.length && polyCenterCoverY(x, z, 0) > 0) return false;
+    // Never treat a tile with a walkable floor at or above targetY as a non-walkable roof
+    const lvAtY = Math.round(targetY / STOREY);
+    for (let k = Math.max(0, lvAtY); k < levels; k++) {
+      if (def.floor[k * WH + c] !== F.NONE) return false;
+    }
+    for (let k = levels - 1; k >= 0; k--) {
+      const nd = k * WH + c;
+      if (wall[nd]) {
+        if (def.wallKind[nd] !== WALL.BUILDING || bevelOf(nd) > 0) return false;
+        if (polyInsideWall && polyInsideWall[nd]) return false;
+        if (k + 1 < levels && !def.air[nd + WH] && segTop[nd] >= (k + 1) * STOREY - 0.01)
+          return false;
+        return Math.abs(segTop[nd] - targetY) < 0.18;
+      }
+      if (roofed(nd)) {
+        return Math.abs(roofY(nd) - targetY) < 0.18;
+      }
+      if (stairCap[nd]) {
+        return Math.abs((k + 1) * STOREY - targetY) < 0.18;
+      }
+    }
+    return false;
+  };
+  /** True iff tile (x, z) has any building roof or wall at least as high as `targetY - 0.18`. */
+  const hasRoofOrHigherAt = (x: number, z: number, targetY: number): boolean => {
+    if (!inb(x, z)) return false;
+    const c = z * W + x;
+    for (let k = levels - 1; k >= 0; k--) {
+      const nd = k * WH + c;
+      if (wall[nd] && def.wallKind[nd] === WALL.BUILDING && segTop[nd] >= targetY - 0.18)
+        return true;
+      if (roofed(nd) && roofY(nd) >= targetY - 0.18) return true;
+      if ((atrium[nd] || stairCap[nd]) && (k + 1) * STOREY >= targetY - 0.18) return true;
+    }
+    return false;
+  };
+  // Map every verified solid roof tile to the `flatRoofs` entry requesting a parapet on it (-1 = none).
+  const parapetRoof = new Int16Array(WH).fill(-1);
+  for (let fi = 0; fi < flatRoofs.length; fi++) {
+    const fr = flatRoofs[fi];
+    if (!fr.parapet) continue;
+    for (let z = fr.z0; z <= fr.z1; z++)
+      for (let x = fr.x0; x <= fr.x1; x++) {
+        if (solidRoofAt(x, z, fr.y)) parapetRoof[z * W + x] = fi;
+      }
+  }
+  // Universal dense Ch1 flat-roof registry: covers all non-walkable flat building roofs lacking a gable/poly/flatRoof entry
+  // so aerial views across every act have rich dark coping parapets & mechanical rooftop clutter (HVAC, bulkheads, vents).
+  const isCh1 = def.id === 'ch1';
+  // Mask tiles within 1 tile of any `arch` deco pier so projecting shop awnings & blade signboards NEVER stab stone arch piers (`a3_36`)!
+  const nearArch = new Uint8Array(WH);
+  for (const d of def.decos) {
+    if (d.kind !== 'arch') continue;
+    const hw = (d.w ?? 6) * 0.5 + 1.8;
+    const x0a = Math.max(0, Math.floor((d.x - hw) / T));
+    const x1a = Math.min(W - 1, Math.floor((d.x + hw) / T));
+    const z0a = Math.max(0, Math.floor((d.z - hw) / T));
+    const z1a = Math.min(H - 1, Math.floor((d.z + hw) / T));
+    for (let z = z0a; z <= z1a; z++) for (let x = x0a; x <= x1a; x++) nearArch[z * W + x] = 1;
+  }
+  const autoRoofY = isCh1 ? new Float32Array(WH) : null;
+  const autoRoofCol = isCh1 ? new Uint32Array(WH) : null;
+  const roofClutterDone = isCh1 ? new Uint8Array(WH) : null;
+  const roofBusy = isCh1 ? new Uint8Array(WH) : null;
+  const roofBusyY = isCh1 ? new Float32Array(WH) : null;
+  // Height-aware rooftop clearance: only mark tiles busy at the SAME elevation as a rooftop prop/deco (within +-2.2 m)
+  // so ground-floor awnings/signs/lanterns at y = 3.6 NEVER prevent rooftop HVAC/vents from spawning on 8.4–12.6 m roofs!
+  const roofBusyAt = (x: number, z: number, ry: number): boolean => {
+    if (!inb(x, z)) return true;
+    const c = z * W + x;
+    if (!roofBusy || !roofBusy[c]) return false;
+    return Math.abs(roofBusyY![c] - ry) < 2.2;
+  };
+  if (isCh1 && autoRoofY && autoRoofCol && roofClutterDone && roofBusy && roofBusyY) {
+    const gableMask = new Uint8Array(WH);
+    for (const r of roofs)
+      for (let z = Math.max(0, r.z0); z <= Math.min(H - 1, r.z1); z++)
+        for (let x = Math.max(0, r.x0); x <= Math.min(W - 1, r.x1); x++) gableMask[z * W + x] = 1;
+    // Keep explicit rooftop props/signs/domes/skies clear of auto-generated mechanical boxes AT THEIR ELEVATION ONLY!
+    for (const p of def.props) {
+      const py = (p.lv ?? 0) * STOREY;
+      if (py < 3.5 && p.type !== 'tank' && p.type !== 'billboard') continue;
+      for (let z = Math.max(0, p.z - 1); z <= Math.min(H - 1, p.z + p.d); z++)
+        for (let x = Math.max(0, p.x - 1); x <= Math.min(W - 1, p.x + p.w); x++) {
+          roofBusy[z * W + x] = 1;
+          roofBusyY[z * W + x] = Math.max(roofBusyY[z * W + x], py);
+        }
+    }
+    for (const d of def.decos) {
+      if (d.y < 3.8) continue;
+      const x0 = Math.floor(Math.min(d.x, d.x1 ?? d.x) / T);
+      const x1 = Math.floor(Math.max(d.x, d.x1 ?? d.x) / T);
+      const z0 = Math.floor(Math.min(d.z, d.z1 ?? d.z) / T);
+      const z1 = Math.floor(Math.max(d.z, d.z1 ?? d.z) / T);
+      for (let z = Math.max(0, z0); z <= Math.min(H - 1, z1); z++)
+        for (let x = Math.max(0, x0); x <= Math.min(W - 1, x1); x++) {
+          roofBusy[z * W + x] = 1;
+          roofBusyY[z * W + x] = Math.max(roofBusyY[z * W + x], d.y);
+        }
+    }
+    for (let z = 0; z < H; z++) {
+      for (let x = 0; x < W; x++) {
+        const c = z * W + x;
+        if (gableMask[c]) continue;
+        if (polyInfos.length && polyCenterCoverY(x, z, 0) > 0) continue;
+        let inShell = false;
+        for (const sh of shells) {
+          if (x >= sh.x0 && x <= sh.x1 && z >= sh.z0 && z <= sh.z1) {
+            inShell = true;
+            break;
+          }
+        }
+        if (inShell) continue;
+        for (let k = levels - 1; k >= 0; k--) {
+          const nd = k * WH + c;
+          let ry = 0;
+          if (wall[nd]) {
+            if (def.wallKind[nd] !== WALL.BUILDING || bevelOf(nd) > 0) break;
+            if (polyInsideWall && polyInsideWall[nd]) break;
+            if (k + 1 < levels && !def.air[nd + WH] && segTop[nd] >= (k + 1) * STOREY - 0.01) break;
+            ry = segTop[nd];
+          } else if (roofed(nd)) {
+            ry = roofY(nd);
+          } else if (stairCap[nd]) {
+            ry = (k + 1) * STOREY;
+          } else continue;
+          if (ry >= 4.0 && solidRoofAt(x, z, ry)) {
+            autoRoofY[c] = ry;
+            const fCol = facadeOf[nd] >= 0 ? facades[facadeOf[nd]].color : 0x5c5874;
+            autoRoofCol[c] = fCol;
+          }
+          break;
+        }
+      }
+    }
+  }
 
   const ceilTex = canvasTexture(ceilingTexture, true, true);
   ctx.textures.push(ceilTex);
@@ -1098,6 +1405,77 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
             anyWall = true;
             if (doorNode[nd]) openCell(x, z, k, nd);
           } else if (look[nd] !== F.NONE) openCell(x, z, k, nd);
+          else if (atrium[nd]) atriumCell(x, z, k, nd);
+          else if (stairCap[nd]) stairCapCell(x, z, k, nd);
+        }
+        // Per-tile flat-roof coping parapet (strictly on verified solid roof tiles with non-overlapping trimmed corners — ZERO z-fighting!)
+        const pfi = parapetRoof[c];
+        const autoY = autoRoofY ? autoRoofY[c] : 0;
+        if (pfi >= 0 || autoY > 0) {
+          const fr = pfi >= 0 ? flatRoofs[pfi] : null;
+          const baseY = fr ? fr.y : autoY;
+          const wCol = fr ? rgb(fr.wallColor) : mul(rgb(autoRoofCol![c]), 0.85),
+            capCol = fr ? mix3(wCol, WHITE, 0.34) : rgb(0x767490);
+          const ph = fr ? 0.38 : 0.3,
+            pt = 0.24,
+            y0 = baseY + 0.008,
+            y1 = y0 + ph,
+            y2 = y1 + 0.07;
+          const x0 = x * T,
+            x1 = x0 + T,
+            z0 = z * T,
+            z1 = z0 + T;
+          const eW = !hasRoofOrHigherAt(x - 1, z, baseY);
+          const eE = !hasRoofOrHigherAt(x + 1, z, baseY);
+          const eN = !hasRoofOrHigherAt(x, z - 1, baseY);
+          const eS = !hasRoofOrHigherAt(x, z + 1, baseY);
+          const cz0 = eN ? z0 - 0.03 : z0,
+            cz1 = eS ? z1 + 0.03 : z1;
+          if (eW) {
+            aabb(walls, wCol, x0, y0, z0, x0 + pt, y1, z1);
+            aabb(walls, capCol, x0 - 0.03, y1, cz0, x0 + pt + 0.03, y2, cz1);
+            beam(ink, x0 - 0.03, y2, cz0, x0 - 0.03, y2, cz1, 0.018);
+          }
+          if (eE) {
+            aabb(walls, wCol, x1 - pt, y0, z0, x1, y1, z1);
+            aabb(walls, capCol, x1 - pt - 0.03, y1, cz0, x1 + 0.03, y2, cz1);
+            beam(ink, x1 + 0.03, y2, cz0, x1 + 0.03, y2, cz1, 0.018);
+          }
+          // Trim N/S parapet boxes strictly between E/W runs so corner coping caps NEVER overlap coplanarly!
+          const nx0 = eW ? x0 + pt : x0,
+            nx1 = eE ? x1 - pt : x1;
+          const cx0p = eW ? x0 + pt + 0.03 : x0,
+            cx1p = eE ? x1 - pt - 0.03 : x1;
+          if (eN) {
+            if (nx1 > nx0 + 0.01) aabb(walls, wCol, nx0, y0, z0, nx1, y1, z0 + pt);
+            if (cx1p > cx0p + 0.01)
+              aabb(walls, capCol, cx0p, y1, z0 - 0.03, cx1p, y2, z0 + pt + 0.03);
+            beam(
+              ink,
+              eW ? x0 - 0.03 : x0,
+              y2,
+              z0 - 0.03,
+              eE ? x1 + 0.03 : x1,
+              y2,
+              z0 - 0.03,
+              0.018,
+            );
+          }
+          if (eS) {
+            if (nx1 > nx0 + 0.01) aabb(walls, wCol, nx0, y0, z1 - pt, nx1, y1, z1);
+            if (cx1p > cx0p + 0.01)
+              aabb(walls, capCol, cx0p, y1, z1 - pt - 0.03, cx1p, y2, z1 + 0.03);
+            beam(
+              ink,
+              eW ? x0 - 0.03 : x0,
+              y2,
+              z1 + 0.03,
+              eE ? x1 + 0.03 : x1,
+              y2,
+              z1 + 0.03,
+              0.018,
+            );
+          }
         }
         if (!anyWall) continue;
         if (multi) roofTops(x, z);
@@ -1392,23 +1770,104 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
                 }
                 line(-1, 0, -1, h, 0.022, 0.02);
               } else {
-                // Rock: two strata bands so cliffs are not a flat gradient.
-                const s1 = h * (0.3 + hash2(Math.floor(x / 2), Math.floor(z / 2)) * 0.15),
-                  s2 = h * 0.68;
-                rect(mul(c, 0.62), -1, 1, s1, s1 + 0.3, 0.012);
-                rect(mul(c, 1.12), -1, 1, s2, s2 + 0.22, 0.012);
+                // Rock: inside Ch1 viaduct tunnels/underpasses (e.g. Towpath Arch `a3_37`–`39`), emit level ashlar masonry courses
+                // instead of stepped per-2-tile rock strata stripes!
+                const rK = Math.min(levels - 1, Math.max(0, Math.round(yb / STOREY)));
+                const rAdjX = x + dx,
+                  rAdjZ = z + dz;
+                const rAdjN = inb(rAdjX, rAdjZ) ? rK * WH + rAdjZ * W + rAdjX : -1;
+                const rAdjSt = rAdjN >= 0 ? AREA_STYLES[area[rAdjN]].name : '';
+                const rTunnel =
+                  isCh1 &&
+                  rAdjN >= 0 &&
+                  (rAdjSt === 'underpass' ||
+                    (rK + 1 < levels &&
+                      (wall[rAdjN + WH] === 1 || def.floor[rAdjN + WH] !== F.NONE)));
+                if (rTunnel) {
+                  // Offset 12 mm proud of base WALL.ROCK quad so tunnel masonry NEVER z-fights (`a4_50`, `51`)!
+                  const tunC = mul(rgb(0x5a5870), 0.78);
+                  rect(mul(tunC, 0.56), -1, 1, y0, 0.85, 0.012);
+                  rect(tunC, -1, 1, 0.85, h, 0.012, mul(tunC, 0.88));
+                  line(-1, 0.85, 1, 0.85, 0.024, 0.014);
+                  for (let ty = 1.45; ty < h - 0.25; ty += 0.65) line(-1, ty, 1, ty, 0.022, 0.009);
+                } else {
+                  // Rock: two strata bands so cliffs are not a flat gradient.
+                  const s1 = h * (0.3 + hash2(Math.floor(x / 2), Math.floor(z / 2)) * 0.15),
+                    s2 = h * 0.68;
+                  rect(mul(c, 0.62), -1, 1, s1, s1 + 0.3, 0.012);
+                  rect(mul(c, 1.12), -1, 1, s2, s2 + 0.22, 0.012);
+                }
               }
               continue;
             }
 
             // ---- building exterior.
-            const street = ground && (nf === F.ASPHALT || nf === F.SIDEWALK);
-            // A building with a look of its own (areas.ts) rolls its dice once, not per 3x3 block: one window style, one colour.
+            const kFace = Math.min(levels - 1, Math.max(0, Math.round(yb / STOREY)));
+            const adjX = x + dx,
+              adjZ = z + dz;
+            const adjN = inb(adjX, adjZ) ? kFace * WH + adjZ * W + adjX : -1;
+            const adjStyle = adjN >= 0 ? AREA_STYLES[area[adjN]].name : '';
+            // Detect underpass / viaduct tunnel walls (e.g. Rail Underpass & Freight Spur) so residential doors/windows NEVER appear inside tunnels!
+            const inTunnel =
+              adjN >= 0 &&
+              (adjStyle === 'underpass' ||
+                (kFace + 1 < levels &&
+                  !isEnclosedIndoor(adjN) &&
+                  (wall[adjN + WH] === 1 || def.floor[adjN + WH] !== F.NONE)));
+            if (inTunnel) {
+              // Dark weathered masonry tunnel lining with ashlar course joints & concrete crash plinth
+              const tunC = mul(rgb(0x5a5870), 0.78);
+              rect(mul(tunC, 0.56), -1, 1, y0, 0.85);
+              rect(tunC, -1, 1, 0.85, h, 0, mul(tunC, 0.88));
+              line(-1, 0.85, 1, 0.85, 0.016, 0.014);
+              for (let ty = 1.45; ty < h - 0.25; ty += 0.65) line(-1, ty, 1, ty, 0.012, 0.009);
+              if ((x + z) % 2 === 0) lbox(mul(tunC, 0.76), -1.0, -0.82, 0.85, h - 0.08, 0, 0.07);
+              continue;
+            }
+            const inNarrowAlley =
+              isCh1 &&
+              ground &&
+              adjN >= 0 &&
+              (adjStyle === 'alley' ||
+                ((nf === F.CONCRETE || nf === F.SIDEWALK || nf === F.ASPHALT) &&
+                  ((inb(x + dx * 2, z + dz * 2) &&
+                    wall[kFace * WH + (z + dz * 2) * W + (x + dx * 2)] === 1) ||
+                    (inb(x + dx * 3, z + dz * 3) &&
+                      wall[kFace * WH + (z + dz * 3) * W + (x + dx * 3)] === 1) ||
+                    (inb(x + dx * 4, z + dz * 4) &&
+                      wall[kFace * WH + (z + dz * 4) * W + (x + dx * 4)] === 1) ||
+                    (nf !== F.ASPHALT &&
+                      inb(x + dx * 5, z + dz * 5) &&
+                      wall[kFace * WH + (z + dz * 5) * W + (x + dx * 5)] === 1))));
+            const nearWater =
+              nf === F.WATER ||
+              (inb(x + dx * 2, z + dz * 2) &&
+                look[kFace * WH + (z + dz * 2) * W + (x + dx * 2)] === F.WATER) ||
+              (inb(x + dx * 3, z + dz * 3) &&
+                look[kFace * WH + (z + dz * 3) * W + (x + dx * 3)] === F.WATER);
+            const street =
+              ground &&
+              !inNarrowAlley &&
+              (nf === F.ASPHALT ||
+                nf === F.SIDEWALK ||
+                (isCh1 && (nf === F.CONCRETE || nf === F.WOOD)));
+            // A building with a look of its own (areas.ts) keeps one upper window style & colour, while Ch1 long
+            // ground-floor facades vary per 5-tile (10 m) shop bay so 60 m blocks never become 30-bay cyan clone strips!
             const bx = fac ? fac.sx : Math.floor(x / 3),
               bz = fac ? fac.sz : Math.floor(z / 3),
               along = (x * Math.abs(tx) + z * Math.abs(tz)) % 3;
-            const shopK = hash2(bx * 3 + di, bz * 5 + 7),
-              shop = street && h >= 6.5 && shopK < 0.6 && !noShops && !fac?.plain && !fac?.logs;
+            const bayIdx = isCh1 ? Math.floor((x * Math.abs(tx) + z * Math.abs(tz)) / 5) : 0;
+            const sBx = isCh1 && fac ? bx * 13 + bayIdx * 7 : bx;
+            const sBz = isCh1 && fac ? bz * 11 + bayIdx * 5 : bz;
+            const shopK = hash2(sBx * 3 + di, sBz * 5 + 7),
+              shop =
+                street &&
+                !nearWater &&
+                h >= (isCh1 ? 4.2 : 6.5) &&
+                shopK < (isCh1 ? 0.64 : 0.6) &&
+                !noShops &&
+                !fac?.plain &&
+                !fac?.logs;
             if (fac?.boxes) {
               // ---- steel boxes (areas.ts `Facade.boxes`): shipping containers stacked in tiers, or coupled boxcars. Each
               // box its own paint; its long sides ribbed between corner posts, its ends a pair of doors with lock bars.
@@ -1510,9 +1969,11 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
             }
             const accent = rgb(NEON[Math.floor(hash2(bx + 5, bz + di * 3) * NEON.length)]);
             if (ground) {
-              rect(mul(c, 0.5), -1, 1, y0, 0.35);
-              rect(mul(c, 0.72), -1, 1, 0.35, h, 0, c);
-              line(-1, 0.35, 1, 0.35, 0.012, 0.01);
+              const plinthH = isCh1 ? 0.56 : 0.35;
+              rect(mul(c, 0.5), -1, 1, y0, plinthH);
+              rect(mul(c, 0.72), -1, 1, plinthH, h, 0, c);
+              if (isCh1) lbox(mix3(c, WHITE, 0.18), -1, 1, plinthH - 0.06, plinthH + 0.03, 0, 0.05);
+              line(-1, plinthH, 1, plinthH, isCh1 ? 0.055 : 0.012, 0.01);
             } else rect(mul(c, shade0), -1, 1, 0, h, 0, c);
             if (!piece.roof) {
               /* the top meets a floor above: no roofline */
@@ -1525,25 +1986,38 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
               const ky = Math.round((yb + h) / STOREY),
                 ax = x + dx,
                 az = z + dz;
+              const deckAtKy = (tx0: number, tz0: number) =>
+                inb(tx0, tz0) && def.floor[ky * WH + tz0 * W + tx0] !== F.NONE;
+              const atStorey = Math.abs(yb + h - ky * STOREY) < 1e-3 && ky < levels;
+              const deckAtop = atStorey && deckAtKy(x, z);
               const floored =
-                Math.abs(yb + h - ky * STOREY) < 1e-3 &&
-                ky < levels &&
-                inb(ax, az) &&
-                def.floor[ky * WH + az * W + ax] !== F.NONE;
+                deckAtop ||
+                (atStorey &&
+                  (deckAtKy(ax, az) ||
+                    deckAtKy(ax + tx, az + tz) ||
+                    deckAtKy(ax - tx, az - tz) ||
+                    deckAtKy(x + tx, z + tz) ||
+                    deckAtKy(x - tx, z - tz)));
               // (Each wall direction a few mm apart, so two lips meeting at an outside corner don't share a top.)
+              // Skip proud cornice lip & y = h ink stroke when a walkable deck/balcony rests directly on or alongside this wall top
+              // (prevents black floor seam lines across Tony's fire escape & pink cornice stubs poking into Lather 2F catwalk!).
               const dl = di * 0.003;
-              lbox(
-                top,
-                hL !== h ? -1.14 : -1,
-                hR !== h ? 1.14 : 1,
-                h - 0.42 - dl,
-                floored ? h - 0.015 - dl : h + 0.006 + dl,
-                0,
-                0.14,
-              );
-              rect(mul(c, 0.6), -1, 1, h - 0.72, h - 0.6, 0.012);
-              line(-1, h, 1, h, 0.14, 0.022);
-              line(-1, h - 0.42, 1, h - 0.42, 0.14, 0.014);
+              if (!floored) {
+                lbox(
+                  top,
+                  hL !== h ? -1.14 : -1,
+                  hR !== h ? 1.14 : 1,
+                  h - 0.42 - dl,
+                  h + 0.006 + dl,
+                  0,
+                  0.14,
+                );
+                rect(mul(c, 0.6), -1, 1, h - 0.72, h - 0.6, 0.012);
+                line(-1, h, 1, h, 0.14, 0.022);
+                line(-1, h - 0.42, 1, h - 0.42, 0.14, 0.014);
+              } else {
+                rect(mul(c, 0.62), -1, 1, h - 0.36, h - 0.18, 0.012);
+              }
             } else {
               // A low wall (a parapet, a flatcar's side, a yard wall): a coping stone in place of the cornice.
               if (h >= 0.6)
@@ -1657,11 +2131,22 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
             let firstRow = 2.7;
             if (shop) {
               firstRow = 4.1;
+              const bayAccent = isCh1
+                ? rgb(NEON[Math.floor(hash2(sBx + 5, sBz + di * 3) * NEON.length)])
+                : accent;
+              // On Ch1 at 3:20 a.m., ~28% of shop bays are closed with corrugated steel roll-down security shutters (breaks clone monotony!)
+              const closedShutter = isCh1 && shopK >= 0.46;
               const glass =
                 shopK < 0.42
-                  ? dim(rgb(SHOP_LIGHT[Math.floor(hash2(bx, bz + di) * SHOP_LIGHT.length)]))
+                  ? dim(rgb(SHOP_LIGHT[Math.floor(hash2(sBx, sBz + di) * SHOP_LIGHT.length)]))
                   : rgb(0x3a3466);
-              if (along === 1 && hash2(bx + di, bz) < 0.5) {
+              if (closedShutter) {
+                // Pulled-down corrugated security shutter + dark painted fascia sign
+                rect(mul(c, 0.42), -0.86, 0.86, 0.06, 2.68, 0.022);
+                for (let sy = 0.36; sy < 2.64; sy += 0.28) line(-0.84, sy, 0.84, sy, 0.032, 0.009);
+                frame(-0.86, 0.86, 0.06, 2.68, 0.035, 0.014);
+                lbox(mul(c, 0.32), -0.92, 0.92, 2.68, 2.95, 0, 0.16);
+              } else if (along === 1 && hash2(sBx + di, sBz) < 0.5) {
                 // Shop door with a lit transom.
                 lit(rgb(0x241d3d), -0.55, 0.55, 0.05, 2.25);
                 lit(glass, -0.55, 0.55, 2.3, 2.6);
@@ -1684,47 +2169,74 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
                     k: 0.35,
                   });
               }
-              // Fascia band, then a striped awning on most shops.
+              // Fascia band, then a striped awning on open shops (not cloned across closed shutters, and suppressed near tunnel arch piers `a3_36`!).
+              const archBlock =
+                nearArch[z * W + x] === 1 || (inb(adjX, adjZ) && nearArch[adjZ * W + adjX] === 1);
               rect(mul(c, 0.45), -1, 1, 3.0, 3.55, 0.012);
               line(-1, 3.55, 1, 3.55, 0.02, 0.012);
-              if (shopK < 0.45 && !cut) {
+              if (!closedShutter && !archBlock && shopK < 0.38 && !cut) {
                 const out = 0.85,
                   ya = 3.0,
-                  yb = 2.68,
+                  ybA = 2.68,
                   up: V3 = [dx * 0.35, 0.94, dz * 0.35];
                 for (let sIdx = 0; sIdx < 2; sIdx++) {
                   const u0 = sIdx - 1,
                     u1 = sIdx,
-                    col = sIdx ? rgb(0xfff1e0) : accent;
-                  quad(walls, col, up, [
-                    ...P(u1, yb, out),
-                    ...P(u0, yb, out),
+                    colA = sIdx ? rgb(0xfff1e0) : bayAccent;
+                  quad(walls, colA, up, [
+                    ...P(u1, ybA, out),
+                    ...P(u0, ybA, out),
                     ...P(u0, ya, 0.02),
                     ...P(u1, ya, 0.02),
                   ]);
                   quad(
                     walls,
-                    mul(col, 0.7),
+                    mul(colA, 0.7),
                     [0, -1, 0],
-                    [...P(u0, yb, out), ...P(u1, yb, out), ...P(u1, ya, 0.02), ...P(u0, ya, 0.02)],
+                    [
+                      ...P(u0, ybA, out),
+                      ...P(u1, ybA, out),
+                      ...P(u1, ya, 0.02),
+                      ...P(u0, ya, 0.02),
+                    ],
                   );
-                  rect(mul(col, 0.9), u0, u1, yb - 0.2, yb, out);
+                  rect(mul(colA, 0.9), u0, u1, ybA - 0.2, ybA, out);
                 }
-                line(-1, yb - 0.2, 1, yb - 0.2, out, 0.016);
-                line(-1, yb, 1, yb, out, 0.012);
+                // Bolted dark-iron wall-mount header bar + solid side gusset cheeks + support brackets so awnings never float
+                lbox(rgb(0x28253a), -1, 1, ya - 0.05, ya + 0.07, 0, 0.08);
+                if (along === 0 || hL !== h) {
+                  lbox(rgb(0x28253a), -0.96, -0.88, ybA - 0.28, ybA + 0.02, 0, out * 0.85);
+                  poly(
+                    walls,
+                    [P(-0.98, ya, 0.02), P(-0.98, ybA, 0.02), P(-0.98, ybA, out)],
+                    [-tx, 0, -tz],
+                    mul(bayAccent, 0.74),
+                  );
+                }
+                if (along === 2 || hR !== h) {
+                  lbox(rgb(0x28253a), 0.88, 0.96, ybA - 0.28, ybA + 0.02, 0, out * 0.85);
+                  poly(
+                    walls,
+                    [P(0.98, ya, 0.02), P(0.98, ybA, out), P(0.98, ybA, 0.02)],
+                    [tx, 0, tz],
+                    mul(bayAccent, 0.74),
+                  );
+                }
+                line(-1, ybA - 0.2, 1, ybA - 0.2, out, 0.016);
+                line(-1, ybA, 1, ybA, out, 0.012);
                 if (hL !== h || Math.floor((x - tx) / 3) + Math.floor((z - tz) / 3) !== bx + bz)
-                  line(-1, ya, -1, yb, out / 2, 0.012);
+                  line(-1, ya, -1, ybA, out / 2, 0.012);
               }
-              if (along === 1) {
+              if (!closedShutter && along === 1) {
                 // Small neon sign: a few glowing "letter" bars on a dark board.
-                const col = dim(
-                  rgb(NEON[Math.floor(hash2(bx * 3 + di, bz + 9) * NEON.length)]),
+                const colN = dim(
+                  rgb(NEON[Math.floor(hash2(sBx * 3 + di, sBz + 9) * NEON.length)]),
                   0.45,
                 );
                 lit(rgb(0x1d1733), -0.78, 0.78, 3.08, 3.48, 0.05);
                 for (let i = 0, u = -0.66; i < 5 && u < 0.6; i++) {
-                  const wd = 0.14 + hash2(bx + i, bz * 3 + di) * 0.2;
-                  lit(col, u, Math.min(0.68, u + wd), 3.15, 3.41, 0.07);
+                  const wd = 0.14 + hash2(sBx + i, sBz * 3 + di) * 0.2;
+                  lit(colN, u, Math.min(0.68, u + wd), 3.15, 3.41, 0.07);
                   u += wd + 0.07;
                 }
                 const gp = P(0, 3.28, 0.25);
@@ -1734,16 +2246,98 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
                     y: gp[1],
                     z: gp[2],
                     size: 1.5,
-                    color: NEON[Math.floor(hash2(bx * 3 + di, bz + 9) * NEON.length)],
+                    color: NEON[Math.floor(hash2(sBx * 3 + di, sBz + 9) * NEON.length)],
                     k: 0.6,
                   });
+              }
+            } else if (ground && isCh1 && inNarrowAlley && h >= 3.8 && nf !== F.WATER && !cut) {
+              // Authentic narrow back-alley walls: grimy brick pilasters, recessed steel service doors, basement grilles & exhaust louvers (no mall glass!)
+              const aSeed = hash2(bx * 7 + di * 5 + x, bz * 11 + z);
+              if (along === 0) {
+                lbox(mul(c, 0.8), -1.0, -0.78, 0.56, Math.min(h - 0.44, 3.6), 0, 0.09);
+                line(-0.78, 0.56, -0.78, Math.min(h - 0.44, 3.6), 0.095, 0.011);
+              }
+              if (along === 1 && aSeed < 0.26) {
+                // Heavy steel back-alley service door with concrete threshold & dark louver vent
+                lit(rgb(0x28263a), -0.52, 0.52, 0.1, 2.22);
+                frame(-0.52, 0.52, 0.1, 2.22);
+                lbox(mul(c, 0.55), -0.64, 0.64, 2.22, 2.38, 0, 0.09);
+                lbox(mul(c, 0.52), -0.62, 0.62, 0, 0.1, 0, 0.26);
+                lit(rgb(0xc8cbd8), 0.24, 0.34, 1.02, 1.14, 0.045);
+              } else {
+                // Recessed basement iron cellar vent grille + high industrial wall louver
+                rect(rgb(0x1f1c32), -0.44, 0.44, 0.12, 0.48, 0.018);
+                for (let u = -0.3; u <= 0.31; u += 0.15) line(u, 0.12, u, 0.48, 0.026, 0.01);
+                if (aSeed > 0.52) {
+                  rect(mul(c, 0.36), -0.52, 0.52, 2.05, 2.68, 0.02);
+                  for (let ly = 2.16; ly < 2.64; ly += 0.15)
+                    line(-0.48, ly, 0.48, ly, 0.028, 0.009);
+                  frame(-0.52, 0.52, 2.05, 2.68, 0.028, 0.012);
+                }
+              }
+              firstRow = 3.85;
+            } else if (
+              ground &&
+              isCh1 &&
+              h >= 3.8 &&
+              nf !== F.WATER &&
+              !(
+                nearWater &&
+                (fac?.plain || adjStyle === 'depot_bay' || adjStyle === 'industrial')
+              ) &&
+              !cut
+            ) {
+              // Active Ch1 ground-floor facades (0..3.2 m): eliminate featureless blank walls with brick pilasters,
+              // recessed brownstone stoops/apartment entries, shuttered parlor windows & cast-iron basement cellar grilles!
+              const gSeed = hash2(bx * 5 + di * 3 + x, bz * 7 + z);
+              const trimCol = mix3(c, WHITE, 0.26);
+              if (along === 0) {
+                lbox(mul(c, 0.84), -1.0, -0.78, 0.56, Math.min(h - 0.44, 3.6), 0, 0.09);
+                line(-0.78, 0.56, -0.78, Math.min(h - 0.44, 3.6), 0.095, 0.011);
+              }
+              if (along === 1 && !nearWater && hash2(bx * 5 + di, bz * 3 + 1) < 0.42) {
+                // Recessed brownstone apartment entry / service stoop with transom glass, lintel & twin steps
+                lit(rgb(0x26203c), -0.54, 0.54, 0.14, 2.24);
+                const tOn = gSeed < 0.45 * night;
+                lit(tOn ? dim(rgb(0xffe6aa), 0.35) : rgb(0x3a3466), -0.54, 0.54, 2.28, 2.58);
+                frame(-0.54, 0.54, 0.14, 2.58);
+                line(-0.54, 2.26, 0.54, 2.26, 0.036, 0.014);
+                lbox(trimCol, -0.68, 0.68, 2.58, 2.74, 0, 0.11);
+                lit(rgb(0xffd43b), 0.24, 0.34, 1.04, 1.16, 0.045);
+                lbox(mul(c, 0.54), -0.72, 0.72, 0, 0.14, 0, 0.34);
+                firstRow = 3.85;
+              } else {
+                // Shuttered parlor window + stone sill/lintel + cast-iron basement cellar grille
+                const on = gSeed < 0.28 * night;
+                const wCol = on
+                  ? dim(
+                      rgb(WINDOW_LIT[Math.floor(hash2(x * 7 + di, z * 11) * WINDOW_LIT.length)]),
+                      0.4,
+                    )
+                  : rgb(WINDOW_DARK);
+                lit(wCol, -0.52, 0.52, 1.12, 2.34);
+                if (!on) lit(rgb(0x3d3670), -0.52, 0.52, 1.76, 2.34, 0.034);
+                frame(-0.52, 0.52, 1.12, 2.34);
+                line(0, 1.12, 0, 2.34, 0.036, 0.012);
+                line(-0.52, 1.72, 0.52, 1.72, 0.036, 0.012);
+                lbox(trimCol, -0.62, 0.62, 1.01, 1.12, 0, 0.1);
+                lbox(trimCol, -0.6, 0.6, 2.34, 2.47, 0, 0.09);
+                const shCol = mul(c, 0.52);
+                rect(shCol, -0.78, -0.55, 1.12, 2.34, 0.022);
+                rect(shCol, 0.55, 0.78, 1.12, 2.34, 0.022);
+                if (along !== 1) {
+                  rect(rgb(0x1f1c32), -0.42, 0.42, 0.12, 0.46, 0.018);
+                  for (let u = -0.28; u <= 0.29; u += 0.14) line(u, 0.12, u, 0.46, 0.026, 0.01);
+                }
+                firstRow = 3.85;
               }
             } else if (
               ground &&
               h >= 4 &&
               along === 1 &&
               hash2(bx * 5 + di, bz * 3 + 1) < 0.35 &&
-              nf !== F.WATER
+              nf !== F.WATER &&
+              !nearWater
             ) {
               // Plain back door with a little lamp-lit step.
               lit(rgb(0x2b2444), -0.5, 0.5, 0.05, 2.2);
@@ -1808,13 +2402,207 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
           }
       }
 
+    /**
+     * Enclosed multi-storey indoor atrium / chasm void (`atrium[nd] === 1`):
+     * - Covered by an upper deck on `k + 1` (e.g. Garage lv1 collapse chasm under lv2 roof): flush indoor ceiling
+     *   matching the surrounding room so there is ZERO drop-down double slab or sky slit.
+     * - Open to the sky above (e.g. `library_mezzanine` double-height reading nave): coffered timber skylight ceiling
+     *   with softly glowing frosted skylight panes below + watertight raised civic skylight roof cap above!
+     */
+    function atriumCell(x: number, z: number, k: number, nd: number): void {
+      const yb = k * STOREY,
+        yc = yb + CEIL_H,
+        yq = multi && k + 1 < levels ? yc - 0.03 : yc;
+      const x0 = x * T,
+        x1 = x0 + T,
+        z0 = z * T,
+        z1 = z0 + T;
+      const coveredAbove = k + 1 < levels && def.floor[nd + WH] !== F.NONE;
+      // Inherit AreaStyle from the room below or surrounding storey-k mezzanine
+      let stIdx = area[nd] || area[nd - WH];
+      if (!stIdx) {
+        for (const [dx, dz] of DIRS) {
+          if (inb(x + dx, z + dz) && area[k * WH + (z + dz) * W + (x + dx)]) {
+            stIdx = area[k * WH + (z + dz) * W + (x + dx)];
+            break;
+          }
+        }
+      }
+      const st = AREA_STYLES[stIdx];
+      const fBelow = look[nd - WH];
+      if (coveredAbove) {
+        // Flush continuous garage / interior ceiling over the deck opening (matches surrounding storey-k ceiling!)
+        const kindOf: CeilKind = st.ceil ?? (fBelow === F.WOOD ? 'timber' : 'concrete');
+        const cl = CEILING[kindOf];
+        const c = mix3(
+          rgb(st.ceilColor ?? cl.color ?? CEIL_TINT[fBelow] ?? 0x9e9ab4),
+          rgb(theme.fog),
+          cl.fog,
+        );
+        const b = ceil.pos.length / 3;
+        ceil.pos.push(x0, yq, z0, x1, yq, z0, x1, yq, z1, x0, yq, z1);
+        const ua = (cl.cell + 1 / 128) / CEIL_CELLS,
+          ub = (cl.cell + 1 - 1 / 128) / CEIL_CELLS;
+        ceil.uv.push(ua, z, ub, z, ub, z + 1, ua, z + 1);
+        for (let i = 0; i < 4; i++) {
+          ceil.nor.push(0, -1, 0);
+          ceil.col.push(c[0], c[1], c[2]);
+        }
+        ceil.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+        return;
+      }
+      // Open-to-sky double-height indoor atrium (e.g. Public Library Mezzanine):
+      // 1) Coffered timber/steel skylight ceiling with glowing frosted glass panel facing down into the atrium
+      const frameC = st.ceil === 'timber' || fBelow === F.WOOD ? rgb(0x5c3e2b) : rgb(0x4b4866);
+      const b = ceil.pos.length / 3;
+      const cl = CEILING[st.ceil === 'timber' || fBelow === F.WOOD ? 'timber' : 'tile'];
+      ceil.pos.push(x0, yq, z0, x1, yq, z0, x1, yq, z1, x0, yq, z1);
+      const ua = (cl.cell + 1 / 128) / CEIL_CELLS,
+        ub = (cl.cell + 1 - 1 / 128) / CEIL_CELLS;
+      ceil.uv.push(ua, z, ub, z, ub, z + 1, ua, z + 1);
+      for (let i = 0; i < 4; i++) {
+        ceil.nor.push(0, -1, 0);
+        ceil.col.push(frameC[0], frameC[1], frameC[2]);
+      }
+      ceil.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      // Recessed skylight glass pane: cool moonlit rainy-indigo at night, soft sky daylight by day!
+      const paneC = mix3(rgb(0x3a4a78), rgb(0xb8d4f0), 1 - night * 0.74);
+      const pad = 0.18;
+      quad(flat, paneC, null, [
+        x0 + pad,
+        yq - 0.03,
+        z0 + pad,
+        x1 - pad,
+        yq - 0.03,
+        z0 + pad,
+        x1 - pad,
+        yq - 0.03,
+        z1 - pad,
+        x0 + pad,
+        yq - 0.03,
+        z1 - pad,
+      ]);
+      // Structural timber coffer beams along tile borders
+      if (x % 2 === 0) aabb(walls, frameC, x0 - 0.1, yq - 0.24, z0, x0 + 0.1, yq, z1);
+      if (z % 2 === 0) aabb(walls, mul(frameC, 0.9), x0, yq - 0.2, z0 - 0.09, x1, yq, z0 + 0.09);
+      // 2) Exterior raised architectural skylight roof cap above the atrium (watertight from rooftop views!)
+      const yr = yc + 0.34;
+      const curbC = rgb(0x4f4c68);
+      quad(walls, curbC, [0, 1, 0], [x0, yr, z0, x0, yr, z1, x1, yr, z1, x1, yr, z0]);
+      // Soft glowing skylight glazing pane atop the roof curb
+      quad(flat, dim(rgb(0xffdfa0), 0.42), null, [
+        x0 + 0.16,
+        yr + 0.02,
+        z0 + 0.16,
+        x0 + 0.16,
+        yr + 0.02,
+        z1 - 0.16,
+        x1 - 0.16,
+        yr + 0.02,
+        z1 - 0.16,
+        x1 - 0.16,
+        yr + 0.02,
+        z0 + 0.16,
+      ]);
+      // Close vertical sides of the raised skylight lantern box around the atrium perimeter
+      for (let di = 0; di < 4; di++) {
+        const [dx, dz] = DIRS[di],
+          ax = x + dx,
+          az = z + dz;
+        if (inb(ax, az) && atrium[k * WH + az * W + ax]) continue;
+        sideQuad(walls, mul(curbC, 0.82), x, z, di, yc + 0.02, yr);
+        const ex0 = dx === 1 ? x1 : x0,
+          ex1 = dx === -1 ? x0 : x1;
+        const ez0 = dz === 1 ? z1 : z0,
+          ez1 = dz === -1 ? z0 : z1;
+        beam(ink, ex0, yr + 0.01, ez0, ex1, yr + 0.01, ez1, 0.018);
+      }
+    }
+
+    /**
+     * Watertight ceiling + flat roof cap over an enclosed top-level stairwell cutout (`stairCap[nd] === 1`,
+     * e.g. `stair_tower`'s lv2 headhouse shaft or indoor 2F stairwells): flush with the surrounding indoor roof.
+     */
+    function stairCapCell(x: number, z: number, k: number, nd: number): void {
+      const yb = k * STOREY,
+        yc = yb + CEIL_H,
+        yq = yc - 0.03,
+        yr = yc;
+      const x0 = x * T,
+        x1 = x0 + T,
+        z0 = z * T,
+        z1 = z0 + T;
+      let stIdx = area[nd] || area[nd - WH];
+      if (!stIdx) {
+        for (const [dx, dz] of DIRS) {
+          if (inb(x + dx, z + dz) && area[k * WH + (z + dz) * W + (x + dx)]) {
+            stIdx = area[k * WH + (z + dz) * W + (x + dx)];
+            break;
+          }
+        }
+      }
+      const st = AREA_STYLES[stIdx],
+        fBelow = look[nd - WH];
+      const kindOf: CeilKind = st.ceil ?? (fBelow === F.WOOD ? 'timber' : 'concrete');
+      const cl = CEILING[kindOf];
+      const c = mix3(
+        rgb(st.ceilColor ?? cl.color ?? CEIL_TINT[fBelow] ?? 0x9e9ab4),
+        rgb(theme.fog),
+        cl.fog,
+      );
+      const b = ceil.pos.length / 3;
+      ceil.pos.push(x0, yq, z0, x1, yq, z0, x1, yq, z1, x0, yq, z1);
+      const ua = (cl.cell + 1 / 128) / CEIL_CELLS,
+        ub = (cl.cell + 1 - 1 / 128) / CEIL_CELLS;
+      ceil.uv.push(ua, z, ub, z, ub, z + 1, ua, z + 1);
+      for (let i = 0; i < 4; i++) {
+        ceil.nor.push(0, -1, 0);
+        ceil.col.push(c[0], c[1], c[2]);
+      }
+      ceil.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      // Match adjacent wall roof color so headhouse roof slabs blend seamlessly with perimeter wall tops (zero z-fight seam!)
+      let rc = rgb(ROOF_C);
+      for (const [dx, dz] of DIRS) {
+        if (inb(x + dx, z + dz)) {
+          const m = k * WH + (z + dz) * W + (x + dx);
+          if (wall[m] && def.wallKind[m] === WALL.BUILDING) {
+            rc = mix3(facadeColor(m, x + dx, z + dz), rgb(ROOF_C), 0.88);
+            break;
+          }
+        }
+      }
+      quad(walls, rc, [0, 1, 0], [x0, yr, z0, x0, yr, z1, x1, yr, z1, x1, yr, z0]);
+      for (let di = 0; di < 4; di++) {
+        const [dx, dz] = DIRS[di],
+          ax = x + dx,
+          az = z + dz;
+        if (!inb(ax, az)) continue;
+        const m = k * WH + az * W + ax;
+        if (
+          (roofed(m) && roofY(m) >= yr - 0.01) ||
+          stairCap[m] ||
+          atrium[m] ||
+          (wall[m] && segTop[m] >= yr - 0.01)
+        )
+          continue;
+        const upM = k + 1 < levels ? m + WH : -1;
+        if (upM >= 0 && wall[upM] && segTop[upM] >= yr - 0.01) continue;
+        sideQuad(walls, mul(rc, 0.8), x, z, di, yq, yr);
+        const ex0 = dx === 1 ? x1 : x0,
+          ex1 = dx === -1 ? x0 : x1;
+        const ez0 = dz === 1 ? z1 : z0,
+          ez1 = dz === -1 ? z0 : z1;
+        beam(ink, ex0, yr + 0.008, ez0, ex1, yr + 0.008, ez1, 0.016);
+      }
+    }
+
     /** An open node: its ceiling (and, with storeys, the roof over that), and door frames towards +x / +z. */
     function openCell(x: number, z: number, k: number, nd: number): void {
       const f = look[nd],
         yb = k * STOREY,
         yc = yb + CEIL_H,
         ramp = def.ramp[nd] !== 0;
-      const indoor = isIndoor(f),
+      const indoor = isEnclosedIndoor(nd),
         sideDoor = doorNode[nd] === 1; // (a side door's tile: its ceiling, and nothing else)
       // Stairs and ladders have the hole above them instead of a ceiling.
       // (cull.ts counts on these: a ceiling over every indoor tile that is not a stair, a roof over the `roofed` ones.)
@@ -1838,13 +2626,11 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
           x1 = x0 + T,
           z0 = z * T,
           z1 = z0 + T;
-        // Under another storey the ceiling hangs a hair below the slab line: props and clutter upstairs stand
-        // exactly on that line, and their undersides would z-fight with it.
-        // (Over a side door's tile in a wall lower than a storey, no higher than the door: it would show over the wall.)
+        // Under another storey or flush roof cap, the ceiling hangs 3 cm below the slab line so props/roofs never z-fight.
         const yq = lowCeil
           ? yb + ch
           : Math.min(
-              multi && k + 1 < levels ? yc - 0.03 : yc,
+              multi && (k + 1 < levels || roofed(nd)) ? yc - 0.03 : yc,
               sideDoor ? yb + doorTop({ x0: x, z0: z, x1: x, z1: z }, k) : 1e9,
             );
         ceil.pos.push(x0, yq, z0, x1, yq, z0, x1, yq, z1, x0, yq, z1);
@@ -1859,49 +2645,121 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
         ceil.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
         // Structural beams (`CEILING`); the tile ceiling keeps a concrete one every 4 tiles in plain interiors. Up to
         // the ceiling (yq), not the slab line: under another storey their tops were the floor above, and flickered.
+        // Skip beams inside bus/loco vehicle shells, along open stair/ramp wells, or bisecting an overhead lamp fixture!
         if (sideDoor) return;
         const bm = cl.beams;
-        if (kindOf === 'tile') {
-          if (f === F.INTERIOR && x % 4 === 0)
-            aabb(walls, mul(c, 0.72), x0 - 0.16, (lowCeil ? yq : yc) - 0.3, z0, x0 + 0.16, yq, z1);
-        } else if (bm) {
-          const bc =
-              bm.color !== undefined ? mix3(rgb(bm.color), rgb(theme.fog), cl.fog) : mul(c, 0.8),
-            hw = bm.w / 2;
-          if (bm.axis === 'z' ? x % bm.every === 0 : z % bm.every === 0) {
-            if (bm.axis === 'z') aabb(walls, bc, x0 - hw, yq - bm.d, z0, x0 + hw, yq, z1);
-            else aabb(walls, bc, x0, yq - bm.d, z0 - hw, x1, yq, z0 + hw);
-            if (bm.ink)
-              for (const sd of [-1, 1]) {
-                if (bm.axis === 'z')
-                  beam(
-                    ink,
-                    x0 + sd * (hw + 0.004),
-                    yq - bm.d,
-                    z0,
-                    x0 + sd * (hw + 0.004),
-                    yq - bm.d,
-                    z1,
-                    0.011,
-                  );
-                else
-                  beam(
-                    ink,
-                    x0,
-                    yq - bm.d,
-                    z0 + sd * (hw + 0.004),
-                    x1,
-                    yq - bm.d,
-                    z0 + sd * (hw + 0.004),
-                    0.011,
-                  );
-              }
+        // Pre-validate contiguous wall-to-wall beam spans: NEVER chop a ceiling beam mid-span around a lamp,
+        // collapse chasm, atrium, or stair cutout (eliminates ALL floating ceiling beam stubs in Bursts 1/3/7, Garage, Stair Tower & Library!).
+        const openVoid = (ox: number, oz: number): boolean => {
+          if (!inb(ox, oz)) return false;
+          const m = k * WH + oz * W + ox;
+          return (
+            def.ramp[m] !== 0 ||
+            atrium[m] === 1 ||
+            def.air[m] === 1 ||
+            (k > 0 && def.ramp[m - WH] !== 0) ||
+            (k + 1 < levels && atrium[m + WH] === 1)
+          );
+        };
+        const beamSpanClean = (axisZ: boolean): boolean => {
+          // Walk BOTH directions along the beam axis (z if axisZ else x) to verify it anchors solidly on walls/edges
+          // with ZERO lamp crossings, cutouts, or vehicle shells along the entire span!
+          for (const dir of [-1, 1]) {
+            for (let step = 0; step < 36; step++) {
+              const cx = axisZ ? x : x + dir * step;
+              const cz = axisZ ? z + dir * step : z;
+              if (!inb(cx, cz)) return false;
+              const m = k * WH + cz * W + cx;
+              if (wall[m]) break; // cleanly anchored into solid wall!
+              if (
+                !isEnclosedIndoor(m) ||
+                doorNode[m] === 1 ||
+                openVoid(cx, cz) ||
+                inVehicleShell(cx, cz, k) ||
+                (axisZ ? lampEdgeX[m] === 1 : lampEdgeZ[m] === 1)
+              )
+                return false;
+              // Also ensure neither flanking cell beside the beam seam is an open chasm/stair cutout
+              if (
+                axisZ
+                  ? openVoid(cx - 1, cz) || openVoid(cx + 1, cz)
+                  : openVoid(cx, cz - 1) || openVoid(cx, cz + 1)
+              )
+                return false;
+            }
           }
-          const cr = bm.cross;
-          if (cr && (bm.axis === 'z' ? z % bm.every === 0 : x % bm.every === 0)) {
-            if (bm.axis === 'z')
-              aabb(walls, mul(bc, 0.86), x0, yq - cr.d, z0 - cr.w / 2, x1, yq, z0 + cr.w / 2);
-            else aabb(walls, mul(bc, 0.86), x0 - cr.w / 2, yq - cr.d, z0, x0 + cr.w / 2, yq, z1);
+          return true;
+        };
+        if (!inVehicleShell(x, z, k)) {
+          if (isCh1 && st.name === 'underpass') {
+            // Vaulted dark masonry ceiling soffit ribs inside railway tunnels (e.g. Freight Spur `a4_50`–`51`, never flat lilac slab!)
+            if (x % 2 === 0 && !openVoid(x, z)) {
+              const ribC = rgb(0x3a3750);
+              aabb(walls, ribC, x0 - 0.14, yq - 0.22, z0, x0 + 0.14, yq, z1);
+              aabb(walls, mul(ribC, 0.85), x0 - 0.18, yq - 0.08, z0, x0 + 0.18, yq, z1);
+              beam(ink, x0 - 0.145, yq - 0.22, z0, x0 - 0.145, yq - 0.22, z1, 0.012);
+              beam(ink, x0 + 0.145, yq - 0.22, z0, x0 + 0.145, yq - 0.22, z1, 0.012);
+            }
+          } else if (kindOf === 'tile') {
+            if (f === F.INTERIOR && x % 4 === 0 && beamSpanClean(true))
+              aabb(
+                walls,
+                mul(c, 0.72),
+                x0 - 0.16,
+                (lowCeil ? yq : yc) - 0.3,
+                z0,
+                x0 + 0.16,
+                yq,
+                z1,
+              );
+          } else if (bm) {
+            const bc =
+                bm.color !== undefined ? mix3(rgb(bm.color), rgb(theme.fog), cl.fog) : mul(c, 0.8),
+              hw = bm.w / 2;
+            const doMain =
+              bm.axis === 'z'
+                ? x % bm.every === 0 && beamSpanClean(true)
+                : z % bm.every === 0 && beamSpanClean(false);
+            if (doMain) {
+              if (bm.axis === 'z') aabb(walls, bc, x0 - hw, yq - bm.d, z0, x0 + hw, yq, z1);
+              else aabb(walls, bc, x0, yq - bm.d, z0 - hw, x1, yq, z0 + hw);
+              if (bm.ink)
+                for (const sd of [-1, 1]) {
+                  if (bm.axis === 'z')
+                    beam(
+                      ink,
+                      x0 + sd * (hw + 0.004),
+                      yq - bm.d,
+                      z0,
+                      x0 + sd * (hw + 0.004),
+                      yq - bm.d,
+                      z1,
+                      0.011,
+                    );
+                  else
+                    beam(
+                      ink,
+                      x0,
+                      yq - bm.d,
+                      z0 + sd * (hw + 0.004),
+                      x1,
+                      yq - bm.d,
+                      z0 + sd * (hw + 0.004),
+                      0.011,
+                    );
+                }
+            }
+            const cr = bm.cross;
+            const doCross =
+              cr &&
+              (bm.axis === 'z'
+                ? z % bm.every === 0 && beamSpanClean(false)
+                : x % bm.every === 0 && beamSpanClean(true));
+            if (cr && doCross) {
+              if (bm.axis === 'z')
+                aabb(walls, mul(bc, 0.86), x0, yq - cr.d, z0 - cr.w / 2, x1, yq, z0 + cr.w / 2);
+              else aabb(walls, mul(bc, 0.86), x0 - cr.w / 2, yq - cr.d, z0, x0 + cr.w / 2, yq, z1);
+            }
           }
         }
         // An upstairs room with open air beside it (a lookout, a treehouse deck, a covered bridge) is a canopy:
@@ -1966,21 +2824,32 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
         // A roof slab over rooms with nothing built on them, for whoever is a storey higher.
         // (Under low walls it lies level with their tops, in their roofs' colour: one flat roof, walls and room.)
         if (roofed(nd)) {
-          const yr = roofY(nd),
-            rc = lowCeil
-              ? mix3(
-                  rgb(
-                    theme.buildings[
-                      Math.floor(
-                        hash2(Math.floor(x / 3) + 91, Math.floor(z / 3) + 17) *
-                          theme.buildings.length,
-                      )
-                    ],
-                  ),
-                  rgb(ROOF_C),
-                  0.88,
-                )
-              : rgb(ROOF_C);
+          const yr = roofY(nd);
+          let rc = lowCeil
+            ? mix3(
+                rgb(
+                  theme.buildings[
+                    Math.floor(
+                      hash2(Math.floor(x / 3) + 91, Math.floor(z / 3) + 17) *
+                        theme.buildings.length,
+                    )
+                  ],
+                ),
+                rgb(ROOF_C),
+                0.88,
+              )
+            : rgb(ROOF_C);
+          if (!lowCeil && isCh1) {
+            for (const [dx, dz] of DIRS) {
+              if (inb(x + dx, z + dz)) {
+                const m = k * WH + (z + dz) * W + (x + dx);
+                if (wall[m] && def.wallKind[m] === WALL.BUILDING) {
+                  rc = mix3(facadeColor(m, x + dx, z + dz), rgb(ROOF_C), 0.88);
+                  break;
+                }
+              }
+            }
+          }
           quad(walls, rc, [0, 1, 0], [x0, yr, z0, x0, yr, z1, x1, yr, z1, x1, yr, z0]);
           for (let di = 0; di < 4; di++) {
             const [dx, dz] = DIRS[di],
@@ -1988,9 +2857,21 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
               az = z + dz;
             if (!inb(ax, az)) continue;
             const m = k * WH + az * W + ax;
-            if ((roofed(m) && roofY(m) >= yr - 0.01) || (wall[m] && segTop[m] >= yr - 0.01))
+            if (
+              (roofed(m) && roofY(m) >= yr - 0.01) ||
+              (stairCap[m] && (k + 1) * STOREY >= yr - 0.01) ||
+              (wall[m] && segTop[m] >= yr - 0.01)
+            )
               continue;
-            sideQuad(walls, mul(rc, 0.8), x, z, di, lowCeil ? yq : yc, yr);
+            const upM = k + 1 < levels ? m + WH : -1;
+            if (upM >= 0 && wall[upM] && segTop[upM] >= yr - 0.01) continue;
+            sideQuad(walls, mul(rc, 0.8), x, z, di, yq, yr);
+            // Ink the exposed roof edge so flat roof caps read cleanly against sky and facades
+            const ex0 = dx === 1 ? x1 : x0;
+            const ex1 = dx === -1 ? x0 : x1;
+            const ez0 = dz === 1 ? z1 : z0;
+            const ez1 = dz === -1 ? z0 : z1;
+            beam(ink, ex0, yr + 0.008, ez0, ex1, yr + 0.008, ez1, 0.016);
           }
         }
       }
@@ -2003,8 +2884,9 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
         if (!inb(x + ox, z + oz)) continue;
         const md = nd + oz * W + ox,
           g = def.floor[md] === F.NONE || def.ramp[md] || doorNode[md] ? F.NONE : look[md];
-        if (g === F.NONE || g === F.WATER || g === f || !(indoor || isIndoor(g))) continue;
-        const entrance = indoor !== isIndoor(g);
+        const gIn = g !== F.NONE && isEnclosedIndoor(md);
+        if (g === F.NONE || g === F.WATER || g === f || !(indoor || gIn)) continue;
+        const entrance = indoor !== gIn;
         const ix = indoor ? x : x + ox,
           iz = indoor ? z : z + oz; // the indoor side
         // The header hangs from the ceiling: the lower of the two rooms', and none at all in a room open to the sky.
@@ -2153,7 +3035,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
         if (aTop <= yb + 0.01) continue;
         const rn = bevelOpenNode(x, z, k, bk);
         const nf = rn >= 0 ? look[rn] : F.NONE;
-        const indoor = rn >= 0 && isIndoor(nf);
+        const indoor = rn >= 0 && isEnclosedIndoor(rn);
         const ground = rn >= 0 ? def.floor[rn] !== F.NONE : k === 0;
         let y1 = aTop;
         if (indoor) {
@@ -2438,8 +3320,8 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
         if (polyInsideWall && polyInsideWall[nd]) continue;
         if (bevelOf(nd) > 0) continue; // bevelPrisms emits its triangular roof cap
         const t = segTop[nd];
-        if (t > eyeMax || (k + 1 < levels && !def.air[nd + WH] && t >= (k + 1) * STOREY - 0.01))
-          continue; // out of sight, or something stands on it
+        // Always cap open wall tops regardless of height so bird's-eye & rooftop cameras never see hollow building shells.
+        if (k + 1 < levels && !def.air[nd + WH] && t >= (k + 1) * STOREY - 0.01) continue; // something stands on it
         const kind = def.wallKind[nd],
           x0 = x * T,
           z0 = z * T;
@@ -2591,6 +3473,54 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
         ...(P(a1, y1, bm) as [number, number, number]),
         0.028,
       );
+      // On large Ch1 gable roofs (e.g. Snoozle Shop `a3_59`), add standing-seam roof ribs & dormer windows so huge roofs never read as bare dark planes!
+      if (isCh1 && a1 - a0 >= 8.0) {
+        const ribCol = mix3(rc, WHITE, 0.16);
+        const dormWall = mix3(rgb(r.gable), WHITE, 0.14);
+        const spanA = a1 - a0;
+        const nRibs = Math.max(2, Math.floor(spanA / 3.2));
+        for (let ri = 1; ri < nRibs; ri++) {
+          const ra = a0 + (spanA * ri) / nRibs;
+          for (const sd of [-1, 1]) {
+            const p0 = P(ra, y0 + 0.04, sd < 0 ? b0 + 0.1 : b1 - 0.1);
+            const p1 = P(ra, y1 + 0.02, bm);
+            slant(ink, p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], 0.016);
+          }
+        }
+        const nDorm = Math.max(2, Math.min(5, Math.floor(spanA / 5.2)));
+        for (let di2 = 0; di2 < nDorm; di2++) {
+          const da = a0 + ((di2 + 0.5) * spanA) / nDorm;
+          for (const sd of [-1, 1]) {
+            const db = bm + sd * half * 0.52;
+            const dy0 = y0 + RISE * 0.44;
+            const dy1 = dy0 + Math.min(1.05, RISE * 0.44);
+            const dLo = P(da - 0.62, dy0, db - 0.52),
+              dHi = P(da + 0.62, dy1, db + 0.52);
+            aabb(
+              walls,
+              dormWall,
+              Math.min(dLo[0], dHi[0]),
+              dy0,
+              Math.min(dLo[2], dHi[2]),
+              Math.max(dLo[0], dHi[0]),
+              dy1,
+              Math.max(dLo[2], dHi[2]),
+            );
+            const cLo = P(da - 0.72, dy1, db - 0.6),
+              cHi = P(da + 0.72, dy1 + 0.14, db + 0.6);
+            aabb(
+              walls,
+              ribCol,
+              Math.min(cLo[0], cHi[0]),
+              dy1,
+              Math.min(cLo[2], cHi[2]),
+              Math.max(cLo[0], cHi[0]),
+              dy1 + 0.14,
+              Math.max(cLo[2], cHi[2]),
+            );
+          }
+        }
+      }
       // Chimney: a 0.6 m box through one slope, a third of the way along, its strokes starting at the roof.
       const k = hash2(r.x0 * 5 + 3, r.z0 * 3 + 7),
         ca = a0 + (a1 - a0) * (k < 0.5 ? 0.3 : 0.7),
@@ -2617,6 +3547,281 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
         }
     }
     for (const r of roofs) if (r.x0 >= cx0 && r.x0 < cx1 && r.z0 >= cz0 && r.z0 < cz1) gable(r);
+
+    /**
+     * Deterministic low-poly rooftop mechanical clutter (HVAC, skylight, bulkhead, exhaust vents) inside a safe AABB.
+     * Every individual piece calls `canPlace(x0, z0, x1, z1)` so ZERO boxes can ever float over open streets/alleys!
+     */
+    const emitRoofMechanicals = (
+      ax: number,
+      az: number,
+      bx: number,
+      bz: number,
+      y: number,
+      wallCol: V3,
+      seed: number,
+      canPlace: (x0: number, z0: number, x1: number, z1: number) => boolean,
+    ) => {
+      const spanX = bx - ax,
+        spanZ = bz - az;
+      if (spanX < 1.8 || spanZ < 1.8) return;
+      const y0 = y + 0.015;
+      const steel = rgb(0x8890a6);
+      const steelDk = rgb(0x52566e);
+      const bulkCol = mix3(wallCol, rgb(0x6d6982), 0.55);
+      const k1 = hash2(seed * 7 + 3, 19);
+      const k2 = hash2(seed * 11 + 5, 37);
+      const k3 = hash2(seed * 13 + 7, 53);
+      const cx = (ax + bx) * 0.5,
+        cz = (az + bz) * 0.5;
+      // 1) Stair/elevator penthouse bulkhead on spacious roofs
+      if (spanX >= 5.6 && spanZ >= 4.4) {
+        const bw = Math.min(2.4, spanX * 0.28),
+          bd = Math.min(2.2, spanZ * 0.32),
+          bh = 1.65;
+        const px = ax + bw * 0.5 + 0.3 + k1 * Math.max(0, spanX - bw - 0.6) * 0.35;
+        const pz = az + bd * 0.5 + 0.3 + k2 * Math.max(0, spanZ - bd - 0.6) * 0.35;
+        if (canPlace(px - bw / 2 - 0.1, pz - bd / 2 - 0.1, px + bw / 2 + 0.1, pz + bd / 2 + 0.1)) {
+          aabb(walls, bulkCol, px - bw / 2, y0, pz - bd / 2, px + bw / 2, y0 + bh, pz + bd / 2);
+          aabb(
+            walls,
+            steelDk,
+            px - bw / 2 - 0.08,
+            y0 + bh,
+            pz - bd / 2 - 0.08,
+            px + bw / 2 + 0.08,
+            y0 + bh + 0.1,
+            pz + bd / 2 + 0.08,
+          );
+          // Dark metal roof access door on the south face
+          quad(flat, rgb(0x2c2940), null, [
+            px - 0.38,
+            y0 + 0.04,
+            pz + bd / 2 + 0.02,
+            px + 0.38,
+            y0 + 0.04,
+            pz + bd / 2 + 0.02,
+            px + 0.38,
+            y0 + 1.38,
+            pz + bd / 2 + 0.02,
+            px - 0.38,
+            y0 + 1.38,
+            pz + bd / 2 + 0.02,
+          ]);
+          for (const sx of [-1, 1])
+            for (const sz of [-1, 1])
+              beam(
+                ink,
+                px + (sx * bw) / 2,
+                y0,
+                pz + (sz * bd) / 2,
+                px + (sx * bw) / 2,
+                y0 + bh + 0.1,
+                pz + (sz * bd) / 2,
+                0.018,
+              );
+        }
+      }
+      // 2) Louvered HVAC chiller unit(s) with top fan cowls
+      const hvacN = spanX * spanZ >= 42 ? 2 : 1;
+      for (let i = 0; i < hvacN; i++) {
+        const hw = 0.72,
+          hd = 0.56,
+          hh = 0.86;
+        const hx =
+          i === 0
+            ? bx - hw - 0.35 - k2 * Math.min(1.6, Math.max(0, spanX - 2.6) * 0.3)
+            : cx + (k3 - 0.5) * Math.min(2.0, spanX * 0.25);
+        const hz =
+          i === 0
+            ? bz - hd - 0.35 - k1 * Math.min(1.6, Math.max(0, spanZ - 2.6) * 0.3)
+            : az + hd + 0.45;
+        if (hx - hw < ax || hx + hw > bx || hz - hd < az || hz + hd > bz) continue;
+        if (!canPlace(hx - hw - 0.1, hz - hd - 0.1, hx + hw + 0.1, hz + hd + 0.1)) continue;
+        aabb(walls, steel, hx - hw, y0, hz - hd, hx + hw, y0 + hh, hz + hd);
+        // Top fan shroud ring box + dark fan grill
+        aabb(walls, steelDk, hx - 0.42, y0 + hh, hz - 0.42, hx + 0.42, y0 + hh + 0.16, hz + 0.42);
+        quad(flat, rgb(0x28263b), null, [
+          hx - 0.32,
+          y0 + hh + 0.17,
+          hz - 0.32,
+          hx - 0.32,
+          y0 + hh + 0.17,
+          hz + 0.32,
+          hx + 0.32,
+          y0 + hh + 0.17,
+          hz + 0.32,
+          hx + 0.32,
+          y0 + hh + 0.17,
+          hz - 0.32,
+        ]);
+        beam(ink, hx - hw, y0 + hh, hz - hd, hx + hw, y0 + hh, hz - hd, 0.015);
+        beam(ink, hx - hw, y0 + hh, hz + hd, hx + hw, y0 + hh, hz + hd, 0.015);
+      }
+      // 3) Raised commercial skylight with warm muted interior glass on mid/large roofs
+      if (spanX >= 4.4 && spanZ >= 3.6 && k3 > 0.22) {
+        const sw = Math.min(1.4, spanX * 0.2),
+          sd = Math.min(0.95, spanZ * 0.18),
+          sh = 0.38;
+        const sx = cx + (k1 - 0.5) * Math.max(0, spanX * 0.18);
+        const sz = cz + (k2 - 0.5) * Math.max(0, spanZ * 0.18);
+        if (canPlace(sx - sw - 0.1, sz - sd - 0.1, sx + sw + 0.1, sz + sd + 0.1)) {
+          aabb(walls, steelDk, sx - sw, y0, sz - sd, sx + sw, y0 + sh, sz + sd);
+          const glassC = dim(rgb(k3 > 0.6 ? 0xffe4a8 : 0x7fd8f0), 0.38);
+          quad(flat, glassC, null, [
+            sx - sw + 0.1,
+            y0 + sh + 0.015,
+            sz - sd + 0.1,
+            sx - sw + 0.1,
+            y0 + sh + 0.015,
+            sz + sd - 0.1,
+            sx + sw - 0.1,
+            y0 + sh + 0.015,
+            sz + sd - 0.1,
+            sx + sw - 0.1,
+            y0 + sh + 0.015,
+            sz - sd + 0.1,
+          ]);
+          beam(ink, sx, y0 + sh + 0.02, sz - sd, sx, y0 + sh + 0.02, sz + sd, 0.014);
+        }
+      }
+      // 4) Galvanized exhaust mushroom vent stack
+      const vx = ax + 0.5 + k3 * Math.min(1.8, Math.max(0, spanX - 1.2));
+      const vz = bz - 0.5 - k2 * Math.min(1.8, Math.max(0, spanZ - 1.2));
+      if (canPlace(vx - 0.3, vz - 0.3, vx + 0.3, vz + 0.3)) {
+        aabb(walls, steel, vx - 0.12, y0, vz - 0.12, vx + 0.12, y0 + 0.72, vz + 0.12);
+        aabb(walls, steelDk, vx - 0.26, y0 + 0.72, vz - 0.26, vx + 0.26, y0 + 0.86, vz + 0.26);
+      }
+      // 5) Rooftop wood-stave water tank silhouette on large Ch1 roofs for iconic urban skyline depth
+      if (isCh1 && spanX >= 6.4 && spanZ >= 6.4 && k1 > 0.58) {
+        const wx = ax + 1.35 + k2 * 0.6,
+          wz = bz - 1.35 - k3 * 0.6;
+        if (canPlace(wx - 0.95, wz - 0.95, wx + 0.95, wz + 0.95)) {
+          const woodC = rgb(0x7c5a44),
+            bandC = rgb(0x2e2a40);
+          for (const sx of [-0.52, 0.52])
+            for (const sz of [-0.52, 0.52])
+              aabb(
+                walls,
+                steelDk,
+                wx + sx - 0.08,
+                y0,
+                wz + sz - 0.08,
+                wx + sx + 0.08,
+                y0 + 1.25,
+                wz + sz + 0.08,
+              );
+          aabb(walls, woodC, wx - 0.72, y0 + 1.25, wz - 0.72, wx + 0.72, y0 + 2.85, wz + 0.72);
+          for (const hy of [1.55, 2.05, 2.55])
+            aabb(walls, bandC, wx - 0.76, y0 + hy, wz - 0.76, wx + 0.76, y0 + hy + 0.08, wz + 0.76);
+          aabb(walls, steelDk, wx - 0.82, y0 + 2.85, wz - 0.82, wx + 0.82, y0 + 3.05, wz + 0.82);
+          aabb(walls, steelDk, wx - 0.44, y0 + 3.05, wz - 0.44, wx + 0.44, y0 + 3.45, wz + 0.44);
+        }
+      }
+    };
+
+    // Rooftop mechanical clutter for grid FacadeOverrides: strictly verified per solid roof tile so NOTHING floats!
+    for (let fi = 0; fi < flatRoofs.length; fi++) {
+      const fr = flatRoofs[fi];
+      if (!fr.clutter) continue;
+      if (fr.x1 < cx0 || fr.x0 >= cx1 || fr.z1 < cz0 || fr.z0 >= cz1) continue;
+      const wCol = rgb(fr.wallColor);
+      const boxOnSolidRoof = (x0: number, z0: number, x1: number, z1: number): boolean => {
+        const tx0 = Math.floor(x0 / T),
+          tx1 = Math.floor(x1 / T);
+        const tz0 = Math.floor(z0 / T),
+          tz1 = Math.floor(z1 / T);
+        for (let tz = tz0; tz <= tz1; tz++)
+          for (let tx = tx0; tx <= tx1; tx++) {
+            if (!solidRoofAt(tx, tz, fr.y)) return false;
+            if (roofClutterDone && roofClutterDone[tz * W + tx]) return false;
+            if (roofBusyAt(tx, tz, fr.y)) return false;
+          }
+        return true;
+      };
+      // Sample compact 4x4-tile solid roof blocks inside this chunk overlap
+      const bx0 = Math.max(fr.x0, cx0),
+        bx1 = Math.min(fr.x1, cx1 - 1);
+      const bz0 = Math.max(fr.z0, cz0),
+        bz1 = Math.min(fr.z1, cz1 - 1);
+      for (let tz = bz0; tz <= bz1; tz += 5) {
+        for (let tx = bx0; tx <= bx1; tx += 5) {
+          const ex = Math.min(fr.x1, tx + 3),
+            ez = Math.min(fr.z1, tz + 3);
+          if (ex - tx < 2 || ez - tz < 2) continue;
+          if (!solidRoofAt(tx + 1, tz + 1, fr.y)) continue;
+          emitRoofMechanicals(
+            tx * T + 0.45,
+            tz * T + 0.45,
+            (ex + 1) * T - 0.45,
+            (ez + 1) * T - 0.45,
+            fr.y,
+            wCol,
+            fi * 17 + tx * 31 + tz,
+            boxOnSolidRoof,
+          );
+          if (roofClutterDone) {
+            for (let rz = tz; rz <= ez; rz++)
+              for (let rx = tx; rx <= ex; rx++) roofClutterDone[rz * W + rx] = 1;
+          }
+        }
+      }
+    }
+    // Universal Ch1 dense rooftop mechanical pass across ALL remaining flat building roofs (3x3 blocks, 100% tile-verified!)
+    if (isCh1 && autoRoofY && autoRoofCol && roofClutterDone && roofBusy) {
+      const step = 3;
+      const sx0 = Math.floor(cx0 / step) * step;
+      const sz0 = Math.floor(cz0 / step) * step;
+      for (let tz = sz0; tz < cz1; tz += step) {
+        for (let tx = sx0; tx < cx1; tx += step) {
+          if (tx < cx0 || tz < cz0) continue;
+          const ex = Math.min(W - 1, tx + step - 1),
+            ez = Math.min(H - 1, tz + step - 1);
+          // Pick the first valid roof tile inside this 3x3 cell so narrow 2-3 tile foreground roofs never get skipped!
+          let cc = -1,
+            ry = 0;
+          for (let sz = tz; sz <= ez && cc < 0; sz++) {
+            for (let sx = tx; sx <= ex && cc < 0; sx++) {
+              const idx = sz * W + sx;
+              if (
+                autoRoofY[idx] > 0 &&
+                !roofClutterDone[idx] &&
+                !roofBusyAt(sx, sz, autoRoofY[idx])
+              ) {
+                cc = idx;
+                ry = autoRoofY[idx];
+              }
+            }
+          }
+          if (cc < 0 || ry <= 0) continue;
+          const canPlaceAuto = (x0: number, z0: number, x1: number, z1: number): boolean => {
+            const ax0 = Math.floor(x0 / T),
+              ax1 = Math.floor(x1 / T);
+            const az0 = Math.floor(z0 / T),
+              az1 = Math.floor(z1 / T);
+            for (let z = az0; z <= az1; z++) {
+              for (let x = ax0; x <= ax1; x++) {
+                if (!inb(x, z)) return false;
+                const idx = z * W + x;
+                if (roofClutterDone[idx] || roofBusyAt(x, z, ry)) return false;
+                if (Math.abs(autoRoofY[idx] - ry) > 0.16) return false;
+              }
+            }
+            return true;
+          };
+          emitRoofMechanicals(
+            tx * T + 0.3,
+            tz * T + 0.3,
+            (ex + 1) * T - 0.3,
+            (ez + 1) * T - 0.3,
+            ry,
+            rgb(autoRoofCol[cc]),
+            tx * 41 + tz * 23 + Math.round(ry * 7),
+            canPlaceAuto,
+          );
+        }
+      }
+    }
 
     // Extruded 2D polygon solid buildings (Tier 2 round-corner towers & Tier 3 street-hugging parcels).
     const polyBuildings = def.polyBuildings;
@@ -2845,7 +4050,20 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
 
           const blockedOut = edgeBlocked(e);
           const awn = awningsByEdge?.get(i);
-          const hasFullShop = Boolean(shopCfg && !blockedOut && e.len >= 0.85);
+          const midAx = Math.floor(((e.ax + e.bx) * 0.5 + e.nx * 0.8) / T);
+          const midAz = Math.floor(((e.az + e.bz) * 0.5 + e.nz * 0.8) / T);
+          const alleyEdge =
+            isCh1 &&
+            inb(midAx, midAz) &&
+            AREA_STYLES[
+              area[
+                Math.min(levels - 1, Math.max(0, Math.round(yb / STOREY))) * WH + midAz * W + midAx
+              ]
+            ].name === 'alley';
+          const archEdge = inb(midAx, midAz) && nearArch[midAz * W + midAx] === 1;
+          const hasFullShop = Boolean(
+            shopCfg && !blockedOut && !alleyEdge && !archEdge && e.len >= 0.85,
+          );
 
           // Classical stone pilasters (City Hall / Library / civic wings)
           if (opts.pilasters && !blockedOut && e.len >= 1.6 && h >= 3.2) {
@@ -3003,16 +4221,30 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
                 dInk(du1, 0.06, du1, 2.54, 0.038, 0.014);
                 dBox(mul(col, 0.52), du0 - 0.08, du1 + 0.08, 0.01, 0.1, 0.01, 0.24);
               } else {
-                // Warm glowing display window + lower display-shelf shadow + lit transom + mullions
-                dLit(glassCol, bu0, bu1, 0.58, 2.18, 0.028);
-                dLit(mul(glassCol, 0.76), bu0, bu1, 0.58, 0.92, 0.033);
-                dLit(mix3(glassCol, WHITE, 0.18), bu0, bu1, 2.24, 2.54, 0.03);
+                // Depth-layered display window (warm interior glow + darker lower display-counter shadow + top blind valance + glazing mullions)
+                // so large eye-level yellow storefronts (`a2_08`, `a2_47`–`48`) never read as flat opaque yellow paper!
+                const dimBay = hash2(seed + i * 7 + bi * 13, 89) < 0.28;
+                const paneC = dimBay ? rgb(0x2a2748) : mul(glassCol, 0.72);
+                dLit(paneC, bu0, bu1, 0.58, 2.18, 0.028);
+                dLit(dimBay ? rgb(0x1f1c36) : mul(glassCol, 0.44), bu0, bu1, 0.58, 1.02, 0.033);
+                dLit(dimBay ? rgb(0x3a3760) : mul(col, 0.46), bu0, bu1, 1.86, 2.18, 0.033);
+                // Horizontal display shelf bar + warm specular highlight strip
+                dInk(bu0, 1.02, bu1, 1.02, 0.038, 0.011);
+                dInk(bu0, 1.86, bu1, 1.86, 0.038, 0.011);
+                dLit(
+                  dimBay ? rgb(0x3d3b66) : mix3(glassCol, WHITE, 0.14),
+                  bu0,
+                  bu1,
+                  2.24,
+                  2.54,
+                  0.03,
+                );
                 dInk(bu0, 0.58, bu1, 0.58, 0.038, 0.014);
                 dInk(bu0, 2.2, bu1, 2.2, 0.038, 0.014);
                 dInk(bu0, 2.54, bu1, 2.54, 0.038, 0.014);
                 dInk(bu0, 0.58, bu0, 2.54, 0.038, 0.014);
                 dInk(bu1, 0.58, bu1, 2.54, 0.038, 0.014);
-                if (bu1 - bu0 >= 1.25) {
+                if (bu1 - bu0 >= 1.1) {
                   const mid = (bu0 + bu1) * 0.5;
                   dInk(mid, 0.58, mid, 2.54, 0.038, 0.012);
                 }
@@ -3030,7 +4262,15 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
                 k: 0.38,
               });
             }
-          } else if (drawGroundShop && awn && !blockedOut && e.len >= 1.3 && h >= 3.6) {
+          } else if (
+            drawGroundShop &&
+            awn &&
+            !blockedOut &&
+            !alleyEdge &&
+            !archEdge &&
+            e.len >= 1.3 &&
+            h >= 3.6
+          ) {
             // Designated corner awning (upgraded with warm glowing display window + transom + mullions!)
             const depth = awn.depth ?? 0.85;
             const ya = 3.0,
@@ -3058,6 +4298,30 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
               );
               dRect(mul(sc, 0.9), su0, su1, ybA - 0.2, ybA, depth);
             }
+            // Bolted dark-iron wall header bar, solid triangular side gussets & steel underside brackets (never reads as a floating blade!)
+            dBox(rgb(0x28253a), uPad, e.len - uPad, ya - 0.05, ya + 0.08, 0, 0.08);
+            dBox(rgb(0x28253a), uPad + 0.02, uPad + 0.1, ybA - 0.24, ybA + 0.02, 0, depth * 0.85);
+            dBox(
+              rgb(0x28253a),
+              e.len - uPad - 0.1,
+              e.len - uPad - 0.02,
+              ybA - 0.24,
+              ybA + 0.02,
+              0,
+              depth * 0.85,
+            );
+            poly(
+              walls,
+              [P(uPad, ya, 0.02), P(uPad, ybA, 0.02), P(uPad, ybA, depth)],
+              [-e.tx, 0, -e.tz],
+              mul(rgb(awn.color), 0.72),
+            );
+            poly(
+              walls,
+              [P(e.len - uPad, ya, 0.02), P(e.len - uPad, ybA, depth), P(e.len - uPad, ybA, 0.02)],
+              [e.tx, 0, e.tz],
+              mul(rgb(awn.color), 0.72),
+            );
             dInk(uPad, ybA - 0.2, e.len - uPad, ybA - 0.2, depth, 0.015);
             dInk(uPad, ybA, e.len - uPad, ybA, depth, 0.012);
             const dw = Math.min(awn.door ? 1.15 : 1.48, span * (awn.door ? 0.62 : 0.8));
@@ -3485,15 +4749,31 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
           }
         }
 
-        // Sloped dark-slate Mansard roof with projecting dormer windows
+        // Sloped dark-slate Mansard roof with projecting dormer windows, crisp eaves cornice & crowned upper deck clutter
         if (pb.roofKind === 'mansard') {
-          const inner = insetPoly2D(ptsM, 1.4) ?? insetPoly2D(ptsM, 1.0) ?? insetPoly2D(ptsM, 0.65);
+          let mMinX = Infinity,
+            mMaxX = -Infinity,
+            mMinZ = Infinity,
+            mMaxZ = -Infinity;
+          for (const [px, pz] of ptsM) {
+            if (px < mMinX) mMinX = px;
+            if (px > mMaxX) mMaxX = px;
+            if (pz < mMinZ) mMinZ = pz;
+            if (pz > mMaxZ) mMaxZ = pz;
+          }
+          const minSpan = Math.min(mMaxX - mMinX, mMaxZ - mMinZ);
+          const prefInset = Math.min(2.8, Math.max(1.4, minSpan * 0.18));
+          const inner =
+            insetPoly2D(ptsM, prefInset) ??
+            insetPoly2D(ptsM, 1.4) ??
+            insetPoly2D(ptsM, 1.0) ??
+            insetPoly2D(ptsM, 0.65);
           if (inner && inner.length === ptsM.length) {
-            const yBase = yb + pb.height + 0.02;
-            const manH = Math.min(2.6, Math.max(1.8, pb.height * 0.25));
+            const yBase = yb + pb.height - 0.02;
+            const manH = Math.min(3.2, Math.max(2.1, pb.height * 0.28));
             const yTop = yBase + manH;
-            const slateA = rgb(pb.roofColor ?? 0x343a54);
-            const slateB = mul(slateA, 0.86);
+            const slateA = rgb(pb.roofColor ?? 0x3b4464);
+            const slateB = mul(slateA, 0.84);
             const dormWall = mix3(col, WHITE, 0.22);
             const nm = ptsM.length;
             for (let s = 0; s < nm; s++) {
@@ -3645,7 +4925,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
                 }
               }
             }
-            // Flat deck cap at top of mansard
+            // Flat deck cap at top of mansard + upper cornice rim + central skylight/HVAC clutter (never a bare dark slab!)
             const deckTris = earclip2D(inner);
             for (let t = 0; t < deckTris.length; t += 3) {
               const a = inner[deckTris[t]],
@@ -3659,8 +4939,40 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
                   [c[0], yTop, c[1]],
                 ],
                 [0, 1, 0],
-                mul(slateA, 0.9),
+                mul(slateA, 0.94),
               );
+            }
+            const deckInner = insetPoly2D(inner, 0.7);
+            if (deckInner) {
+              let dx0 = Infinity,
+                dz0 = Infinity,
+                dx1 = -Infinity,
+                dz1 = -Infinity;
+              for (const [px, pz] of deckInner) {
+                if (px < dx0) dx0 = px;
+                if (px > dx1) dx1 = px;
+                if (pz < dz0) dz0 = pz;
+                if (pz > dz1) dz1 = pz;
+              }
+              const stepM = 7.0;
+              for (let czM = dz0; czM < dz1 - 1.2; czM += stepM) {
+                for (let cxM = dx0; cxM < dx1 - 1.2; cxM += stepM) {
+                  emitRoofMechanicals(
+                    cxM,
+                    czM,
+                    Math.min(dx1, cxM + stepM - 0.5),
+                    Math.min(dz1, czM + stepM - 0.5),
+                    yTop,
+                    col,
+                    idx * 83 + Math.round(cxM * 5 + czM * 3),
+                    (x0, z0, x1, z1) =>
+                      pointInPoly(x0, z0, deckInner) &&
+                      pointInPoly(x1, z0, deckInner) &&
+                      pointInPoly(x1, z1, deckInner) &&
+                      pointInPoly(x0, z1, deckInner),
+                  );
+                }
+              }
             }
           }
         }
@@ -3916,7 +5228,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
           b1 += EAVE;
           const spanB = b1 - b0;
           const rise = Math.max(1.6, Math.min(3.8, spanB * 0.24));
-          const y0 = yb + pb.height + 0.03;
+          const y0 = yb + pb.height - 0.03;
           const y1 = y0 + rise;
           const bm = (b0 + b1) * 0.5;
           const half = spanB * 0.5;
@@ -3975,6 +5287,508 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
             chY1 + 0.14,
             chZ + 0.38,
           );
+        }
+
+        // Civic Dome (City Hall centerpiece): balustrade + octagonal drum with lit arched clerestory + ribbed verdigris cupola + glowing lantern spire
+        if (pb.roofKind === 'civic_dome') {
+          let cx = 0,
+            cz = 0;
+          for (const [px, pz] of ptsM) {
+            cx += px;
+            cz += pz;
+          }
+          cx /= ptsM.length;
+          cz /= ptsM.length;
+          let minEdgeD = Infinity;
+          for (let s = 0; s < ptsM.length; s++) {
+            const [ax, az] = ptsM[s],
+              [bx, bz] = ptsM[(s + 1) % ptsM.length];
+            const dx = bx - ax,
+              dz = bz - az,
+              l = Math.hypot(dx, dz) || 1;
+            const d = Math.abs((cx - ax) * dz - (cz - az) * dx) / l;
+            if (d < minEdgeD) minEdgeD = d;
+          }
+          const R = Math.max(2.2, Math.min(6.0, minEdgeD * 0.72));
+          const y0 = yb + pb.height + 0.02;
+          const stone = mix3(col, WHITE, 0.24);
+          const stoneLt = mix3(col, WHITE, 0.42);
+          const copper = rgb(pb.roofColor ?? 0x4b8783);
+          const copperHi = mix3(copper, WHITE, 0.18);
+          const warmPane = dim(rgb(0xffe6a6), 0.2);
+
+          // 1) Perimeter limestone roof balustrade around main roof
+          const bH = 0.56;
+          for (let s = 0; s < ptsM.length; s++) {
+            const [ax, az] = ptsM[s],
+              [bx, bz] = ptsM[(s + 1) % ptsM.length];
+            const dx = bx - ax,
+              dz = bz - az,
+              elen = Math.hypot(dx, dz);
+            if (elen < 0.3) continue;
+            const nx = dz / elen,
+              nz = -dx / elen;
+            const inOff = 0.28;
+            poly(
+              walls,
+              [
+                [bx, y0, bz],
+                [ax, y0, az],
+                [ax, y0 + bH, az],
+                [bx, y0 + bH, bz],
+              ],
+              [nx, 0, nz],
+              stone,
+            );
+            poly(
+              walls,
+              [
+                [ax - nx * inOff, y0, az - nz * inOff],
+                [bx - nx * inOff, y0, bz - nz * inOff],
+                [bx - nx * inOff, y0 + bH, bz - nz * inOff],
+                [ax - nx * inOff, y0 + bH, az - nz * inOff],
+              ],
+              [-nx, 0, -nz],
+              mul(stone, 0.85),
+            );
+            poly(
+              walls,
+              [
+                [bx, y0 + bH, bz],
+                [ax, y0 + bH, az],
+                [ax - nx * inOff, y0 + bH, az - nz * inOff],
+                [bx - nx * inOff, y0 + bH, bz - nz * inOff],
+              ],
+              [0, 1, 0],
+              stoneLt,
+            );
+            slant(ink, ax, y0 + bH, az, bx, y0 + bH, bz, 0.022);
+          }
+
+          // Helper for octagonal ring vertices
+          const octRing = (rad: number, yy: number): [number, number, number][] =>
+            Array.from({ length: 8 }, (_, k) => {
+              const a = (k * Math.PI) / 4 + Math.PI / 8;
+              return [cx + Math.cos(a) * rad, yy, cz + Math.sin(a) * rad];
+            });
+          const emitFrustum = (
+            rBot: number,
+            yBot: number,
+            rTop: number,
+            yTop: number,
+            cA: V3,
+            cB: V3,
+            ribs = false,
+            litWin = false,
+          ) => {
+            const p0 = octRing(rBot, yBot),
+              p1 = octRing(rTop, yTop);
+            const slope = Math.hypot(yTop - yBot, rBot - rTop) || 1;
+            const ny = (rBot - rTop) / slope,
+              nr = (yTop - yBot) / slope;
+            for (let k = 0; k < 8; k++) {
+              const a0 = p0[k],
+                b0 = p0[(k + 1) % 8];
+              const a1 = p1[k],
+                b1 = p1[(k + 1) % 8];
+              const ma = ((k + 0.5) * Math.PI) / 4 + Math.PI / 8;
+              const nx = Math.cos(ma),
+                nz = Math.sin(ma);
+              poly(walls, [b0, a0, a1, b1], [nx * nr, ny, nz * nr], k % 2 ? cA : cB);
+              if (ribs) slant(ink, a0[0], a0[1], a0[2], a1[0], a1[1], a1[2], 0.022);
+              if (litWin) {
+                const mx0 = (a0[0] + b0[0]) * 0.5,
+                  mz0 = (a0[2] + b0[2]) * 0.5;
+                const tx = -nz,
+                  tz = nx;
+                const fw = Math.hypot(b0[0] - a0[0], b0[2] - a0[2]) * 0.28;
+                const wy0 = yBot + (yTop - yBot) * 0.2,
+                  wy1 = yBot + (yTop - yBot) * 0.82;
+                const o = 0.04;
+                quad(flat, warmPane, null, [
+                  mx0 + tx * fw + nx * o,
+                  wy0,
+                  mz0 + tz * fw + nz * o,
+                  mx0 - tx * fw + nx * o,
+                  wy0,
+                  mz0 - tz * fw + nz * o,
+                  mx0 - tx * fw + nx * o,
+                  wy1,
+                  mz0 - tz * fw + nz * o,
+                  mx0 + tx * fw + nx * o,
+                  wy1,
+                  mz0 + tz * fw + nz * o,
+                ]);
+              }
+            }
+          };
+
+          // 2) Stepped square stone plinth + octagonal drum with glowing clerestory windows + cornice ring
+          const plH = 1.05;
+          aabb(
+            walls,
+            stone,
+            cx - R * 1.02,
+            y0,
+            cz - R * 1.02,
+            cx + R * 1.02,
+            y0 + plH,
+            cz + R * 1.02,
+          );
+          aabb(
+            walls,
+            stoneLt,
+            cx - R * 1.08,
+            y0 + plH - 0.14,
+            cz - R * 1.08,
+            cx + R * 1.08,
+            y0 + plH + 0.06,
+            cz + R * 1.08,
+          );
+          const drumY0 = y0 + plH + 0.06;
+          const drumH = Math.max(2.3, R * 0.62);
+          emitFrustum(
+            R * 0.86,
+            drumY0,
+            R * 0.86,
+            drumY0 + drumH,
+            stone,
+            mul(stone, 0.9),
+            true,
+            true,
+          );
+          // Drum cornice band
+          const corY0 = drumY0 + drumH;
+          emitFrustum(R * 0.93, corY0, R * 0.93, corY0 + 0.3, stoneLt, stone, false, false);
+          // 3) Ribbed 2-tier copper-verdigris cupola dome
+          const dY0 = corY0 + 0.3;
+          const dH1 = R * 0.52;
+          const dH2 = R * 0.36;
+          emitFrustum(R * 0.84, dY0, R * 0.58, dY0 + dH1, copperHi, copper, true, false);
+          emitFrustum(
+            R * 0.58,
+            dY0 + dH1,
+            R * 0.26,
+            dY0 + dH1 + dH2,
+            copperHi,
+            mul(copper, 0.9),
+            true,
+            false,
+          );
+          // 4) Glowing octagonal lantern cupola + spire finial + warm civic skyline halo
+          const lanY0 = dY0 + dH1 + dH2;
+          const lanH = 1.45;
+          emitFrustum(R * 0.26, lanY0, R * 0.26, lanY0 + lanH, stoneLt, stone, true, true);
+          emitFrustum(
+            R * 0.3,
+            lanY0 + lanH,
+            0.06,
+            lanY0 + lanH + 1.05,
+            copperHi,
+            copper,
+            true,
+            false,
+          );
+          beam(ink, cx, lanY0 + lanH + 1.05, cz, cx, lanY0 + lanH + 2.45, cz, 0.045);
+          glows.push({
+            x: cx,
+            y: lanY0 + lanH * 0.55,
+            z: cz,
+            size: 5.2,
+            color: 0xffdf96,
+            k: 0.7 * (0.35 + 0.65 * night),
+          });
+        }
+
+        // Four-sided Pitched Hip roof aligned to polygon OBB + brick chimney
+        if (pb.roofKind === 'pitched_hip') {
+          let bestLen = 0,
+            ux = 1,
+            uz = 0;
+          for (let s = 0; s < ptsM.length; s++) {
+            const [ax, az] = ptsM[s],
+              [bx, bz] = ptsM[(s + 1) % ptsM.length];
+            const l = Math.hypot(bx - ax, bz - az);
+            if (l > bestLen) {
+              bestLen = l;
+              ux = (bx - ax) / l;
+              uz = (bz - az) / l;
+            }
+          }
+          const vx = -uz,
+            vz = ux;
+          let a0 = Infinity,
+            a1 = -Infinity,
+            b0 = Infinity,
+            b1 = -Infinity;
+          for (const [px, pz] of ptsM) {
+            const pa = px * ux + pz * uz,
+              pb2 = px * vx + pz * vz;
+            if (pa < a0) a0 = pa;
+            if (pa > a1) a1 = pa;
+            if (pb2 < b0) b0 = pb2;
+            if (pb2 > b1) b1 = pb2;
+          }
+          const EAVE = 0.36;
+          a0 -= EAVE;
+          a1 += EAVE;
+          b0 -= EAVE;
+          b1 += EAVE;
+          const spanB = b1 - b0,
+            half = spanB * 0.5;
+          const rise = Math.max(1.6, Math.min(3.6, spanB * 0.25));
+          const hipInset = Math.min(half * 0.92, (a1 - a0) * 0.34);
+          const ra0 = a0 + hipInset,
+            ra1 = a1 - hipInset,
+            bm = (b0 + b1) * 0.5;
+          const y0 = yb + pb.height - 0.03,
+            y1 = y0 + rise;
+          const sl = Math.hypot(half, rise);
+          const slEnd = Math.hypot(hipInset || 1, rise);
+          const G = (a: number, y: number, b: number): [number, number, number] => [
+            a * ux + b * vx,
+            y,
+            a * uz + b * vz,
+          ];
+          const rc = rgb(pb.roofColor ?? 0x5c4a6a),
+            eaveCol = mul(rc, 0.82);
+          for (const sd of [-1, 1]) {
+            const be = sd < 0 ? b0 : b1;
+            const nSlope: V3 = [(sd * vx * rise) / sl, half / sl, (sd * vz * rise) / sl];
+            poly(walls, [G(a0, y0, be), G(a1, y0, be), G(ra1, y1, bm), G(ra0, y1, bm)], nSlope, [
+              eaveCol,
+              eaveCol,
+              rc,
+              rc,
+            ]);
+            slant(ink, ...G(a0, y0, be), ...G(a1, y0, be), 0.024);
+            const ae = sd < 0 ? a0 : a1,
+              ra = sd < 0 ? ra0 : ra1;
+            const nEnd: V3 = [(sd * ux * rise) / slEnd, hipInset / slEnd, (sd * uz * rise) / slEnd];
+            poly(walls, [G(ae, y0, b0), G(ae, y0, b1), G(ra, y1, bm)], nEnd, [
+              eaveCol,
+              eaveCol,
+              rc,
+            ]);
+            slant(ink, ...G(ae, y0, b0), ...G(ae, y0, b1), 0.022);
+            slant(ink, ...G(ae, y0, b0), ...G(ra, y1, bm), 0.024);
+            slant(ink, ...G(ae, y0, b1), ...G(ra, y1, bm), 0.024);
+          }
+          poly(
+            walls,
+            [G(a0, y0, b0), G(a1, y0, b0), G(a1, y0, b1), G(a0, y0, b1)],
+            [0, -1, 0],
+            mul(rc, 0.55),
+          );
+          if (ra1 - ra0 > 0.1) slant(ink, ...G(ra0, y1, bm), ...G(ra1, y1, bm), 0.028);
+        }
+
+        // Industrial Sawtooth monitor roof (Depot / Freight / Warehouse bays with glowing clerestory panes)
+        if (pb.roofKind === 'sawtooth') {
+          let bestLen = 0,
+            ux = 1,
+            uz = 0;
+          for (let s = 0; s < ptsM.length; s++) {
+            const [ax, az] = ptsM[s],
+              [bx, bz] = ptsM[(s + 1) % ptsM.length];
+            const l = Math.hypot(bx - ax, bz - az);
+            if (l > bestLen) {
+              bestLen = l;
+              ux = (bx - ax) / l;
+              uz = (bz - az) / l;
+            }
+          }
+          const vx = -uz,
+            vz = ux;
+          let a0 = Infinity,
+            a1 = -Infinity,
+            b0 = Infinity,
+            b1 = -Infinity;
+          for (const [px, pz] of ptsM) {
+            const pa = px * ux + pz * uz,
+              pb2 = px * vx + pz * vz;
+            if (pa < a0) a0 = pa;
+            if (pa > a1) a1 = pa;
+            if (pb2 < b0) b0 = pb2;
+            if (pb2 > b1) b1 = pb2;
+          }
+          const bays = Math.max(2, Math.min(6, Math.round((a1 - a0) / 4.2)));
+          const bayLen = (a1 - a0) / bays;
+          const rise = Math.max(1.2, Math.min(2.4, bayLen * 0.45));
+          const y0 = yb + pb.height + 0.02,
+            y1 = y0 + rise;
+          const G = (a: number, y: number, b: number): [number, number, number] => [
+            a * ux + b * vx,
+            y,
+            a * uz + b * vz,
+          ];
+          const rc = rgb(pb.roofColor ?? 0x454a62);
+          const cheekCol = mix3(col, WHITE, 0.08);
+          // Moonlit dark steel-indigo factory clerestory glazing with mullions (eliminates solid neon-yellow wedge `a2_59`!)
+          const glassDark = rgb(0x283254);
+          const glassWarm = dim(rgb(0xd8b472), 0.16);
+          const backSl = Math.hypot(bayLen * 0.86, rise);
+          for (let bi = 0; bi < bays; bi++) {
+            const sa = a0 + bi * bayLen;
+            const sb = sa + bayLen;
+            const peak = sa + bayLen * 0.14;
+            // Steep front clerestory wall + mullioned night-factory monitor window panes
+            poly(
+              walls,
+              [G(sa, y0, b0), G(sa, y0, b1), G(peak, y1, b1), G(peak, y1, b0)],
+              [-ux, 0.15, -uz],
+              mul(rc, 0.72),
+            );
+            const gLo = y0 + rise * 0.2,
+              gHi = y0 + rise * 0.82;
+            const gaLo = sa + (peak - sa) * 0.2 - 0.04,
+              gaHi = sa + (peak - sa) * 0.82 - 0.04;
+            const panes = Math.max(2, Math.round((b1 - b0 - 0.7) / 2.2));
+            const pSpan = (b1 - b0 - 0.7) / panes;
+            for (let pi = 0; pi < panes; pi++) {
+              const pb0 = b0 + 0.35 + pi * pSpan + 0.08;
+              const pb1 = b0 + 0.35 + (pi + 1) * pSpan - 0.08;
+              const litP = hash2(idx * 17 + bi * 7 + pi * 5, 43) < 0.2 * night;
+              quad(flat, litP ? glassWarm : glassDark, null, [
+                ...G(gaLo, gLo, pb0),
+                ...G(gaLo, gLo, pb1),
+                ...G(gaHi, gHi, pb1),
+                ...G(gaHi, gHi, pb0),
+              ]);
+            }
+            // Gentle corrugated back slope
+            poly(
+              walls,
+              [G(peak, y1, b0), G(peak, y1, b1), G(sb, y0, b1), G(sb, y0, b0)],
+              [(ux * rise) / backSl, (bayLen * 0.86) / backSl, (uz * rise) / backSl],
+              [rc, rc, mul(rc, 0.84), mul(rc, 0.84)],
+            );
+            // Triangular end cheeks on b0 and b1
+            poly(walls, [G(sa, y0, b0), G(peak, y1, b0), G(sb, y0, b0)], [-vx, 0, -vz], cheekCol);
+            poly(
+              walls,
+              [G(sb, y0, b1), G(peak, y1, b1), G(sa, y0, b1)],
+              [vx, 0, vz],
+              mul(cheekCol, 0.9),
+            );
+            slant(ink, ...G(peak, y1, b0), ...G(peak, y1, b1), 0.024);
+            slant(ink, ...G(sa, y0, b0), ...G(peak, y1, b0), 0.018);
+            slant(ink, ...G(peak, y1, b0), ...G(sb, y0, b0), 0.018);
+            slant(ink, ...G(sa, y0, b1), ...G(peak, y1, b1), 0.018);
+            slant(ink, ...G(peak, y1, b1), ...G(sb, y0, b1), 0.018);
+          }
+        }
+
+        // Coping parapet & dense multi-block rooftop mechanical clutter on ALL flat/stepped Ch1 PolyBuildings
+        // (eliminates 90% bare foreground flat trays in aerials across Acts 1–4!).
+        const isFlatPoly = !pb.roofKind || pb.roofKind === 'flat' || pb.roofKind === 'stepped';
+        const doParapet = pb.parapet || (isCh1 && isFlatPoly);
+        const doClutter = pb.roofClutter || (isCh1 && isFlatPoly);
+        if (isFlatPoly && (doParapet || doClutter)) {
+          const topY = polyRoofTopY(pb);
+          const topPts =
+            pb.roofKind === 'stepped'
+              ? (insetPoly2D(ptsM, (pb.stepInset ?? 0.75) * T) ?? ptsM)
+              : ptsM;
+          if (doParapet) {
+            const pH = pb.parapet ? 0.44 : 0.34,
+              inOff = 0.26,
+              cap = mix3(col, WHITE, 0.34);
+            const y0 = topY + 0.015;
+            for (let s = 0; s < topPts.length; s++) {
+              const [ax, az] = topPts[s],
+                [bx, bz] = topPts[(s + 1) % topPts.length];
+              const dx = bx - ax,
+                dz = bz - az,
+                elen = Math.hypot(dx, dz);
+              if (elen < 0.25) continue;
+              const nx = dz / elen,
+                nz = -dx / elen;
+              poly(
+                walls,
+                [
+                  [bx, y0, bz],
+                  [ax, y0, az],
+                  [ax, y0 + pH, az],
+                  [bx, y0 + pH, bz],
+                ],
+                [nx, 0, nz],
+                col,
+              );
+              poly(
+                walls,
+                [
+                  [ax - nx * inOff, y0, az - nz * inOff],
+                  [bx - nx * inOff, y0, bz - nz * inOff],
+                  [bx - nx * inOff, y0 + pH, bz - nz * inOff],
+                  [ax - nx * inOff, y0 + pH, az - nz * inOff],
+                ],
+                [-nx, 0, -nz],
+                mul(col, 0.82),
+              );
+              poly(
+                walls,
+                [
+                  [bx, y0 + pH, bz],
+                  [ax, y0 + pH, az],
+                  [ax - nx * inOff, y0 + pH, az - nz * inOff],
+                  [bx - nx * inOff, y0 + pH, bz - nz * inOff],
+                ],
+                [0, 1, 0],
+                cap,
+              );
+              slant(ink, ax, y0 + pH, az, bx, y0 + pH, bz, 0.02);
+            }
+          }
+          if (doClutter) {
+            const inner = insetPoly2D(topPts, 0.9);
+            if (inner) {
+              let ix0 = Infinity,
+                iz0 = Infinity,
+                ix1 = -Infinity,
+                iz1 = -Infinity;
+              for (const [px, pz] of inner) {
+                if (px < ix0) ix0 = px;
+                if (px > ix1) ix1 = px;
+                if (pz < iz0) iz0 = pz;
+                if (pz > iz1) iz1 = pz;
+              }
+              const stepM = 7.2;
+              const canPlacePoly = (x0: number, z0: number, x1: number, z1: number): boolean => {
+                if (
+                  !pointInPoly(x0, z0, inner) ||
+                  !pointInPoly(x1, z0, inner) ||
+                  !pointInPoly(x1, z1, inner) ||
+                  !pointInPoly(x0, z1, inner)
+                )
+                  return false;
+                if (roofBusy) {
+                  const tx0 = Math.floor(x0 / T),
+                    tx1 = Math.floor(x1 / T),
+                    tz0 = Math.floor(z0 / T),
+                    tz1 = Math.floor(z1 / T);
+                  for (let tz = tz0; tz <= tz1; tz++)
+                    for (let tx = tx0; tx <= tx1; tx++)
+                      if (inb(tx, tz) && roofBusyAt(tx, tz, topY)) return false;
+                }
+                return true;
+              };
+              for (let czM = iz0; czM < iz1 - 1.2; czM += stepM) {
+                for (let cxM = ix0; cxM < ix1 - 1.2; cxM += stepM) {
+                  emitRoofMechanicals(
+                    cxM,
+                    czM,
+                    Math.min(ix1, cxM + stepM - 0.5),
+                    Math.min(iz1, czM + stepM - 0.5),
+                    topY,
+                    col,
+                    idx * 97 + Math.round(cxM * 7 + czM * 11),
+                    canPlacePoly,
+                  );
+                }
+              }
+            }
+          }
         }
       };
 

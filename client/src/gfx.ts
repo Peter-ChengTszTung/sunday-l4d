@@ -372,9 +372,9 @@ const glowFS = /* glsl */ `
   void main(void) {
     float r = clamp(length(vQ), 0.0, 1.0), k = 1.0 - r;
     float f = clamp((distance(vW, view_position) - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0);
-    // Soft falloff plus one faint flat ring, so it still reads as drawn rather than blurred.
+    // Soft falloff plus one faint flat ring, so it still reads as drawn rather than blurred; reaches 0 smoothly in distance fog.
     float a = k * k * 0.6 + 0.1 * step(r, 0.45);
-    gl_FragColor = vec4(vC * a * uAlpha * (1.0 - 0.8 * f), 1.0);
+    gl_FragColor = vec4(vC * a * uAlpha * (1.0 - smoothstep(0.15, 0.95, f)), 1.0);
   }`;
 export function makeGlow(alpha = 1): pc.ShaderMaterial {
   const m = new pc.ShaderMaterial({
@@ -392,7 +392,7 @@ export function makeGlow(alpha = 1): pc.ShaderMaterial {
 }
 
 export interface ToonOpts {
-  fog?: boolean;
+  fog?: boolean | number;
   torch?: boolean;
   tex?: pc.Texture;
 }
@@ -405,7 +405,7 @@ export function makeToon(o: ToonOpts = {}): pc.ShaderMaterial {
     fragmentGLSL: toonFS(uv),
   });
   m.setParameter('uTint', [1, 1, 1]);
-  m.setParameter('uFogOn', o.fog === false ? 0 : 1);
+  m.setParameter('uFogOn', o.fog === false ? 0 : typeof o.fog === 'number' ? o.fog : 1);
   m.setParameter('uTorchUse', o.torch === false ? 0 : 1);
   m.setParameter('uCeil', 0);
   if (o.tex) m.setParameter('uTex', o.tex);
@@ -417,7 +417,7 @@ export interface UnlitOpts {
   color?: number;
   alpha?: number;
   blend?: 'normal' | 'add';
-  fog?: boolean;
+  fog?: boolean | number;
   depthTest?: boolean;
   depthWrite?: boolean;
   cull?: 'back' | 'front' | 'none';
@@ -440,7 +440,7 @@ export function makeUnlit(o: UnlitOpts = {}): pc.ShaderMaterial {
   });
   m.setParameter('uTint', rgb(o.color ?? 0xffffff));
   m.setParameter('uAlpha', o.alpha ?? 1);
-  m.setParameter('uFogOn', o.fog === false ? 0 : 1);
+  m.setParameter('uFogOn', o.fog === false ? 0 : typeof o.fog === 'number' ? o.fog : 1);
   if (o.tex) m.setParameter('uTex', o.tex);
   if (o.blend) {
     m.blendType = o.blend === 'add' ? pc.BLEND_ADDITIVE : pc.BLEND_NORMAL;

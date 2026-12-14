@@ -1015,6 +1015,49 @@ export function validateChapter(L: Level): ChapterReport {
     }
     if (!bottom) warnings.push(`${what}: no floor before its low end`);
     if (all[L.node(r.x0, r.z0, r.lv)] >= INF) warnings.push(`${what} can never be reached`);
+    // Structural sanity for floor-connection tiles:
+    // - Ladders should lean against a solid wall/column on `r.lv` (never dangle in open air/floor).
+    // - Vehicular `garage_ramp` flights should span >= 4 tiles for a realistic drive grade.
+    if (r.ladder) {
+      const leanX = r.x0 + dx,
+        leanZ = r.z0 + dz;
+      if (L.inBounds(leanX, leanZ)) {
+        const ln = L.node(leanX, leanZ, r.lv);
+        if (!def.solid[ln] || def.air[ln]) {
+          warnings.push(
+            `${what}: leans against open floor/air at (${leanX},${leanZ}) on storey ${r.lv} — back ladders with a solid wall or support column`,
+          );
+        }
+      }
+    } else if (r.style === 'garage_ramp') {
+      const len = dx ? r.x1 - r.x0 + 1 : r.z1 - r.z0 + 1;
+      if (len < 4) {
+        warnings.push(
+          `${what}: garage_ramp is only ${len} tile(s) long (use >= 4 tiles for a realistic vehicle grade)`,
+        );
+      }
+    }
+  }
+  // Underpass zones on multi-storey maps should be capped overhead (not left open to sky on lv + 1).
+  if (L.levels > 1 && def.areaOverrides) {
+    for (const o of def.areaOverrides) {
+      if (o.style !== 'underpass' || o.lv + 1 >= L.levels) continue;
+      let walk = 0,
+        openSky = 0;
+      for (let z = Math.max(0, o.z0); z <= Math.min(H - 1, o.z1); z++) {
+        for (let x = Math.max(0, o.x0); x <= Math.min(W - 1, o.x1); x++) {
+          const n = L.node(x, z, o.lv);
+          if (def.solid[n] || def.floor[n] === F.NONE) continue;
+          walk++;
+          if (def.air[L.node(x, z, o.lv + 1)]) openSky++;
+        }
+      }
+      if (walk > 0 && openSky > walk * 0.25) {
+        warnings.push(
+          `underpass zone (${o.x0},${o.z0})-(${o.x1},${o.z1}) lv${o.lv} has ${openSky}/${walk} walkable tiles open to sky on storey ${o.lv + 1}`,
+        );
+      }
+    }
   }
   // Upper storeys: count walkable floor per storey (a storey with none is a mistake).
   for (let k = 1; k < L.levels; k++) {

@@ -1019,6 +1019,162 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
         color: '$roof',
         outline: 'box',
       },
+      // External structural steel frame ribs, canvas seam battens, screened side/rear windows & Guard/Med insignia
+      // so the tents read richly from ALL 360° (Garage Roof Ramp 2 rear/side view `a1_50`, `53`, `60`!)
+      {
+        kind: 'box',
+        at: [0, 1.03, 1.62],
+        size: [0.1, 2.04, 0.06],
+        color: '$trim',
+      },
+      {
+        kind: 'box',
+        at: [1.32, 1.03, 1.62],
+        size: [0.1, 2.04, 0.06],
+        color: '$trim',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0, 1.98, 1.63],
+        size: [5.14, 0.14, 0.08],
+        color: '$trim',
+      },
+      {
+        kind: 'box',
+        at: [0, 0.14, 1.63],
+        size: [5.14, 0.24, 0.08],
+        color: '$trim',
+      },
+      // Screened rear blackout tent windows with warm glowing interior + rolled canvas rain valances
+      {
+        kind: 'box',
+        at: [0.66, 1.24, 1.62],
+        size: [0.84, 0.62, 0.05],
+        color: DK,
+        mirrorX: true,
+      },
+      {
+        kind: 'glow',
+        at: [0.66, 1.24, 1.645],
+        size: [0.7, 0.48, 0.02],
+        color: '$lamp',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0.66, 1.59, 1.65],
+        size: [0.92, 0.12, 0.1],
+        color: '$trim',
+        mirrorX: true,
+      },
+      // High-visibility Guard medical cross badge on rear flank + gold/crimson chevron band on both side walls
+      {
+        kind: 'box',
+        at: [-1.88, 1.24, 1.62],
+        size: [0.64, 0.64, 0.04],
+        color: CREAM,
+      },
+      {
+        kind: 'box',
+        at: [-1.88, 1.24, 1.645],
+        size: [0.46, 0.14, 0.02],
+        color: 0xe8413c,
+      },
+      {
+        kind: 'box',
+        at: [-1.88, 1.24, 1.645],
+        size: [0.14, 0.46, 0.02],
+        color: 0xe8413c,
+      },
+      // Side-wall vertical frame battens, screened glowing side window & rolled valance on BOTH +-X flanks
+      {
+        kind: 'box',
+        at: [2.63, 1.03, 0.84],
+        size: [0.06, 2.04, 0.1],
+        color: '$trim',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [2.63, 1.03, -0.84],
+        size: [0.06, 2.04, 0.1],
+        color: '$trim',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [2.63, 1.24, 0],
+        size: [0.06, 0.64, 1.08],
+        color: DK,
+        mirrorX: true,
+      },
+      {
+        kind: 'glow',
+        at: [2.66, 1.24, 0],
+        size: [0.02, 0.5, 0.94],
+        color: '$lamp',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [2.67, 1.6, 0],
+        size: [0.12, 0.12, 1.18],
+        color: '$trim',
+        mirrorX: true,
+      },
+      // Side medical/evac badge + bold ridge cap & roof cross-ribs visible from elevated/aerial cameras (`a1_60`)
+      {
+        kind: 'box',
+        at: [2.64, 0.62, 0],
+        size: [0.04, 0.14, 2.94],
+        color: '$accent',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0, 2.86, 0],
+        size: [5.44, 0.09, 0.14],
+        color: '$trim',
+      },
+      {
+        kind: 'box',
+        at: [1.3, 2.48, 0.86],
+        rot: [25, 0, 0],
+        size: [0.1, 0.08, 1.88],
+        color: '$trim',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [1.3, 2.48, -0.86],
+        rot: [-25, 0, 0],
+        size: [0.1, 0.08, 1.88],
+        color: '$trim',
+        mirrorX: true,
+      },
+      // High-visibility white/red medical cross on top roof ridge slopes so aerial views pop unmistakably!
+      {
+        kind: 'box',
+        at: [0, 2.52, 0.82],
+        rot: [25, 0, 0],
+        size: [0.88, 0.05, 0.88],
+        color: CREAM,
+      },
+      {
+        kind: 'box',
+        at: [0, 2.55, 0.82],
+        rot: [25, 0, 0],
+        size: [0.64, 0.05, 0.2],
+        color: 0xe8413c,
+      },
+      {
+        kind: 'box',
+        at: [0, 2.55, 0.82],
+        rot: [25, 0, 0],
+        size: [0.2, 0.05, 0.64],
+        color: 0xe8413c,
+      },
       // Flanking grounded sandbag parapets on front apron
       { ref: 'kit_sandbag_stack', at: [1.74, 0, -1.58], mirrorX: true },
       // Interior folding Guard command desk with glowing tactical radio/map display
@@ -1217,14 +1373,20 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
         outline: 'box',
       },
       { kind: 'glow', at: [0, 0.42, -0.33], size: [0.24, 0.12, 0.02], color: '$accent' },
-      // Splayed tripod outrigger legs & footpads grounded on y = 0
+      // Splayed tripod outrigger legs & footpads grounded on y = 0 (explicit left & right bars!)
       {
         kind: 'bar',
         from: [0.34, 0.56, 0.26],
         to: [0.64, 0.04, 0.56],
         r: 0.045,
         color: '$metal',
-        mirrorX: true,
+      },
+      {
+        kind: 'bar',
+        from: [-0.34, 0.56, 0.26],
+        to: [-0.64, 0.04, 0.56],
+        r: 0.045,
+        color: '$metal',
       },
       {
         kind: 'box',
@@ -1928,7 +2090,6 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
     },
     skins: {
       snoozle: {
-        extends: 'dreamwell',
         slots: {
           steel: 0x3b3d54,
           board: 0x3e1e63,
@@ -1968,7 +2129,7 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
             color: 0x3e1e63,
             outline: 'box',
           },
-          { kind: 'glow', at: [-3.4, 5.22, -0.46], size: [1.1, 0.22, 0.02], color: 0xc9a8ff },
+          { kind: 'glow', at: [-3.4, 5.22, -0.465], size: [1.1, 0.22, 0.02], color: 0xc9a8ff },
         ],
       },
       depot_crown: {
@@ -2027,24 +2188,24 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
       },
     },
     parts: [
-      // Grounded heavy steel A-frame footplates & vertical truss legs
+      // Grounded heavy steel A-frame footplates & vertical rear truss legs (well behind -0.21 panel back)
       {
         kind: 'box',
-        at: [4.6, 0.06, -0.22],
+        at: [4.6, 0.06, -0.06],
         size: [0.46, 0.12, 0.46],
         color: '$steel',
         mirrorX: true,
       },
       {
         kind: 'box',
-        at: [1.6, 0.06, -0.22],
+        at: [1.6, 0.06, -0.06],
         size: [0.46, 0.12, 0.46],
         color: '$steel',
         mirrorX: true,
       },
       {
         kind: 'box',
-        at: [4.6, 2.38, -0.22],
+        at: [4.6, 2.38, -0.06],
         size: [0.22, 4.64, 0.22],
         color: '$steel',
         outline: 'box',
@@ -2052,7 +2213,7 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
       },
       {
         kind: 'box',
-        at: [1.6, 2.38, -0.22],
+        at: [1.6, 2.38, -0.06],
         size: [0.22, 4.64, 0.22],
         color: '$steel',
         outline: 'box',
@@ -2075,23 +2236,50 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
       },
       {
         kind: 'bar',
-        from: [4.6, 4.2, -0.2],
+        from: [4.6, 4.2, -0.06],
         to: [4.6, 0.08, 0.72],
         r: 0.07,
         color: '$steel',
-        mirrorX: true,
       },
       {
         kind: 'bar',
-        from: [1.6, 4.2, -0.2],
+        from: [-4.6, 4.2, -0.06],
+        to: [-4.6, 0.08, 0.72],
+        r: 0.07,
+        color: '$steel',
+      },
+      {
+        kind: 'bar',
+        from: [1.6, 4.2, -0.06],
         to: [1.6, 0.08, 0.72],
         r: 0.07,
         color: '$steel',
-        mirrorX: true,
+      },
+      {
+        kind: 'bar',
+        from: [-1.6, 4.2, -0.06],
+        to: [-1.6, 0.08, 0.72],
+        r: 0.07,
+        color: '$steel',
       },
       // Horizontal rear truss tie-beams
       { kind: 'box', at: [0, 1.5, 0.4], size: [9.4, 0.12, 0.12], color: '$steel' },
       { kind: 'box', at: [0, 3.1, 0.08], size: [9.4, 0.12, 0.12], color: '$steel' },
+      // Catwalk cantilever support brackets anchoring catwalk to rear vertical truss legs
+      {
+        kind: 'box',
+        at: [4.6, 1.84, -0.34],
+        size: [0.14, 0.12, 0.46],
+        color: '$steel',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [1.6, 1.84, -0.34],
+        size: [0.14, 0.12, 0.46],
+        color: '$steel',
+        mirrorX: true,
+      },
       // Front maintenance catwalk grating & safety railing
       {
         kind: 'box',
@@ -2115,34 +2303,34 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
         mirrorX: true,
       },
       { kind: 'box', at: [0, 2.46, -0.78], size: [10.4, 0.06, 0.06], color: '$steel' },
-      // Monumental illuminated billboard panel + perimeter neon tubes
+      // Monumental illuminated billboard panel + perimeter neon tubes (full-face unlit sign flush on cabinet front)
       {
         kind: 'box',
-        at: [0, 3.46, -0.34],
+        at: [0, 3.46, -0.3],
         size: [10.6, 2.84, 0.18],
         color: '$board',
         outline: 'box',
       },
-      { kind: 'glow', at: [0, 4.82, -0.45], size: [10.5, 0.12, 0.04], color: '$neon' },
-      { kind: 'glow', at: [0, 2.1, -0.45], size: [10.5, 0.12, 0.04], color: '$neon2' },
+      { kind: 'glow', at: [0, 4.82, -0.44], size: [10.56, 0.12, 0.03], color: '$neon' },
+      { kind: 'glow', at: [0, 2.1, -0.44], size: [10.56, 0.12, 0.03], color: '$neon2' },
       {
         kind: 'glow',
-        at: [5.24, 3.46, -0.45],
-        size: [0.12, 2.58, 0.04],
+        at: [5.24, 3.46, -0.44],
+        size: [0.12, 2.6, 0.03],
         color: '$neon',
         mirrorX: true,
       },
-      // Giant high-contrast skyline readable sign
+      // Full-face evenly illuminated skyline billboard sign (lit = true in render.ts -> zero toon shadow banding!)
       {
         kind: 'sign',
-        at: [0, 3.48, -0.45],
+        at: [0, 3.46, -0.425],
         rot: [0, 180, 0],
-        size: [9.4, 1.72],
+        size: [10.36, 2.6],
         text: '$signText',
         color: '$textCol',
         color2: '$board',
       },
-      // Overhead gooseneck floodlight bars & skyline halos
+      // Overhead gooseneck floodlight bars & compact fixture halos (kept above text so zero circular glare rings cross the sign!)
       {
         kind: 'box',
         at: [3.2, 4.94, -0.58],
@@ -2161,13 +2349,13 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
       { kind: 'glow', at: [0, 4.86, -0.72], size: [0.38, 0.06, 0.14], color: '$lamp' },
       {
         kind: 'halo',
-        at: [3.4, 3.8, -0.9],
-        size: 3.4,
-        color: '$neon',
-        nightK: 0.88,
+        at: [3.2, 4.92, -0.82],
+        size: 1.5,
+        color: '$lamp',
+        nightK: 0.52,
         mirrorX: true,
       },
-      { kind: 'halo', at: [0, 3.8, -0.9], size: 3.8, color: '$lamp', nightK: 0.9 },
+      { kind: 'halo', at: [0, 4.92, -0.82], size: 1.6, color: '$lamp', nightK: 0.54 },
     ],
   },
 
@@ -3056,6 +3244,7 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
   },
 
   // 16. Wrought-Iron Waterfront Balustrade & Maritime Chain Rail ('barrier', fill:'run' via tileStep 2.0)
+  // Single centered stanchion per 2 m tile eliminates double-post seams between adjacent tiled units.
   {
     id: 'harbor_rail_kit',
     types: ['barrier'],
@@ -3066,107 +3255,190 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
       stone: 0x6b6a82,
       iron: 0x222638,
       accent: GOLD,
-      chain: 0x3b3f54,
+      chain: 0xc2cde0,
       glow: 0xffe08a,
     },
     skins: {
       canal_iron: {
         slots: { stone: 0x6b6a82, iron: 0x222638, accent: GOLD, glow: 0xffe08a },
         attach: [
-          // Wrought-iron top/bottom rails, 5 vertical pickets, brass crest ring & post-cap glows
+          // Continuous wrought-iron top/bottom rails spanning tile [-0.99, +0.99], evenly spaced pickets & brass crest rings
           {
             kind: 'box',
             at: [0, 0.94, 0],
-            size: [1.62, 0.07, 0.07],
+            size: [1.98, 0.07, 0.07],
             color: '$iron',
             outline: 'box',
           },
           {
             kind: 'box',
             at: [0, 0.3, 0],
-            size: [1.62, 0.06, 0.07],
+            size: [1.98, 0.06, 0.07],
             color: '$iron',
             outline: 'box',
           },
           {
             kind: 'box',
-            at: [0.52, 0.62, 0],
+            at: [0.34, 0.62, 0],
             size: [0.045, 0.6, 0.045],
             color: '$iron',
             mirrorX: true,
           },
           {
             kind: 'box',
-            at: [0.26, 0.62, 0],
+            at: [0.68, 0.62, 0],
             size: [0.045, 0.6, 0.045],
             color: '$iron',
             mirrorX: true,
           },
-          { kind: 'box', at: [0, 0.62, 0], size: [0.045, 0.6, 0.045], color: '$iron' },
+          {
+            kind: 'box',
+            at: [0.96, 0.62, 0],
+            size: [0.045, 0.6, 0.045],
+            color: '$iron',
+            mirrorX: true,
+          },
           {
             kind: 'ring',
-            at: [0, 0.62, 0],
+            at: [0.51, 0.62, 0],
             rot: [90, 0, 0],
-            size: [0.1, 0.17],
+            size: [0.09, 0.15],
             color: '$accent',
             outline: 'smooth',
+            mirrorX: true,
           },
           {
             kind: 'glow',
-            at: [0.84, 1.15, 0],
-            size: [0.1, 0.08, 0.1],
+            at: [0, 1.15, 0],
+            size: [0.12, 0.09, 0.12],
             color: '$glow',
-            mirrorX: true,
           },
-          { kind: 'halo', at: [0, 1.16, 0], size: 1.5, color: '$glow', nightK: 0.68 },
+          { kind: 'halo', at: [0, 1.18, 0], size: 1.5, color: '$glow', nightK: 0.68 },
         ],
       },
       bayfront_chain: {
-        slots: { stone: 0x5c6075, iron: 0x24283b, accent: 0xc9a04a, chain: 0x3b4054 },
+        slots: {
+          stone: 0x62677d,
+          iron: 0x2a3147,
+          accent: 0xf2c94c,
+          chain: 0xcfd8ea,
+          glow: 0xffe6a6,
+        },
         attach: [
-          // Heavy draped twin-tier harbor anchor chains spanning between stanchions (open vista!)
-          {
-            kind: 'bar',
-            from: [0.8, 0.88, 0],
-            to: [0.3, 0.64, 0],
-            r: 0.036,
-            color: '$chain',
-            mirrorX: true,
-          },
-          { kind: 'bar', from: [-0.32, 0.64, 0], to: [0.32, 0.64, 0], r: 0.036, color: '$chain' },
-          {
-            kind: 'bar',
-            from: [0.8, 0.5, 0],
-            to: [0.3, 0.34, 0],
-            r: 0.03,
-            color: '$chain',
-            mirrorX: true,
-          },
-          { kind: 'bar', from: [-0.32, 0.34, 0], to: [0.32, 0.34, 0], r: 0.03, color: '$chain' },
+          // Self-terminating twin end bollards at x = +-0.86 + brass collars + caps so NO rope tail ever floats into air (`a3_28`, `50`)!
           {
             kind: 'box',
-            at: [0.74, 0.88, 0],
-            size: [0.07, 0.08, 0.08],
+            at: [0.86, 0.6, 0],
+            size: [0.18, 0.84, 0.18],
+            color: '$iron',
+            outline: 'box',
+            mirrorX: true,
+          },
+          {
+            kind: 'box',
+            at: [0.86, 0.22, 0],
+            size: [0.24, 0.08, 0.24],
             color: '$accent',
             mirrorX: true,
+          },
+          {
+            kind: 'box',
+            at: [0.86, 1.05, 0],
+            size: [0.22, 0.09, 0.22],
+            color: '$accent',
+            outline: 'box',
+            mirrorX: true,
+          },
+          {
+            kind: 'box',
+            at: [0, 0.86, 0],
+            size: [0.22, 0.1, 0.22],
+            color: '$accent',
+          },
+          {
+            kind: 'glow',
+            at: [0, 1.12, 0],
+            size: [0.14, 0.05, 0.14],
+            color: '$glow',
+          },
+          // Continuous double-swag pale hemp/steel chains strictly anchored between center post (0) and twin end posts (+-0.86)!
+          {
+            kind: 'rod',
+            from: [-0.08, 0.86, 0],
+            to: [-0.46, 0.68, 0],
+            r: 0.052,
+            color: '$chain',
+          },
+          {
+            kind: 'rod',
+            from: [-0.46, 0.68, 0],
+            to: [-0.82, 0.86, 0],
+            r: 0.052,
+            color: '$chain',
+          },
+          {
+            kind: 'rod',
+            from: [0.08, 0.86, 0],
+            to: [0.46, 0.68, 0],
+            r: 0.052,
+            color: '$chain',
+          },
+          {
+            kind: 'rod',
+            from: [0.46, 0.68, 0],
+            to: [0.82, 0.86, 0],
+            r: 0.052,
+            color: '$chain',
+          },
+          {
+            kind: 'rod',
+            from: [-0.08, 0.54, 0],
+            to: [-0.46, 0.39, 0],
+            r: 0.044,
+            color: '$chain',
+            tone: 0.86,
+          },
+          {
+            kind: 'rod',
+            from: [-0.46, 0.39, 0],
+            to: [-0.82, 0.54, 0],
+            r: 0.044,
+            color: '$chain',
+            tone: 0.86,
+          },
+          {
+            kind: 'rod',
+            from: [0.08, 0.54, 0],
+            to: [0.46, 0.39, 0],
+            r: 0.044,
+            color: '$chain',
+            tone: 0.86,
+          },
+          {
+            kind: 'rod',
+            from: [0.46, 0.39, 0],
+            to: [0.82, 0.54, 0],
+            r: 0.044,
+            color: '$chain',
+            tone: 0.86,
           },
         ],
       },
       civic_balustrade: {
         slots: { stone: 0xc9c0b2, iron: 0xdcd5c9, accent: 0xb3a998 },
         attach: [
-          // Neoclassical carved limestone balustrade with wide top coping & chunky stone balusters
+          // Neoclassical carved limestone balustrade with continuous wide top coping & evenly spaced stone balusters
           {
             kind: 'box',
             at: [0, 0.97, 0],
-            size: [1.94, 0.11, 0.28],
+            size: [1.98, 0.11, 0.28],
             color: '$iron',
             outline: 'box',
           },
-          { kind: 'box', at: [0, 0.24, 0], size: [1.62, 0.1, 0.22], color: '$accent' },
+          { kind: 'box', at: [0, 0.24, 0], size: [1.98, 0.1, 0.22], color: '$accent' },
           {
             kind: 'box',
-            at: [0.48, 0.6, 0],
+            at: [0.36, 0.6, 0],
             size: [0.14, 0.64, 0.14],
             color: '$iron',
             outline: 'box',
@@ -3174,7 +3446,7 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
           },
           {
             kind: 'box',
-            at: [0.16, 0.6, 0],
+            at: [0.72, 0.6, 0],
             size: [0.14, 0.64, 0.14],
             color: '$iron',
             outline: 'box',
@@ -3185,25 +3457,25 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
       tram_guard: {
         slots: { stone: 0x5c5970, iron: 0x243d3a, accent: CHERRY },
         attach: [
-          // Vintage Cherry St heritage streetcar platform safety barrier with red accent kickplate
+          // Vintage Cherry St heritage streetcar platform safety barrier with continuous red accent kickplate
           {
             kind: 'box',
             at: [0, 0.94, 0],
-            size: [1.62, 0.08, 0.08],
+            size: [1.98, 0.08, 0.08],
             color: '$iron',
             outline: 'box',
           },
-          { kind: 'box', at: [0, 0.62, 0], size: [1.62, 0.06, 0.06], color: '$iron' },
+          { kind: 'box', at: [0, 0.62, 0], size: [1.98, 0.06, 0.06], color: '$iron' },
           {
             kind: 'box',
             at: [0, 0.36, 0],
-            size: [1.58, 0.26, 0.05],
+            size: [1.96, 0.26, 0.05],
             color: '$accent',
             outline: 'box',
           },
           {
             kind: 'box',
-            at: [0.42, 0.78, 0],
+            at: [0.52, 0.78, 0],
             size: [0.05, 0.3, 0.05],
             color: '$iron',
             mirrorX: true,
@@ -3212,37 +3484,34 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
       },
     },
     parts: [
-      // Grounded dressed-granite quay coping curb (bottom flush on y = 0, 0.04 m seam at tileStep 2.0)
+      // Grounded dressed-granite quay coping curb (outline:'none' eliminates black L-shaped base ticks `a3_22`, `27`, `30`!)
       {
         kind: 'box',
         at: [0, 0.09, 0],
-        size: [1.96, 0.18, 0.36],
+        size: [1.98, 0.18, 0.36],
         color: '$stone',
-        outline: 'box',
+        outline: 'none',
       },
-      // Twin cast-iron / stone end stanchion posts with collar & finial cap (recessed from curb edge)
+      // Single centered bollard / stanchion post with base collar & finial cap (clean 2 m cadence across runs)
       {
         kind: 'box',
-        at: [0.84, 0.6, 0],
-        size: [0.16, 0.84, 0.16],
+        at: [0, 0.6, 0],
+        size: [0.18, 0.84, 0.18],
         color: '$iron',
         outline: 'box',
-        mirrorX: true,
       },
       {
         kind: 'box',
-        at: [0.84, 0.23, 0],
-        size: [0.22, 0.08, 0.22],
+        at: [0, 0.22, 0],
+        size: [0.24, 0.08, 0.24],
         color: '$accent',
-        mirrorX: true,
       },
       {
         kind: 'box',
-        at: [0.84, 1.07, 0],
-        size: [0.21, 0.1, 0.21],
+        at: [0, 1.05, 0],
+        size: [0.22, 0.09, 0.22],
         color: '$accent',
         outline: 'box',
-        mirrorX: true,
       },
     ],
   },
@@ -3278,17 +3547,17 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
           signText: 'JUKEBOX',
         },
         attach: [
-          // 1950s Wurlitzer-style chrome & neon arched diner jukebox
+          // 1950s Wurlitzer-style chrome & neon arched diner jukebox (grounded directly on floor y = 0)
           {
             kind: 'box',
-            at: [0, 0.6, 0.04],
+            at: [0, 0.57, 0.04],
             size: [0.88, 1.14, 0.54],
             color: '$wood',
             outline: 'box',
           },
           {
             kind: 'dome',
-            at: [0, 1.17, 0.04],
+            at: [0, 1.14, 0.04],
             size: [0.44, 0.42, 0.27],
             color: '$chrome',
             outline: 'smooth',
@@ -3323,10 +3592,10 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
       counter_stool: {
         slots: { mat: 0x322d44, chrome: STEEL, seat: 0xd63a49, accent: CREAM },
         attach: [
-          // Pair of grounded retro 1950s chrome swivel diner counter stools with footrest rings
+          // Pair of grounded retro 1950s chrome swivel diner counter stools tucked tightly against the lunch counter overhang (z = -0.62)!
           {
             kind: 'cyl',
-            at: [0.42, 0.07, 0],
+            at: [0.42, 0.04, -0.62],
             size: [0.22, 0.08],
             color: '$chrome',
             outline: 'smooth',
@@ -3334,22 +3603,22 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
           },
           {
             kind: 'cyl',
-            at: [0.42, 0.38, 0],
-            size: [0.05, 0.54],
+            at: [0.42, 0.36, -0.62],
+            size: [0.05, 0.58],
             color: '$chrome',
             outline: 'smooth',
             mirrorX: true,
           },
           {
             kind: 'ring',
-            at: [0.42, 0.26, 0],
+            at: [0.42, 0.26, -0.62],
             size: [0.16, 0.21],
             color: '$chrome',
             mirrorX: true,
           },
           {
             kind: 'cyl',
-            at: [0.42, 0.72, 0],
+            at: [0.42, 0.72, -0.62],
             size: [0.24, 0.14],
             color: '$seat',
             outline: 'smooth',
@@ -3357,7 +3626,7 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
           },
           {
             kind: 'cyl',
-            at: [0.42, 0.72, 0],
+            at: [0.42, 0.72, -0.62],
             size: [0.248, 0.04],
             color: '$accent',
             mirrorX: true,
@@ -3374,9 +3643,9 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
           glow: 0xffe08a,
         },
         attach: [
-          // Cozy checkered Tony's Pizza / Kettle Corner dining table + paired facing cafe chairs
-          { kind: 'box', at: [0, 0.08, 0], size: [0.44, 0.1, 0.44], color: '$chrome' },
-          { kind: 'box', at: [0, 0.42, 0], size: [0.1, 0.6, 0.1], color: '$chrome' },
+          // Cozy checkered Tony's Pizza / Kettle Corner dining table + paired facing cafe chairs (grounded on y = 0)
+          { kind: 'box', at: [0, 0.05, 0], size: [0.44, 0.1, 0.44], color: '$chrome' },
+          { kind: 'box', at: [0, 0.41, 0], size: [0.1, 0.62, 0.1], color: '$chrome' },
           {
             kind: 'box',
             at: [0, 0.75, 0],
@@ -3398,18 +3667,18 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
           { kind: 'box', at: [0.2, 0.83, 0.14], size: [0.09, 0.07, 0.09], color: GOLD },
           { kind: 'glow', at: [0.2, 0.94, 0.14], size: [0.1, 0.15, 0.1], color: '$glow' },
           { kind: 'halo', at: [0.2, 1.0, 0.14], size: 1.4, color: '$glow', nightK: 0.72 },
-          // Twin facing retro red-vinyl cafe chairs flanking table (grounded on mat at y = 0.03)
+          // Twin facing retro red-vinyl cafe chairs flanking table (grounded directly on y = 0)
           {
             kind: 'box',
-            at: [0.64, 0.24, 0.16],
-            size: [0.05, 0.42, 0.05],
+            at: [0.64, 0.225, 0.16],
+            size: [0.05, 0.45, 0.05],
             color: '$chrome',
             mirrorX: true,
           },
           {
             kind: 'box',
-            at: [0.64, 0.24, -0.16],
-            size: [0.05, 0.42, 0.05],
+            at: [0.64, 0.225, -0.16],
+            size: [0.05, 0.45, 0.05],
             color: '$chrome',
             mirrorX: true,
           },
@@ -3444,10 +3713,10 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
           signText: 'FRESH PIE',
         },
         attach: [
-          // Illuminated chrome-and-glass retro diner pastry & pizza-slice display showcase
+          // Illuminated chrome-and-glass retro diner pastry & pizza-slice display showcase (grounded on y = 0)
           {
             kind: 'box',
-            at: [0, 0.44, 0],
+            at: [0, 0.41, 0],
             size: [1.22, 0.82, 0.72],
             color: '$wood',
             outline: 'box',
@@ -3455,7 +3724,7 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
           { kind: 'box', at: [0, 0.56, -0.37], size: [1.18, 0.1, 0.03], color: '$seat' },
           {
             kind: 'box',
-            at: [0, 0.88, 0],
+            at: [0, 0.855, 0],
             size: [1.28, 0.07, 0.78],
             color: '$chrome',
             outline: 'box',
@@ -3505,15 +3774,14 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
       },
     },
     parts: [
-      // Grounded low-profile diner floor runner pad connecting multi-piece clusters cleanly at y = 0
+      // Compact flush stainless floor flange (replaces the old 1.48x0.88 dark purple floor slab!)
       {
-        kind: 'box',
-        at: [0, 0.015, 0],
-        size: [1.48, 0.03, 0.88],
-        color: '$mat',
-        outline: 'box',
+        kind: 'cyl',
+        at: [0, 0.006, 0],
+        size: [0.1, 0.012],
+        color: '$chrome',
+        outline: 'none',
       },
-      { kind: 'box', at: [0, 0.015, -0.45], size: [1.42, 0.02, 0.02], color: '$chrome' },
     ],
   },
 ];

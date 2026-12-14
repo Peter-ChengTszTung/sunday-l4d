@@ -1,7 +1,14 @@
 // Coordinate-transforming multi-storey BuildingPrefab stamper for LevelBuilder.
 import { STOREY } from '../constants';
-import { F, WALL, type LevelBuilder, type RampDir } from '../level';
-import type { BuildingPrefab, BuildingSkin, Rot90, StampOpts, StampResult } from './schema';
+import { BEVEL, F, WALL, type BevelKind, type LevelBuilder, type RampDir } from '../level';
+import type {
+  BevelCorner,
+  BuildingPrefab,
+  BuildingSkin,
+  Rot90,
+  StampOpts,
+  StampResult,
+} from './schema';
 
 const DIRS_CW: RampDir[] = ['+x', '+z', '-x', '-z'];
 
@@ -13,6 +20,33 @@ function rotDir(dir: RampDir, rot: Rot90, mirrorX: boolean): RampDir {
   }
   const idx = DIRS_CW.indexOf(d);
   return DIRS_CW[(idx + rot / 90) % 4];
+}
+
+function rotBevel(corner: BevelCorner, rot: Rot90, mirrorX: boolean): BevelKind {
+  let dx = corner.endsWith('e') ? 1 : -1;
+  let dz = corner.startsWith('s') ? 1 : -1;
+  if (mirrorX) dx = -dx;
+  let rx = dx,
+    rz = dz;
+  if (rot === 90) {
+    rx = -dz;
+    rz = dx;
+  } else if (rot === 180) {
+    rx = -dx;
+    rz = -dz;
+  } else if (rot === 270) {
+    rx = dz;
+    rz = -dx;
+  }
+  if (rx < 0 && rz < 0) return BEVEL.NW;
+  if (rx > 0 && rz < 0) return BEVEL.NE;
+  if (rx < 0 && rz > 0) return BEVEL.SW;
+  return BEVEL.SE;
+}
+
+function rotAxis(axis: 'x' | 'z' | undefined, rot: Rot90): 'x' | 'z' | undefined {
+  if (!axis) return undefined;
+  return rot === 90 || rot === 270 ? (axis === 'x' ? 'z' : 'x') : axis;
 }
 
 /** Footprint dimensions after rot90. */
@@ -133,7 +167,10 @@ export function stampBuilding(
   };
 
   if (opts.doors) {
-    const validSockets = new Set(prefab.openings.map((o) => o.socket));
+    const validSockets = new Set([
+      ...prefab.openings.map((o) => o.socket),
+      ...(prefab.internalDoors ?? []).map((o) => o.socket),
+    ]);
     for (const key of Object.keys(opts.doors)) {
       if (!validSockets.has(key)) {
         throw new Error(`Unknown opening socket '${key}' on prefab '${prefab.id}'`);
@@ -156,6 +193,7 @@ export function stampBuilding(
     b.walls(worldRect.x0, worldRect.z0, worldRect.x1, worldRect.z1, wallKind, wallH);
     b.facadeStyle(worldRect.x0, worldRect.z0, worldRect.x1, worldRect.z1, {
       ...skin.facade,
+      ...(skin.facade.ridgeAxis ? { ridgeAxis: rotAxis(skin.facade.ridgeAxis, rot) } : {}),
       storeys: prefab.storeys,
     });
 
@@ -206,6 +244,18 @@ export function stampBuilding(
         b.open(r.x0, r.z0, r.x1, r.z1);
       }
     }
+    if (prefab.bevels) {
+      for (const bv of prefab.bevels) {
+        const r = rx(bv.x, bv.z, bv.x, bv.z);
+        b.bevel(r.x0, r.z0, rotBevel(bv.corner, rot, mirrorX), baseLv + bv.lv);
+      }
+    }
+    if (prefab.railStyles) {
+      for (const rs of prefab.railStyles) {
+        const r = rx(rs.x0, rs.z0, rs.x1, rs.z1);
+        b.railStyle(r.x0, r.z0, r.x1, r.z1, rs.style, baseLv + rs.lv);
+      }
+    }
 
     // 4. Stairs & ladders (LevelBuilder.stairs/ladder automatically opens the lv+1 stairwell cutout)
     if (prefab.stairs) {
@@ -217,18 +267,21 @@ export function stampBuilding(
           if (r.x0 !== r.x1 || r.z0 !== r.z1) {
             throw new Error(`Ladder rect must be 1x1 on prefab '${prefab.id}'`);
           }
-          b.ladder(r.x0, r.z0, dir, st.floor ?? F.CONCRETE);
+          b.ladder(r.x0, r.z0, dir, st.floor ?? F.CONCRETE, st.style);
         } else {
-          b.stairs(r.x0, r.z0, r.x1, r.z1, dir, st.floor ?? F.CONCRETE);
+          b.stairs(r.x0, r.z0, r.x1, r.z1, dir, st.floor ?? F.CONCRETE, st.style);
         }
       }
     }
 
-    // 5. Openings & Doors
+    // 5. Exterior Openings & Internal Doors
     const doors: Record<string, number> = {};
-    for (const op of prefab.openings) {
+    const openSockets = new Set<string>();
+    const allOpenings = [...prefab.openings, ...(prefab.internalDoors ?? [])];
+    for (const op of allOpenings) {
       const mode = opts.doors?.[op.socket] ?? op.kind;
       if (mode === 'walled') continue;
+      openSockets.add(op.socket);
       const r = rx(op.x0, op.z0, op.x1, op.z1);
       b.level(baseLv + op.lv);
       if (mode === 'open') {
@@ -262,6 +315,37 @@ export function stampBuilding(
           ...(p.look ? { look: p.look } : {}),
           ...(skinVal !== undefined ? { skin: skinVal } : {}),
           ...(p.big ? { big: p.big } : {}),
+        });
+      }
+    }
+
+    // 6b. Optional architectural decos (portico arches, station canopies, signs)
+    if (prefab.decos) {
+      const yawDelta = (rot * Math.PI) / 180;
+      for (const dc of prefab.decos) {
+        if (dc.ifSocketOpen && !openSockets.has(dc.ifSocketOpen)) continue;
+        const [wx, wz] = xformFloat(dc.x, dc.z, prefab.w, prefab.d, ox, oz, rot, mirrorX);
+        const endPt =
+          dc.x1 !== undefined && dc.z1 !== undefined
+            ? xformFloat(dc.x1, dc.z1, prefab.w, prefab.d, ox, oz, rot, mirrorX)
+            : undefined;
+        let decRot = dc.rot;
+        if (decRot !== undefined) {
+          let rr = mirrorX ? -decRot : decRot;
+          rr -= yawDelta;
+          decRot = rr;
+        }
+        b.level(baseLv + dc.lv);
+        b.deco(dc.kind, wx, wz, {
+          ...(endPt ? { x1: endPt[0], z1: endPt[1] } : {}),
+          ...(dc.w !== undefined ? { w: dc.w } : {}),
+          ...(dc.h !== undefined ? { h: dc.h } : {}),
+          ...(dc.d !== undefined ? { d: dc.d } : {}),
+          ...(dc.y !== undefined ? { y: dc.y } : {}),
+          ...(decRot !== undefined ? { rot: decRot } : {}),
+          ...(dc.color !== undefined ? { color: dc.color } : {}),
+          ...(dc.style !== undefined ? { style: dc.style } : {}),
+          ...(dc.text !== undefined ? { text: dc.text } : {}),
         });
       }
     }

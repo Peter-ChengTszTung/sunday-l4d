@@ -22,7 +22,7 @@ import {
 } from './gfx';
 import { type Ctx, newGeo, quad, mix3, mul, lampIndoor, storeyOfY } from './worldkit';
 import { closedStoreys } from './sidedoors';
-import { AREA_STYLES, areaMap } from './areas';
+import { AREA_STYLES, areaMap, enclosedStairCapMap, indoorAtriumMap, openSkyMap } from './areas';
 
 const T = TILE;
 const LM = 4; // light map texels per tile
@@ -61,7 +61,8 @@ interface Look {
   };
 }
 const LOOK: Record<string, Look> = {
-  ch1: { torch: 0.9 },
+  // Last Stop: rainy 3:20 a.m. downtown with rich sodium street pools and dark underpasses where flashlights slice through.
+  ch1: { torch: 0.92, warm: 1.08, warmR: 12 },
   // Visiting Hours: pastel walls, so a weaker beam. The Dreamwell Sleep Clinic (storey 2) keeps its lights low.
   ch2: { torch: 0.75, zones: [{ x0: 40, z0: 12, x1: 100, z1: 64, lv: 2, k: 0.6 }] },
   // Night Freight: darker dusk, wider and stronger sodium pools (bright band out to 9 m): islands of light in the fog.
@@ -114,6 +115,49 @@ const BANK_AT: Record<string, number> = {
 const lookOf = (ctx: Ctx): Look =>
   LOOK[ctx.def.id] ?? (ctx.theme.time === 'day' ? DAY_LOOK : DEFAULT_LOOK);
 const AQUA_STYLE = AREA_STYLES.findIndex((s) => s.name === 'aquarium');
+const UNDERPASS_STYLE = AREA_STYLES.findIndex((s) => s.name === 'underpass');
+/** Auto-dim ch1 underpasses & tunnels (Towpath Arch, Mallow Junction) so player flashlights carve through the damp dark. */
+function ch1UnderpassZones(
+  ctx: Ctx,
+): { x0: number; z0: number; x1: number; z1: number; lv: number; k: number }[] {
+  if (ctx.def.id !== 'ch1' || UNDERPASS_STYLE <= 0) return [];
+  const { W, H } = ctx,
+    S = closedStoreys(ctx).S,
+    areas = areaMap(ctx.def, S),
+    out: { x0: number; z0: number; x1: number; z1: number; lv: number; k: number }[] = [];
+  if (ctx.def.areaOverrides) {
+    for (const o of ctx.def.areaOverrides) {
+      if (o.style !== 'underpass') continue;
+      out.push({
+        x0: o.x0 * T,
+        z0: o.z0 * T,
+        x1: (o.x1 + 1) * T,
+        z1: (o.z1 + 1) * T,
+        lv: o.lv,
+        k: 0.36,
+      });
+    }
+  }
+  if (!out.length) {
+    for (let lv = 0; lv < S.levels; lv++) {
+      let x0 = W,
+        z0 = H,
+        x1 = -1,
+        z1 = -1;
+      for (let z = 0; z < H; z++)
+        for (let x = 0; x < W; x++) {
+          if (areas[lv * S.WH + z * W + x] !== UNDERPASS_STYLE) continue;
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (z < z0) z0 = z;
+          if (z > z1) z1 = z;
+        }
+      if (x1 >= x0)
+        out.push({ x0: x0 * T, z0: z0 * T, x1: (x1 + 1) * T, z1: (z1 + 1) * T, lv, k: 0.38 });
+    }
+  }
+  return out;
+}
 /** World-metre bounds of any Aquarium named area on storey 1 so ch6a keeps its glass hall dim and cyan-lit. */
 function aquariumZones(
   ctx: Ctx,
@@ -183,15 +227,21 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
   // Walls as they stand with every burst-room door shut (sidedoors.ts): a real one's tile is wall here, as a look-alike's
   // is, or the light on the two would differ. (Once it breaks open, its passage keeps the light of the wall it was.)
   const { W, H, def } = ctx,
-    {
-      S: { levels, WH, wall, look },
-      door: sideDoor,
-    } = closedStoreys(ctx),
+    { S: closedS, door: sideDoor } = closedStoreys(ctx),
+    { levels, WH, wall, look } = closedS,
+    openSky = openSkyMap(def, closedS),
+    atrium = indoorAtriumMap(def, closedS),
+    stairCap = enclosedStairCapMap(def, closedS),
     w = W * LM,
     h = H * LM,
     n = w * h;
   const { warmR = 11, zones: baseZones = [] } = lookOf(ctx);
-  const zones = [...baseZones, ...aquariumZones(ctx), ...snoozelandZones(ctx)];
+  const zones = [
+    ...baseZones,
+    ...ch1UnderpassZones(ctx),
+    ...aquariumZones(ctx),
+    ...snoozelandZones(ctx),
+  ];
   const px = T / LM,
     data = new Uint8Array(n * levels * 4);
   // Maps with storeys bake one layer per storey, side by side along u (the shader picks by height).
@@ -202,10 +252,10 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
     open: Uint8Array;
     down: Uint8Array;
   }[] = [];
-  /** Something is built over this node (a floor slab or a wall), so the sky does not reach it. */
+  /** Something is built over this node (a floor slab, wall, atrium roof, or stairwell cap), so the sky does not reach it. */
   const covered = (nd: number): boolean => {
     for (let u = nd + WH; u < WH * levels; u += WH)
-      if (def.floor[u] !== F.NONE || wall[u]) return true;
+      if (def.floor[u] !== F.NONE || wall[u] || atrium[u] === 1 || stairCap[u] === 1) return true;
     return false;
   };
   for (let lv = 0; lv < levels; lv++) {
@@ -224,7 +274,8 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
         if (wall[nd]) continue;
         const pavilionWell =
           def.id === 'ch6b' && lv === 1 && x >= 277 && x <= 340 && z >= 116 && z <= 140;
-        const v = isIndoor(f) || pavilionWell || (levels > 1 && covered(nd)) ? 0 : 1;
+        const indoorHere = (isIndoor(f) && !openSky[nd]) || atrium[nd] === 1 || stairCap[nd] === 1;
+        const v = indoorHere || pavilionWell || (levels > 1 && covered(nd)) ? 0 : 1;
         kind[z * W + x] = f === F.NONE ? 2 : 1;
         for (let j = 0; j < LM; j++)
           for (let i = 0; i < LM; i++) {
@@ -238,16 +289,18 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
       (tx >= 0 && tz >= 0 && tx < W && tz < H && sideDoor[lv * WH + tz * W + tx] === 1);
     for (const l of def.lamps) {
       if (storeyOfY(l.y, levels) !== lv) continue;
-      const indoor = lampIndoor(ctx, l),
+      const lcx = Math.floor(l.x / T),
+        lcz = Math.floor(l.z / T);
+      const onOpenSky =
+        lcx >= 0 && lcz >= 0 && lcx < W && lcz < H && openSky[lv * WH + lcz * W + lcx] === 1;
+      const indoor = lampIndoor(ctx, l) && !onOpenSky,
         R = indoor ? 9.5 : warmR,
         ch = indoor ? cool : warm;
       let dim = 1;
       for (const zn of zones)
         if (zn.lv === lv && l.x >= zn.x0 && l.x <= zn.x1 && l.z >= zn.z0 && l.z <= zn.z1)
           dim = zn.k;
-      const lcx = Math.floor(l.x / T),
-        lcz = Math.floor(l.z / T),
-        los = !wallAt(lcx, lcz);
+      const los = !wallAt(lcx, lcz);
       const x0 = Math.max(0, Math.floor((l.x - R) / px)),
         x1 = Math.min(w - 1, Math.ceil((l.x + R) / px));
       const z0 = Math.max(0, Math.floor((l.z - R) / px)),
@@ -284,7 +337,8 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
         for (let x = 0; x < W; x++) {
           if (kind[z * W + x] !== 2) continue;
           const nb = (lv - 1) * WH + z * W + x,
-            lit = !wall[nb] && !isIndoor(look[nb]);
+            inAtrium = atrium[lv * WH + z * W + x] === 1,
+            lit = !wall[nb] && (!isIndoor(look[nb]) || inAtrium);
           for (let j = 0; j < LM; j++)
             for (let i = 0; i < LM; i++) {
               const k = (z * LM + j) * w + x * LM + i;
@@ -469,7 +523,7 @@ function skyline(
       a0,
       a1,
       R + 20,
-      -30,
+      -120,
       ridge(i, hills ? 34 : 16, hills ? 16 : 10, seed) * dip(a0),
       ridge((i + 1) % N, hills ? 34 : 16, hills ? 16 : 10, seed) * dip(a1),
     );
@@ -483,7 +537,7 @@ function skyline(
         a0,
         a1,
         R,
-        -30,
+        -120,
         ridge(i, 16, 6, seed + 9) * dip(a0),
         ridge((i + 1) % N, 16, 6, seed + 9) * dip(a1),
       );
@@ -499,7 +553,7 @@ function skyline(
         a1 = (Math.min(B, i + wdt) / B) * Math.PI * 2;
       const hgt = r1 < 0.12 ? 0 : (14 + r1 * r1 * 62) * dip((a0 + a1) / 2);
       if (hgt) {
-        panel(near, a0, a1, R, -30, hgt);
+        panel(near, a0, a1, R, -120, hgt);
         if (r2 < 0.3) panel(near, a0 + (a1 - a0) * 0.3, a0 + (a1 - a0) * 0.7, R, hgt, hgt + 5); // rooftop block
         else if (r2 < 0.45)
           panel(near, a0 + (a1 - a0) * 0.48, a0 + (a1 - a0) * 0.52, R, hgt, hgt + 13); // antenna
@@ -647,11 +701,11 @@ function buildSky(ctx: Ctx, fog: V3): pc.Entity {
         ctx.mat(makeUnlit({ color, fog: false, cull: 'none', alpha, blend: 'normal' })),
       ),
     );
-  // Under rain cloud there are no stars and the moon is only a soft smudge of light behind the cloud.
+  // Under rain cloud there are no stars, and the moon peeks cleanly through the overcast with a very soft warm glow (zero sharp grey ring).
   const overcast = !!RAINY[ctx.def.id];
   if (!day && overcast) {
-    flatSky(disc(moonDir, 288 * SKY_K, 42 * SKY_K), 0xffd9c2, 0.1 * night);
-    flatSky(disc(moonDir, 285 * SKY_K, 20 * SKY_K), 0xe9dcff, 0.12 * night);
+    flatSky(disc(moonDir, 288 * SKY_K, 14.5 * SKY_K), 0xfff0d4, 0.055 * night);
+    flatSky(disc(moonDir, 285 * SKY_K, 9.8 * SKY_K), 0xfff4dc, 0.72 * night);
   } else if (!day) {
     flatSky(disc(moonDir, 288 * SKY_K, 31 * SKY_K), 0xffd9c2, 0.25 * night);
     // By day the moon is a small faint ghost (it was a big pale disc that read as a second, wrong sun); at night it is unchanged.
@@ -825,7 +879,7 @@ export interface FogSource {
   rise: number;
 }
 /** Puffs per nozzle, and the seconds one lives: out of the bell, then slowly up, swelling and thinning. */
-const PUFFS = 9,
+const PUFFS = 12,
   PUFF_LIFE = 7.5;
 // All of it runs in the vertex shader off `uTime`: every puff is one quad of a single static mesh, looping for ever.
 // aNormal = (corner.x, corner.y, seed); aUv = (rise in metres, phase); aColor.rgb = the nozzle's direction (packed).
@@ -843,11 +897,11 @@ const puffVS = /* glsl */ `
     float w = life * life * min(1.0, rise * 0.25);
     p.xz += vec2(sin(uTime * 0.31 + s), cos(uTime * 0.23 + s * 1.7)) * (0.25 + 0.75 * life) * 0.45
           + vec2(1.5, 0.6) * w;
-    float r = mix(0.2, 1.25, sqrt(life)) * (0.8 + 0.4 * aNormal.z) * min(1.0, 0.45 + rise * 0.1);
+    float r = mix(0.26, 1.52, sqrt(life)) * (0.82 + 0.4 * aNormal.z) * min(1.0, 0.5 + rise * 0.11);
     float dist = distance(p, view_position);
     float f = clamp((dist - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0);
-    // In quickly, out slowly; thinner (not gone) in the far fog; nothing in the camera's face.
-    vA = vec2(smoothstep(0.0, 0.07, life) * (1.0 - smoothstep(0.5, 1.0, life)) * (1.0 - 0.5 * f)
+    // In quickly, out slowly; fades 100% into far fog so distant plumes never float un-fogged in aerials; nothing in the camera's face.
+    vA = vec2(smoothstep(0.0, 0.07, life) * (1.0 - smoothstep(0.45, 1.0, life)) * (1.0 - smoothstep(0.32, 0.95, f))
               * smoothstep(0.5, 2.5, dist), f);
     vQ = aNormal.xy;
     vec4 v = matrix_view * vec4(p, 1.0);
@@ -857,10 +911,13 @@ const puffVS = /* glsl */ `
 const puffFS = /* glsl */ `
   varying vec2 vQ; varying vec2 vA; uniform vec3 uTint; uniform vec3 uFogCol; uniform float uAlpha;
   void main(void) {
-    float r = length(vQ), core = step(r, 0.52);
-    // A flat paler heart inside a soft rim: drawn, not blurred.
-    vec3 c = mix(uTint * (0.86 + 0.14 * core), uFogCol, vA.y * 0.3);
-    gl_FragColor = vec4(c, uAlpha * vA.x * (1.0 - smoothstep(0.6, 1.0, r)) * (0.72 + 0.28 * core));
+    float r = length(vQ);
+    if (r >= 1.0) discard;
+    // Soft organic billowy mist (no hard-edged translucent disc ring) blending cleanly into distance fog.
+    float wisp = 0.86 + 0.14 * sin(vQ.x * 4.2 + vQ.y * 3.1);
+    float soft = pow(max(0.0, 1.0 - r), 1.85) * wisp;
+    vec3 c = mix(uTint * (0.9 + 0.12 * soft), uFogCol, vA.y * 0.85);
+    gl_FragColor = vec4(c, uAlpha * vA.x * soft);
   }`;
 /** Every fog machine's plume as one mesh and one blended draw, animated on the GPU. */
 function fogPuffs(ctx: Ctx, list: FogSource[]): pc.Entity {
@@ -905,9 +962,9 @@ function fogPuffs(ctx: Ctx, list: FogSource[]): pc.Entity {
       fragmentGLSL: puffFS,
     }),
   );
-  // Lavender, a little under full brightness at night so it reads as lit fog and not as neon.
-  m.setParameter('uTint', mul(rgb(0xb79be0), 1 - 0.14 * ctx.night));
-  m.setParameter('uAlpha', 0.44);
+  // Lavender mist, softened so clustered fog machines build dreamy depth without opaque stacked discs.
+  m.setParameter('uTint', mul(rgb(0xc0a4ee), 1 - 0.12 * ctx.night));
+  m.setParameter('uAlpha', 0.38);
   m.blendType = pc.BLEND_NORMAL;
   m.depthWrite = false;
   m.cull = pc.CULLFACE_NONE;
@@ -1057,6 +1114,9 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
     particles(ctx, 110, [11, 5, 11], [0.04, 0.05, 0.03], [0.011, 0.011, 0.35], 0xfff3d6),
   );
   // (Heat haze is the ripple in the sky's lowest bands only, buildSky: threads of it over the ground read as rain.)
+  const closedSUp = closedStoreys(ctx).S;
+  const openSkyUp = openSkyMap(ctx.def, closedSUp);
+  const atriumUp = indoorAtriumMap(ctx.def, closedSUp);
   let inside = 0;
   return {
     update(t, dt, camX, camY, camZ) {
@@ -1064,11 +1124,15 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
       sky.setPosition(camX, camY, camZ);
       blink?.setParameter('uAlpha', t % BLINK < BLINK_ON ? 1 : 0.1);
       // The storey the camera's owner stands on decides indoors or out (rain stops, dust motes show).
-      const f =
+      const nd =
         ctx.S.levels > 1
-          ? ctx.S.look[ctx.L.nodeAt(camX, camY - PLAYER.eye, camZ)]
-          : ctx.floorOf(Math.floor(camX / T), Math.floor(camZ / T));
-      inside += ((isIndoor(f) ? 1 : 0) - inside) * Math.min(1, dt * 4);
+          ? ctx.L.nodeAt(camX, camY - PLAYER.eye, camZ)
+          : Math.max(0, Math.min(ctx.H - 1, Math.floor(camZ / T))) * ctx.W +
+            Math.max(0, Math.min(ctx.W - 1, Math.floor(camX / T)));
+      const f =
+        ctx.S.levels > 1 ? ctx.S.look[nd] : ctx.floorOf(Math.floor(camX / T), Math.floor(camZ / T));
+      const sheltered = (isIndoor(f) && !openSkyUp[nd]) || atriumUp[nd] === 1;
+      inside += ((sheltered ? 1 : 0) - inside) * Math.min(1, dt * 4);
       if (rain) {
         rain.enabled = inside < 0.98;
         rain.render!.meshInstances[0].setParameter('uAlpha', 0.34 * (1 - inside));

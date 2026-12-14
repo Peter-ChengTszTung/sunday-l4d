@@ -1,6 +1,8 @@
 // Pilot composable prop blueprints demonstrating sub-model composition (`ref`),
 // relative placement (`onTopOf`, `anchor`, `mirrorX`), `LookKit` hooks, and swappable skins.
 import type { PropBlueprint } from './schema';
+import { CH1_BLUEPRINTS } from './ch1';
+import { CH1_V2_BLUEPRINTS } from './ch1_v2';
 import { URBAN_BLUEPRINTS } from './urban';
 
 const DK = 0x2b2540;
@@ -59,6 +61,46 @@ export const PROP_BLUEPRINTS: PropBlueprint[] = [
             ref: 'kit_lightbar',
             anchor: 'roofFront',
             slots: { left: 0xe8413c, right: 0x4fd4f0, mid: CREAM },
+          },
+          // Crisp dual-pod lightbar fairing collar & rear blue/red traffic-advisor strobe bar
+          {
+            kind: 'box',
+            anchor: 'roofFront',
+            at: [0, 0.02, 0],
+            size: [1.14, 0.04, 0.26],
+            color: DK,
+          },
+          { kind: 'glow', at: [-0.36, 1.58, -1.72], size: [0.3, 0.07, 0.04], color: 0xe8413c },
+          { kind: 'glow', at: [0.36, 1.58, -1.72], size: [0.3, 0.07, 0.04], color: 0x4fd4f0 },
+          // Heavy front police push-bumper ram bars
+          {
+            kind: 'box',
+            at: [0.36, 0.56, 1.91],
+            size: [0.08, 0.44, 0.08],
+            color: DK,
+            outline: 'box',
+            mirrorX: true,
+          },
+          { kind: 'box', at: [0, 0.72, 1.91], size: [0.84, 0.06, 0.08], color: DK },
+          { kind: 'box', at: [0, 0.52, 1.91], size: [0.84, 0.06, 0.08], color: DK },
+          // Crisp POLICE side flank signs
+          {
+            kind: 'sign',
+            at: [0.87, 1.06, -0.35],
+            rot: [0, 90, 0],
+            size: [1.38, 0.28],
+            text: '$signText',
+            color: CREAM,
+            color2: 0x2b3352,
+          },
+          {
+            kind: 'sign',
+            at: [-0.87, 1.06, -0.35],
+            rot: [0, -90, 0],
+            size: [1.38, 0.28],
+            text: '$signText',
+            color: CREAM,
+            color2: 0x2b3352,
           },
         ],
       },
@@ -123,8 +165,24 @@ export const PROP_BLUEPRINTS: PropBlueprint[] = [
       },
       // Accent stripe along both sides
       { kind: 'box', at: [0, 0.76, -0.15], size: [1.74, 0.14, 3.24], color: '$stripe' },
-      // Windshield + side cab windows
+      // Windshield + frame A-pillars + brow visor + wipers + side cab windows & wing mirrors
       { kind: 'box', at: [0, 1.24, 1.43], size: [1.46, 0.42, 0.06], color: '$glass' },
+      { kind: 'box', at: [0, 1.48, 1.46], size: [1.64, 0.07, 0.12], color: DK },
+      {
+        kind: 'box',
+        at: [0.78, 1.24, 1.44],
+        size: [0.09, 0.46, 0.08],
+        color: DK,
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [-0.32, 1.06, 1.47],
+        rot: [0, 0, 18],
+        size: [0.36, 0.03, 0.02],
+        color: DK,
+      },
+      { kind: 'box', at: [0.28, 1.06, 1.47], rot: [0, 0, 18], size: [0.36, 0.03, 0.02], color: DK },
       {
         kind: 'box',
         at: [0.85, 1.24, 1.04],
@@ -132,13 +190,84 @@ export const PROP_BLUEPRINTS: PropBlueprint[] = [
         color: '$glass',
         mirrorX: true,
       },
-      // Front & rear bumpers
+      {
+        kind: 'box',
+        at: [0.92, 1.18, 1.32],
+        size: [0.14, 0.18, 0.08],
+        color: DK,
+        mirrorX: true,
+      },
+      // Rear cargo door windows & center seam
+      {
+        kind: 'box',
+        at: [0.4, 1.24, -1.78],
+        size: [0.62, 0.36, 0.04],
+        color: '$glass',
+        mirrorX: true,
+      },
+      { kind: 'box', at: [0, 1.02, -1.8], size: [0.04, 0.96, 0.03], color: DK },
+      // Sculpted dark wheel-arch fender eyebrows hugging front & rear wheel wells
+      {
+        kind: 'box',
+        at: [0.87, 0.66, 1.15],
+        size: [0.06, 0.09, 0.78],
+        color: DK,
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0.87, 0.45, 1.54],
+        size: [0.06, 0.36, 0.08],
+        color: DK,
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0.87, 0.45, 0.76],
+        size: [0.06, 0.36, 0.08],
+        color: DK,
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0.87, 0.66, -1.15],
+        size: [0.06, 0.09, 0.78],
+        color: DK,
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0.87, 0.45, -0.76],
+        size: [0.06, 0.36, 0.08],
+        color: DK,
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0.87, 0.45, -1.54],
+        size: [0.06, 0.36, 0.08],
+        color: DK,
+        mirrorX: true,
+      },
+      // Recessed front radiator grille with crisp horizontal metallic slats
+      { kind: 'box', at: [0, 0.62, 1.81], size: [0.84, 0.26, 0.04], color: DK },
+      { kind: 'box', at: [0, 0.68, 1.835], size: [0.76, 0.035, 0.02], color: '$bumper' },
+      { kind: 'box', at: [0, 0.6, 1.835], size: [0.76, 0.035, 0.02], color: '$bumper' },
+      { kind: 'box', at: [0, 0.52, 1.835], size: [0.76, 0.035, 0.02], color: '$bumper' },
+      // Front & rear bumpers with over-riders
       {
         kind: 'box',
         at: [0, 0.36, 1.82],
         size: [1.76, 0.18, 0.12],
         color: '$bumper',
         outline: 'box',
+      },
+      {
+        kind: 'box',
+        at: [0.48, 0.4, 1.88],
+        size: [0.1, 0.2, 0.06],
+        color: DK,
+        mirrorX: true,
       },
       {
         kind: 'box',
@@ -1012,4 +1141,6 @@ export const PROP_BLUEPRINTS: PropBlueprint[] = [
     ],
   },
   ...URBAN_BLUEPRINTS,
+  ...CH1_BLUEPRINTS,
+  ...CH1_V2_BLUEPRINTS,
 ];

@@ -30,7 +30,13 @@ export type RoomKitId =
   | 'library'
   | 'transit_hall'
   | 'hospital_ward'
-  | 'cabin_room';
+  | 'cabin_room'
+  | 'laundromat'
+  | 'pizzeria'
+  | 'sleep_shop'
+  | 'safe_room_fortified'
+  | 'depot_bay'
+  | 'boathouse';
 
 export interface RoomPropSpec {
   type: PropType;
@@ -192,7 +198,7 @@ export const ROOM_KITS: ReadonlyMap<RoomKitId, RoomKit> = new Map(
       },
       {
         id: 'retail',
-        areaStyle: 'boardwalk_shop',
+        areaStyle: 'retail',
         dressing: 'retail',
         rules: [
           {
@@ -437,6 +443,193 @@ export const ROOM_KITS: ReadonlyMap<RoomKitId, RoomKit> = new Map(
           },
         ],
       },
+      {
+        id: 'laundromat',
+        areaStyle: 'laundry',
+        dressing: 'laundry',
+        rules: [
+          {
+            kind: 'wall',
+            side: 'north',
+            prop: { type: 'counter', w: 2, d: 1, look: 'dryers' },
+            maxCount: 3,
+            gap: 0,
+          },
+          {
+            kind: 'corner',
+            corner: 'ne',
+            prop: { type: 'terminal', w: 1, d: 1, look: 'vending_kit', skin: 'coffee' },
+          },
+          {
+            kind: 'grid',
+            prop: { type: 'desk', w: 2, d: 1, look: 'desk_kit', skin: 'office' },
+            margin: 2,
+            aisleX: 2,
+            aisleZ: 2,
+            maxCount: 4,
+          },
+        ],
+      },
+      {
+        id: 'pizzeria',
+        areaStyle: 'pizzeria',
+        dressing: 'pizzeria',
+        rules: [
+          {
+            kind: 'wall',
+            side: 'north',
+            prop: { type: 'counter', w: 2, d: 1, look: 'counter_kit', skin: 'diner' },
+            maxCount: 3,
+            gap: 0,
+          },
+          {
+            kind: 'corner',
+            corner: 'se',
+            prop: { type: 'beacon', w: 1, d: 1, look: 'diner_accent_kit', skin: 'jukebox' },
+          },
+          {
+            kind: 'grid',
+            prop: { type: 'desk', w: 2, d: 1, look: 'desk_kit', skin: 'diner_table' },
+            margin: 2,
+            aisleX: 2,
+            aisleZ: 2,
+            maxCount: 4,
+          },
+        ],
+      },
+      {
+        id: 'sleep_shop',
+        areaStyle: 'boardwalk_shop',
+        dressing: 'sleep_shop',
+        rules: [
+          {
+            kind: 'wall',
+            side: 'north',
+            prop: { type: 'shelf', w: 2, d: 1, look: 'shelf_kit', skin: 'pharmacy' },
+            maxCount: 3,
+            gap: 1,
+          },
+          {
+            kind: 'corner',
+            corner: 'nw',
+            prop: { type: 'terminal', w: 1, d: 1, look: 'mannequin' },
+          },
+          {
+            kind: 'grid',
+            prop: { type: 'pallet', w: 2, d: 1, look: 'pillows' },
+            margin: 2,
+            aisleX: 2,
+            aisleZ: 2,
+            maxCount: 4,
+          },
+        ],
+      },
+      {
+        id: 'safe_room_fortified',
+        areaStyle: 'safe_room',
+        dressing: 'safe_room',
+        rules: [
+          {
+            kind: 'wall',
+            side: 'north',
+            prop: { type: 'shelf', w: 2, d: 1, look: 'shelf_kit', skin: 'warehouse' },
+            maxCount: 3,
+            gap: 1,
+          },
+          {
+            kind: 'wall',
+            side: 'west',
+            prop: { type: 'shelf', w: 2, d: 1, look: 'shelf_kit', skin: 'warehouse' },
+            maxCount: 2,
+            gap: 1,
+          },
+          {
+            kind: 'corner',
+            corner: 'se',
+            prop: { type: 'desk', w: 2, d: 1, look: 'desk_kit', skin: 'guard_field' },
+          },
+          {
+            kind: 'wall',
+            side: 'south',
+            prop: { type: 'bench', w: 2, d: 1, look: 'bench_kit', skin: 'transit_slat' },
+            maxCount: 2,
+            gap: 1,
+          },
+        ],
+      },
+      {
+        id: 'depot_bay',
+        areaStyle: 'depot_bay',
+        dressing: 'depot_bay',
+        rules: [
+          {
+            kind: 'wall',
+            side: 'north',
+            prop: { type: 'shelf', w: 2, d: 1, look: 'shelf_kit', skin: 'warehouse' },
+            maxCount: 3,
+            gap: 1,
+          },
+          {
+            kind: 'wall',
+            side: 'west',
+            prop: { type: 'counter', w: 2, d: 1, look: 'counter_kit', skin: 'industrial' },
+            maxCount: 2,
+            gap: 1,
+          },
+          {
+            kind: 'corner',
+            corner: 'ne',
+            prop: { type: 'terminal', w: 1, d: 1, look: 'console_kit', skin: 'industrial' },
+          },
+        ],
+      },
+      {
+        id: 'boathouse',
+        areaStyle: 'boardwalk_shop',
+        dressing: 'canal_quay_rich',
+        rules: [
+          {
+            kind: 'wall',
+            side: 'north',
+            prop: {
+              type: 'shelf',
+              w: 2,
+              d: 1,
+              look: 'pantry_rack_kit',
+              skin: 'fortified_supplies',
+            },
+            maxCount: 2,
+            gap: 1,
+          },
+          {
+            kind: 'wall',
+            side: 'west',
+            prop: { type: 'bench', w: 2, d: 1, look: 'bench_kit', skin: 'canal_timber' },
+            maxCount: 2,
+            gap: 1,
+          },
+          {
+            kind: 'corner',
+            corner: 'ne',
+            prop: { type: 'beacon', w: 1, d: 1, look: 'waterfront_kit', skin: 'lifering_post' },
+          },
+          {
+            kind: 'corner',
+            corner: 'se',
+            prop: { type: 'beacon', w: 1, d: 1, look: 'waterfront_kit', skin: 'bollard' },
+          },
+          {
+            kind: 'corner',
+            corner: 'sw',
+            prop: { type: 'crate', w: 1, d: 1, look: 'clothesline_kit', skin: 'laundry_cart' },
+          },
+          {
+            kind: 'center',
+            prop: { type: 'desk', w: 2, d: 1, look: 'safehouse_refuge_kit', skin: 'supply_table' },
+            clearance: 2,
+          },
+        ],
+      },
     ] satisfies RoomKit[]
   ).map((k) => [k.id, k]),
 );
@@ -451,8 +644,7 @@ const CORNERS: readonly ('nw' | 'ne' | 'sw' | 'se')[] = ['nw', 'ne', 'sw', 'se']
 
 /** Local-Z-long legacy props (`bench`, `barrier`, `look: 'table'`) need +PI/2 relative to local-X-long blueprints. */
 function orientPropRot(spec: RoomPropSpec, baseRot: number): number {
-  const isLocalZLong =
-    spec.type === 'bench' || spec.type === 'barrier' || spec.look === 'table';
+  const isLocalZLong = spec.type === 'bench' || spec.type === 'barrier' || spec.look === 'table';
   if (!isLocalZLong) return baseRot;
   let r = baseRot + Math.PI / 2;
   if (r > Math.PI) r -= Math.PI * 2;
@@ -577,12 +769,7 @@ export function furnishRoom(
       if (Math.round((m.y ?? 0) / STOREY) !== lv) continue;
       markWorldPt(m.x, m.z, m.y, 1);
       // Gunner stands MOUNT.seat metres behind pivot (yaw 0 = -Z, so behind is +sin(yaw), +cos(yaw))
-      markWorldPt(
-        m.x + Math.sin(m.yaw) * MOUNT.seat,
-        m.z + Math.cos(m.yaw) * MOUNT.seat,
-        m.y,
-        0,
-      );
+      markWorldPt(m.x + Math.sin(m.yaw) * MOUNT.seat, m.z + Math.cos(m.yaw) * MOUNT.seat, m.y, 0);
     }
 
     const canPlace = (x: number, z: number, w: number, d: number, pad = 0): boolean => {
@@ -652,7 +839,7 @@ export function furnishRoom(
             const d = rule.prop.d;
             const z = side === 'north' ? rect.z0 : rect.z1 - d + 1;
             const rot = side === 'north' ? 0 : Math.PI;
-            for (let x = rect.x0 + margin; x + w - 1 <= rect.x1 - margin && count < maxC; ) {
+            for (let x = rect.x0 + margin; x + w - 1 <= rect.x1 - margin && count < maxC;) {
               let hasWall = true;
               const wz = side === 'north' ? rect.z0 - 1 : rect.z1 + 1;
               for (let xx = x; xx < x + w; xx++) if (!isWallAt(xx, wz)) hasWall = false;
@@ -672,7 +859,7 @@ export function furnishRoom(
             const d = rule.prop.w;
             const x = side === 'west' ? rect.x0 : rect.x1 - w + 1;
             const rot = side === 'west' ? Math.PI / 2 : -Math.PI / 2;
-            for (let z = rect.z0 + margin; z + d - 1 <= rect.z1 - margin && count < maxC; ) {
+            for (let z = rect.z0 + margin; z + d - 1 <= rect.z1 - margin && count < maxC;) {
               let hasWall = true;
               const wx = side === 'west' ? rect.x0 - 1 : rect.x1 + 1;
               for (let zz = z; zz < z + d; zz++) if (!isWallAt(wx, zz)) hasWall = false;
@@ -706,11 +893,7 @@ export function furnishRoom(
         const maxC = rule.maxCount ?? 8;
         const { w, d } = rule.prop;
         let count = 0;
-        for (
-          let z = rect.z0 + margin;
-          z + d - 1 <= rect.z1 - margin && count < maxC;
-          z += d + az
-        ) {
+        for (let z = rect.z0 + margin; z + d - 1 <= rect.z1 - margin && count < maxC; z += d + az) {
           for (
             let x = rect.x0 + margin;
             x + w - 1 <= rect.x1 - margin && count < maxC;
@@ -732,16 +915,8 @@ export function furnishRoom(
     if (opts.lamps !== false) {
       const stepX = Math.max(5, Math.ceil(rw / 2));
       const stepZ = Math.max(5, Math.ceil(rd / 2));
-      for (
-        let z = rect.z0 + Math.floor(Math.min(rd - 1, stepZ) / 2);
-        z <= rect.z1;
-        z += stepZ
-      ) {
-        for (
-          let x = rect.x0 + Math.floor(Math.min(rw - 1, stepX) / 2);
-          x <= rect.x1;
-          x += stepX
-        ) {
+      for (let z = rect.z0 + Math.floor(Math.min(rd - 1, stepZ) / 2); z <= rect.z1; z += stepZ) {
+        for (let x = rect.x0 + Math.floor(Math.min(rw - 1, stepX) / 2); x <= rect.x1; x += stepX) {
           if (isWalkableFloor(x, z)) {
             b.lamp(x + 0.5, z + 0.5);
             lamps++;

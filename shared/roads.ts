@@ -7,6 +7,7 @@ import {
   hash2,
   WALL,
   type LevelBuilder,
+  type RailStyle,
   type RampDir,
   type Rect,
   type RoadMarking,
@@ -123,8 +124,52 @@ export interface ParkingDeckSpec {
   pillarEvery?: number;
   /** Place drive-aisle ceiling/area lamps (default true for 'indoor', false for 'roof'). */
   lamps?: boolean;
+  /** Optional edge barrier style on roof decks (defaults to 'parapet' when kind='roof' & lv>=1). */
+  railStyle?: RailStyle;
   skins?: string[];
   seed?: number;
+}
+
+export interface GarageRampSpec {
+  id: string;
+  /** Starting tile rect of the vehicular ramp (length along `dir` must be >= 4 tiles for gentle grade!). */
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  lv: number;
+  dir: RampDir;
+  /** Build solid plain concrete kerb walls flanking both sides of the ramp (default true; zero residential windows!). */
+  kerbWalls?: boolean;
+  /** Concrete kerb color (default 0x5c5e78). */
+  kerbColor?: number;
+}
+
+export interface ParkingGarageSpec {
+  id: string;
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  /** Number of decks: 2 = lv0 + lv1 roof, 3 = lv0 + lv1 + lv2 roof (default 3). */
+  decks?: 2 | 3;
+  /** Exterior plain concrete color (default 0x585b74; zero apartment windows!). */
+  color?: number;
+  occupancy?: number;
+  seed?: number;
+  /** Optional lv1 collapse chasm (`b.open`) for dramatic L4D vertical hazard! */
+  collapseHole?: { x0: number; z0: number; x1: number; z1: number };
+  /** Edge rail style around `collapseHole` rim on lv1 (default 'none' so jagged rebar props frame the chasm cleanly). */
+  collapseRailStyle?: RailStyle;
+  /** Build a watertight enclosed concrete roof headhouse over Ramp 2 on lv2 (zero sky slit, zero hollow west trough). */
+  roofHeadhouse?: boolean;
+}
+
+export interface ParkingGarageHandle {
+  id: string;
+  bounds: Rect;
+  decks: Rect[];
+  ramps: Rect[];
 }
 
 const PRESET_DEFAULTS: Record<
@@ -752,6 +797,8 @@ export function buildParkingDeck(b: LevelBuilder, spec: ParkingDeckSpec): Rect {
     b.level(lv);
     b.carve(x0, z0, x1, z1, kind === 'indoor' ? F.INTERIOR : F.CONCRETE);
     if (kind === 'indoor') b.areaStyle(x0, z0, x1, z1, 'garage');
+    const rs = spec.railStyle ?? (kind === 'roof' && lv >= 1 ? 'parapet' : undefined);
+    if (rs && lv >= 1) b.railStyle(x0, z0, x1, z1, rs, lv);
 
     // Bay rows along north and south edges (2 tiles deep), leaving a wide clear central drive aisle
     const bayRows: { z0: number; z1: number; open: '+z' | '-z'; rot: number }[] = [];
@@ -1914,6 +1961,223 @@ export function buildRoadRamp(b: LevelBuilder, spec: RoadRampSpec): RoadRampHand
       upperDeck: viaduct,
       lowerDeck,
     };
+  } finally {
+    b.level(saved);
+  }
+}
+
+/**
+ * Build a gentle 4–5+ tile vehicular garage ramp (`style: 'garage_ramp'`) flanked on both sides by
+ * plain concrete kerb walls (zero residential apartment windows) with clear drive approaches.
+ */
+export function buildGarageRamp(b: LevelBuilder, spec: GarageRampSpec): Rect {
+  const saved = b.storey;
+  const x0 = Math.min(spec.x0, spec.x1);
+  const z0 = Math.min(spec.z0, spec.z1);
+  const x1 = Math.max(spec.x0, spec.x1);
+  const z1 = Math.max(spec.z0, spec.z1);
+  const alongX = spec.dir === '+x' || spec.dir === '-x';
+  const len = alongX ? x1 - x0 + 1 : z1 - z0 + 1;
+  if (len < 4) {
+    throw new Error(
+      `garageRamp '${spec.id}' length ${len} tiles is too steep — use >= 4 tiles for vehicular ramps`,
+    );
+  }
+  const col = spec.kerbColor ?? 0x5c5e78;
+
+  try {
+    b.level(spec.lv);
+    if (spec.kerbWalls !== false) {
+      const facade = { color: col, roof: 0x3e4056, plain: true, blank: true, storeys: 1 };
+      if (alongX) {
+        if (z0 - 1 >= 0) {
+          b.fill(x0, z0 - 1, x1, z0 - 1);
+          b.walls(x0, z0 - 1, x1, z0 - 1, WALL.BUILDING, STOREY);
+          b.facadeStyle(x0, z0 - 1, x1, z0 - 1, facade);
+        }
+        if (z1 + 1 < b.H) {
+          b.fill(x0, z1 + 1, x1, z1 + 1);
+          b.walls(x0, z1 + 1, x1, z1 + 1, WALL.BUILDING, STOREY);
+          b.facadeStyle(x0, z1 + 1, x1, z1 + 1, facade);
+        }
+      } else {
+        if (x0 - 1 >= 0) {
+          b.fill(x0 - 1, z0, x0 - 1, z1);
+          b.walls(x0 - 1, z0, x0 - 1, z1, WALL.BUILDING, STOREY);
+          b.facadeStyle(x0 - 1, z0, x0 - 1, z1, facade);
+        }
+        if (x1 + 1 < b.W) {
+          b.fill(x1 + 1, z0, x1 + 1, z1);
+          b.walls(x1 + 1, z0, x1 + 1, z1, WALL.BUILDING, STOREY);
+          b.facadeStyle(x1 + 1, z0, x1 + 1, z1, facade);
+        }
+      }
+    }
+    b.driveRamp(x0, z0, x1, z1, spec.dir, F.CONCRETE, 'garage_ramp');
+    return { x0, z0, x1, z1, lv: spec.lv };
+  } finally {
+    b.level(saved);
+  }
+}
+
+/**
+ * Build a multi-storey concrete parking garage shell (2 or 3 decks) with plain concrete facade
+ * (zero apartment windows!), aligned bays, gentle 5-tile `garage_ramp`s with kerb walls,
+ * optional lv1 collapse chasm, and solid `parapet` roof perimeter.
+ */
+export function buildParkingGarage(b: LevelBuilder, spec: ParkingGarageSpec): ParkingGarageHandle {
+  const decks = spec.decks ?? 3;
+  if (decks > b.levels) {
+    throw new Error(`parkingGarage '${spec.id}' with ${decks} decks requires b.levels >= ${decks}`);
+  }
+  const saved = b.storey;
+  const x0 = Math.min(spec.x0, spec.x1);
+  const z0 = Math.min(spec.z0, spec.z1);
+  const x1 = Math.max(spec.x0, spec.x1);
+  const z1 = Math.max(spec.z0, spec.z1);
+  const w = x1 - x0 + 1;
+  const d = z1 - z0 + 1;
+  if (w < 20 || d < 16) {
+    throw new Error(`parkingGarage '${spec.id}' requires footprint >= 20x16 tiles (got ${w}x${d})`);
+  }
+  const col = spec.color ?? 0x585b74;
+  const occ = spec.occupancy ?? 0.42;
+  const seed = spec.seed ?? 101;
+  const deckRects: Rect[] = [];
+  const ramps: Rect[] = [];
+
+  try {
+    // 1. Plain concrete exterior shell up to roof deck (zero residential apartment windows!)
+    const shellH = (decks - 1) * STOREY;
+    b.level(0);
+    b.fill(x0, z0, x1, z1);
+    b.walls(x0, z0, x1, z1, WALL.BUILDING, shellH);
+    b.facadeStyle(x0, z0, x1, z1, {
+      color: col,
+      roof: 0x3b3d52,
+      plain: true,
+      industrial: true,
+      parapet: true,
+      storeys: decks - 1,
+    });
+
+    // 2. Carve indoor decks (lv0 .. decks-2) and open parapet roof deck (lv = decks-1)
+    for (let k = 0; k < decks; k++) {
+      const isRoof = k === decks - 1;
+      const dx0 = isRoof ? x0 : x0 + 1;
+      const dz0 = isRoof ? z0 : z0 + 1;
+      const dx1 = isRoof ? x1 : x1 - 1;
+      const dz1 = isRoof ? z1 : z1 - 1;
+      b.level(k);
+      b.carve(dx0, dz0, dx1, dz1, isRoof ? F.CONCRETE : F.INTERIOR);
+      if (isRoof) {
+        b.railStyle(dx0, dz0, dx1, dz1, 'parapet', k);
+      } else {
+        b.areaStyle(dx0, dz0, dx1, dz1, 'garage', 'garage');
+      }
+      // Keep east (x1-6..x1) and west (x0..x0+6) ramp strips clear when stamping parking bays
+      const bayX0 = x0 + 7;
+      const bayX1 = x1 - 7;
+      if (bayX1 - bayX0 >= 6) {
+        buildParkingDeck(b, {
+          id: `${spec.id}_l${k}`,
+          x0: bayX0,
+          z0: dz0 + 2,
+          x1: bayX1,
+          z1: dz1 - 2,
+          lv: k,
+          kind: isRoof ? 'roof' : 'indoor',
+          pillarEvery: isRoof ? 0 : 6,
+          occupancy: isRoof ? occ * 0.75 : occ,
+          lamps: !isRoof,
+          seed: seed + k * 37,
+        });
+      }
+      deckRects.push({ x0: dx0, z0: dz0, x1: dx1, z1: dz1, lv: k });
+    }
+
+    // 3. Optional lv1 collapse chasm (`b.open`) for dramatic L4D floor hazard
+    if (spec.collapseHole && decks >= 2) {
+      const ch = spec.collapseHole;
+      b.level(1);
+      b.clearPropsIn(ch.x0 - 1, ch.z0 - 1, ch.x1 + 1, ch.z1 + 1, 1);
+      b.open(ch.x0, ch.z0, ch.x1, ch.z1);
+      b.railStyle(ch.x0 - 1, ch.z0 - 1, ch.x1 + 1, ch.z1 + 1, spec.collapseRailStyle ?? 'none', 1);
+    }
+
+    // 4. Gentle 5-tile vehicular ramps alternating east (+z) and west (-z) with plain kerb walls
+    const rLen = Math.min(5, Math.max(4, Math.floor(d * 0.3)));
+    const rzMid = Math.floor((z0 + z1) / 2);
+    const rz0 = rzMid - Math.floor(rLen / 2);
+    const rz1 = rz0 + rLen - 1;
+    // Ramp 1 (lv0 -> lv1) along east drive lane
+    ramps.push(
+      buildGarageRamp(b, {
+        id: `${spec.id}_ramp0`,
+        x0: x1 - 4,
+        z0: rz0,
+        x1: x1 - 2,
+        z1: rz1,
+        lv: 0,
+        dir: '+z',
+        kerbColor: col,
+      }),
+    );
+    if (decks >= 3) {
+      // Ramp 2 (lv1 -> lv2 roof) along west drive lane
+      ramps.push(
+        buildGarageRamp(b, {
+          id: `${spec.id}_ramp1`,
+          x0: x0 + 2,
+          z0: rz0,
+          x1: x0 + 4,
+          z1: rz1,
+          lv: 1,
+          dir: '-z',
+          kerbColor: col,
+        }),
+      );
+      if (spec.roofHeadhouse) {
+        // Watertight enclosed concrete roof headhouse flush with the outer west edge (zero hollow trough, zero sky slit!)
+        const headX0 = x0;
+        const headX1 = x0 + 5;
+        const headZ0 = Math.max(z0 + 2, rz0 - 2);
+        const headZ1 = Math.min(z1 - 1, rz1 + 1);
+        const headFacade = {
+          color: col,
+          roof: 0x3b3d52,
+          plain: true,
+          blank: true,
+          parapet: true,
+          storeys: 1,
+        };
+        b.level(2);
+        b.clearPropsIn(headX0, headZ0 - 1, headX1, headZ1, 2);
+        // Solid concrete west (2-tile thick flush to outer parapet), east, and south back enclosure walls
+        b.fill(headX0, headZ0, x0 + 1, headZ1);
+        b.walls(headX0, headZ0, x0 + 1, headZ1, WALL.BUILDING, STOREY);
+        b.facadeStyle(headX0, headZ0, x0 + 1, headZ1, headFacade);
+        b.fill(headX1, headZ0, headX1, headZ1);
+        b.walls(headX1, headZ0, headX1, headZ1, WALL.BUILDING, STOREY);
+        b.facadeStyle(headX1, headZ0, headX1, headZ1, headFacade);
+        b.fill(headX0, headZ1, headX1, headZ1);
+        b.walls(headX0, headZ1, headX1, headZ1, WALL.BUILDING, STOREY);
+        b.facadeStyle(headX0, headZ1, headX1, headZ1, headFacade);
+        // Enclosed F.INTERIOR exit vestibule north of Ramp 2 (arch.ts generates a solid concrete roof & ceiling!)
+        b.carve(x0 + 2, headZ0, x0 + 4, rz0 - 1, F.INTERIOR);
+        b.areaStyle(x0 + 2, headZ0, x0 + 4, rz0 - 1, 'garage', 'garage');
+        // Flush roof slab sealing the open ramp stairwell shaft (posts seated cleanly inside the solid concrete walls!)
+        b.deco('canopy', x0 + 1.5, rz0 - 0.1, {
+          x1: headX1 + 0.5,
+          z1: headZ1 + 0.5,
+          y: STOREY - 0.05,
+          color: col,
+        });
+        b.lamp(x0 + 3.5, rz0 - 1.5);
+      }
+    }
+
+    return { id: spec.id, bounds: { x0, z0, x1, z1, lv: 0 }, decks: deckRects, ramps };
   } finally {
     b.level(saved);
   }

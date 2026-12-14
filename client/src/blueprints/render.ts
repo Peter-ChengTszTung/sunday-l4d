@@ -178,7 +178,10 @@ export function drawBlueprint(
 
   const cx = (p.x + p.w / 2) * T;
   const cz = (p.z + p.d / 2) * T;
-  const y0 = (p.lv ?? 0) * STOREY;
+  const y0 =
+    p.type === 'barge' && (p.lv ?? 0) === 0 && kit?.waterY !== undefined
+      ? kit.waterY - 0.04
+      : (p.lv ?? 0) * STOREY;
   const len = Math.max(p.w, p.d) * T;
 
   let yaw = p.rot ?? (p.w > p.d ? Math.PI / 2 : 0);
@@ -190,8 +193,20 @@ export function drawBlueprint(
   const root = trs(cx, y0, cz, 0, yaw, 0);
   const at = (m: pc.Mat4) => root.clone().mul(m);
 
+  // Varied maritime hull/cabin liveries across Ch1 canal narrowboats so barges are never identical teal clones (`a3_23`–`34`)!
+  let effSkin = p.skin;
+  if (bp.id === 'ferry_vessel_kit' && p.skin === 'canal_narrowboat' && p.color === undefined) {
+    const palettes = [
+      { hull: 0x1e4d4f, cabin: 0x2a6b6e, stripe: 0xd9383a, roof: 0x7a2b3b },
+      { hull: 0x5c2b35, cabin: 0x7a3846, stripe: 0xf2c14e, roof: 0x2e2a40 },
+      { hull: 0x243854, cabin: 0x344e70, stripe: 0xe87b35, roof: 0x4b3b36 },
+      { hull: 0x3b4d36, cabin: 0x4f6648, stripe: 0xebd9b4, roof: 0x6b3a2e },
+    ];
+    const pal = palettes[Math.abs(p.x * 7 + p.z * 13) % palettes.length];
+    effSkin = { base: 'canal_narrowboat', ...pal };
+  }
   const res = evalBlueprint(bp, {
-    skin: p.skin,
+    skin: effSkin,
     color: p.color,
     propType: p.type,
     propLen: len,
@@ -272,7 +287,11 @@ export function drawBlueprint(
       }
       case 'sign':
         if (kit && pt.text) {
-          kit.sign(pt.text, at(trs(x, y, z, rx, ry, rz)), sx, sy, pt.color, pt.color2);
+          const lit =
+            bp.id === 'rooftop_billboard_kit' ||
+            bp.id === 'neon_marquee_kit' ||
+            bp.id === 'dead_shuttle';
+          kit.sign(pt.text, at(trs(x, y, z, rx, ry, rz)), sx, sy, pt.color, pt.color2, lit);
         }
         break;
       case 'halo':

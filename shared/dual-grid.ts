@@ -1133,6 +1133,95 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
   };
 }
 
+export interface TownhouseRowSpec {
+  /** Outer bounds of the row strip (inclusive tile coords). */
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  /** Direction the townhouse row runs ('x' = street runs E-W, subdivide along X; 'z' = subdivide along Z). */
+  axis: 'x' | 'z';
+  lv?: number;
+  /** Individual townhouse bay width in tiles (default 7 = 14 m; prevents giant sideways barn roofs!). */
+  bayWidth?: number;
+  /** Alternating wall heights in metres (default [6.4, 8.4, 10.5, 8.4]). */
+  heights?: readonly number[];
+  /** Facade color palette cycled per townhouse bay. */
+  palette?: readonly number[];
+  /** Pitched roof color palette cycled per gable townhouse bay. */
+  roofPalette?: readonly number[];
+  /** Fraction/pattern of bays with pitched gables (default: 2 out of 3 bays gabled, rest flat parapet). */
+  gableEvery?: number;
+  /** Seed for deterministic height/color variation. */
+  seed?: number;
+}
+
+const TOWNHOUSE_PALETTE = [
+  0x6a3c62, 0x7c485e, 0x5c426e, 0x3d6680, 0x7a4854, 0x5c488a, 0x4a5286,
+] as const;
+const TOWNHOUSE_ROOFS = [0x3b213a, 0x422436, 0x342442, 0x243e52, 0x452630, 0x342a52] as const;
+const TOWNHOUSE_HEIGHTS = [8.4, 10.5, 6.4, 10.5, 8.4, 11.4] as const;
+
+/**
+ * Subdivide a long urban/canalfront backdrop strip into distinct 6–8 tile individual townhouses with
+ * varied heights, varied palettes, street-aligned gable ridges (`ridgeAxis`), and coping parapets on flat bays.
+ * Eliminates monolithic 40 m wide sideways barn roofs!
+ */
+export function buildTownhouseRow(b: LevelBuilder, spec: TownhouseRowSpec): Rect[] {
+  const lv = spec.lv ?? b.storey;
+  const saved = b.storey;
+  const x0 = Math.min(spec.x0, spec.x1);
+  const z0 = Math.min(spec.z0, spec.z1);
+  const x1 = Math.max(spec.x0, spec.x1);
+  const z1 = Math.max(spec.z0, spec.z1);
+  const bayW = Math.max(4, spec.bayWidth ?? 7);
+  const heights = spec.heights?.length ? spec.heights : TOWNHOUSE_HEIGHTS;
+  const palette = spec.palette?.length ? spec.palette : TOWNHOUSE_PALETTE;
+  const roofPal = spec.roofPalette?.length ? spec.roofPalette : TOWNHOUSE_ROOFS;
+  const seed = spec.seed ?? x0 * 7 + z0 * 13;
+  const out: Rect[] = [];
+
+  try {
+    b.level(lv);
+    const lo = spec.axis === 'x' ? x0 : z0;
+    const hi = spec.axis === 'x' ? x1 : z1;
+    let idx = 0;
+    for (let pos = lo; pos <= hi;) {
+      const rem = hi - pos + 1;
+      // Avoid tiny 1–3 tile sliver at the end by absorbing remainder into last bay
+      const w = rem < bayW + 4 ? rem : bayW + ((idx + seed) % 2);
+      const a0 = pos;
+      const a1 = Math.min(hi, pos + w - 1);
+      const r: Rect =
+        spec.axis === 'x' ? { x0: a0, z0, x1: a1, z1, lv } : { x0, z0: a0, x1, z1: a1, lv };
+      const h = heights[(idx + seed) % heights.length];
+      const color = palette[(idx + seed) % palette.length];
+      const roof = roofPal[(idx + seed) % roofPal.length];
+      const isGable =
+        spec.gableEvery !== undefined
+          ? spec.gableEvery > 0 && idx % spec.gableEvery === 0
+          : (idx + seed) % 3 !== 2;
+
+      b.fill(r.x0, r.z0, r.x1, r.z1);
+      b.walls(r.x0, r.z0, r.x1, r.z1, WALL.BUILDING, h);
+      b.facadeStyle(r.x0, r.z0, r.x1, r.z1, {
+        color,
+        roof,
+        storeys: Math.max(1, Math.round(h / 4.2)),
+        ...(isGable
+          ? { roofKind: 'gable' as const, ridgeAxis: spec.axis }
+          : { roofKind: 'flat' as const, parapet: true, roofClutter: true }),
+      });
+      out.push(r);
+      pos = a1 + 1;
+      idx++;
+    }
+    return out;
+  } finally {
+    b.level(saved);
+  }
+}
+
 /**
  * Live 3D Prototype (`/tools/level.html?dual=demo`):
  * Open-Ground + 12 m (6x6t) Macro-Grid + Dual-Grid Roads (5 shapes, 0 width adapters!) +

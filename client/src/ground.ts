@@ -31,7 +31,7 @@ import {
 import { type Ctx, CHUNK, newGeo, quad, aabb, mul, mix3, css, storeyOfY } from './worldkit';
 import { t } from './i18n';
 import { closedStoreys } from './sidedoors';
-import { AREA_STYLES, areaMap, ceilingUnder, wallCaps } from './areas';
+import { AREA_STYLES, areaMap, ceilingUnder, openSkyMap, wallCaps } from './areas';
 
 const T = TILE;
 const PX = 32; // ground texture pixels per tile (6 cm texels)
@@ -43,6 +43,8 @@ const ATLAS_W = 1024;
 const FONT =
   'ui-rounded, "Arial Rounded MT Bold", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif';
 const WATER_Y = -0.24;
+/** Deeper canal & river embankments for Chapter 1 so quay seawalls read with real masonry height. */
+export const waterLevelOf = (id: string): number => (id === 'ch1' ? -0.46 : WATER_Y);
 /** How far (m) water that reaches the map edge carries on past it, out into the fog. */
 const WATER_RUN = 260; // past any chapter's fog: water carved to a map's very edge is open sea to the horizon
 const FLOOR_BASE: Record<number, number> = {
@@ -221,14 +223,20 @@ const waterFS = /* glsl */ `
     float w = sin(p.x * 0.9 + uTime * 0.7) + sin(p.y * 1.2 - uTime * 0.55) + sin((p.x + p.y) * 0.6 + uTime * 0.4);
     float b = floor((w / 6.0 + 0.5) * 4.0) / 3.0;
     vec3 c = mix(uTint * 0.72, uBandTint, clamp(b, 0.0, 1.0) * 0.55);
-    // Thin glints riding a fourth, warped wave.
-    float gl = sin(p.x * 2.3 - uTime * 0.9 + sin(p.y * 1.1 + uTime * 0.35) * 1.6) * sin(p.y * 0.7 + uTime * 0.2);
-    c = mix(c, uSkyTint * 0.6 + 0.5, step(0.93, gl) * 0.75);
-    // Foam line lapping at the banks.
-    c = mix(c, vec3(0.86, 0.94, 0.97), step(0.8 + 0.09 * sin(uTime * 1.3 + (p.x + p.y) * 1.7), vShore) * 0.7);
+    // Broken organic glints combining two non-harmonic rotated wave domains (prevents gridded diagonal streaks on wide harbor channels).
+    vec2 rp = vec2(p.x * 0.71 - p.y * 0.70, p.x * 0.70 + p.y * 0.71);
+    float gl1 = sin(p.x * 2.1 - uTime * 0.85 + sin(p.y * 1.1 + uTime * 0.35) * 1.7) * sin(p.y * 0.67 + uTime * 0.2);
+    float gl2 = sin(rp.x * 1.37 + uTime * 0.52 + cos(rp.y * 0.83 - uTime * 0.28) * 1.4) * cos(rp.y * 0.53 - uTime * 0.17);
+    float gl = gl1 * 0.58 + gl2 * 0.52;
+    c = mix(c, uSkyTint * 0.55 + 0.45, step(0.86, gl) * 0.68);
+    // Foam line lapping at the banks (softly tinted and shoulder-clamped so lamps never clip corners to pure white).
+    float foam = step(0.84 + 0.08 * sin(uTime * 1.3 + (p.x + p.y) * 1.7), vShore);
+    c = mix(c, mix(uTint, vec3(0.82, 0.92, 0.97), 0.62), foam * 0.56);
     vec3 lm = texture2D(uLightMap, p * uLightScale).rgb;
-    vec3 light = uAmbHi + uSunCol * 0.9 + uLampWarm * step(0.3, lm.g) * 1.2 + uLampCool * step(0.3, lm.b);
+    vec3 light = uAmbHi + uSunCol * 0.9 + uLampWarm * step(0.3, lm.g) * 0.95 + uLampCool * step(0.3, lm.b) * 0.85;
     c *= light;
+    float mx = max(c.r, max(c.g, c.b));
+    if (mx > 0.86) c *= (0.86 + 0.08 * (mx - 0.86) / (mx - 0.6)) / mx;
     float f = clamp((distance(vW, view_position) - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0);
     gl_FragColor = vec4(mix(c, uFogCol, f), 1.0);
   }`;
@@ -353,6 +361,15 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
   const inSpline = (x: number, z: number, lv: number): boolean => {
     const mask = splineMaskByLv[lv];
     return !!mask && x >= 0 && z >= 0 && x < W && z < H && mask[z * W + x] === 1;
+  };
+  const inSurfZone = (x: number, z: number, lv: number): boolean => {
+    const list = surfaceZonesByLv[lv];
+    if (!list.length) return false;
+    for (let i = 0; i < list.length; i++) {
+      const sz = list[i];
+      if (x >= sz.x0 && x <= sz.x1 && z >= sz.z0 && z <= sz.z1) return true;
+    }
+    return false;
   };
   // Named areas (a parking garage, a fish market, a sleep clinic: areas.ts) paint their own floor. Read with every side
   // door shut, as arch.ts reads it for their walls: a burst room behind its door is no part of the area outside it.
@@ -496,7 +513,121 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         g.fillRect(px, pz, PX, PX);
         const H2 = PX / 2,
           Q = PX / 4;
-        if (f === F.SIDEWALK && (def.id === 'ch6a' || ch6bPier)) {
+        const fp = st.floorPattern;
+        if (fp === 'checker' && isIndoor(f)) {
+          // Retro diner black/charcoal & cream 0.5 m checkerboard tiles with glossy sheen & ink grout
+          const alt = mul(base, 0.24);
+          for (let j = 0; j < 4; j++)
+            for (let i = 0; i < 4; i++) {
+              const dark = (x * 4 + i + z * 4 + j) % 2 === 0;
+              g.fillStyle = css(dark ? alt : mul(base, 1.02));
+              g.fillRect(px + i * Q, pz + j * Q, Q, Q);
+              if (!dark && hash2(x * 4 + i, z * 4 + j) < 0.14) {
+                g.fillStyle = 'rgba(255,255,255,0.22)';
+                g.fillRect(px + i * Q + 1, pz + j * Q + 1, Q - 3, 2);
+              }
+            }
+          g.fillStyle = INKC + '0.24)';
+          for (let i = 0; i < 4; i++) {
+            hl(px, pz + i * Q, px + PX);
+            vl(px + i * Q, pz, pz + PX);
+          }
+        } else if (fp === 'terracotta' && isIndoor(f)) {
+          // Warm Tuscan terracotta quarry tiles (0.5 m) with burnt-sienna variation & pale sandy mortar
+          for (let j = 0; j < 4; j++)
+            for (let i = 0; i < 4; i++) {
+              const k = hash2(x * 7 + i * 3 + j * 13, z * 11 + j * 5 + i);
+              g.fillStyle = css(mul(base, 0.86 + k * 0.28));
+              g.fillRect(px + i * Q, pz + j * Q, Q, Q);
+              g.fillStyle = 'rgba(255,236,204,0.18)';
+              g.fillRect(px + i * Q + 1, pz + j * Q + 1, Q - 2, 1);
+            }
+          g.fillStyle = 'rgba(232,208,176,0.45)';
+          for (let i = 0; i < 4; i++) {
+            hl(px, pz + i * Q, px + PX);
+            vl(px + i * Q, pz, pz + PX);
+          }
+          g.fillStyle = INKC + '0.18)';
+          hl(px, pz, px + PX);
+          vl(px, pz, pz + PX);
+        } else if (fp === 'terrazzo' && isIndoor(f)) {
+          // Polished civic/concourse terrazzo with quartz flecks and brass expansion joints every 2 tiles
+          for (let i = 0; i < 14; i++) {
+            const a = hash2(x * 9 + i * 3, z * 5 + i),
+              b = hash2(x + i * 7, z * 13 + i * 2);
+            g.fillStyle =
+              i % 3 === 0
+                ? 'rgba(255,248,232,0.28)'
+                : i % 3 === 1
+                  ? 'rgba(216,178,108,0.22)'
+                  : INKC + '0.16)';
+            g.fillRect(px + a * (PX - 2), pz + b * (PX - 2), 2, 2);
+          }
+          g.fillStyle = INKC + '0.14)';
+          hl(px, pz, px + PX);
+          vl(px, pz, pz + PX);
+          if (z % 2 === 0) {
+            g.fillStyle = 'rgba(218,180,96,0.58)';
+            g.fillRect(px, pz, PX, 1.5);
+          }
+          if (x % 2 === 0) {
+            g.fillStyle = 'rgba(218,180,96,0.58)';
+            g.fillRect(px, pz, 1.5, PX);
+          }
+        } else if (fp === 'epoxy_garage' && isIndoor(f)) {
+          // Poured cool-slate garage epoxy concrete with control joints, aggregate & faint tire tracks
+          for (let i = 0; i < 8; i++) {
+            const a = hash2(x * 7 + i, z * 3 + i),
+              b = hash2(x + i * 5, z * 11 + i);
+            g.fillStyle = i % 2 ? 'rgba(210,220,245,0.10)' : INKC + '0.14)';
+            g.fillRect(px + a * (PX - 2), pz + b * (PX - 2), 2, 1);
+          }
+          g.fillStyle = INKC + '0.26)';
+          if (z % 2 === 0) hl(px, pz, px + PX);
+          if (x % 2 === 0) vl(px, pz, pz + PX);
+          if ((x + z) % 3 === 0) {
+            g.fillStyle = 'rgba(18,16,32,0.08)';
+            g.fillRect(px + 4, pz, 4, PX);
+            g.fillRect(px + PX - 8, pz, 4, PX);
+          }
+        } else if (fp === 'platform_tactile' && isIndoor(f)) {
+          // Industrial transit depot concrete with subtle oil scuffs + bright yellow safety edge along openings/drains
+          for (let i = 0; i < 8; i++) {
+            const a = hash2(x * 7 + i, z * 3 + i),
+              b = hash2(x + i * 5, z * 11 + i);
+            g.fillStyle = i % 2 ? 'rgba(255,255,255,0.08)' : INKC + '0.16)';
+            g.fillRect(px + a * (PX - 2), pz + b * (PX - 2), 2, 1.5);
+          }
+          g.fillStyle = INKC + '0.24)';
+          if (z % 2 === 0) hl(px, pz, px + PX);
+          if (x % 2 === 0) vl(px, pz, pz + PX);
+          // Yellow tactile safety strip along bay edges bordering outdoor ground or drains
+          const outN = !isIndoor(floorOf(x, z - 1)) && !ctx.isWall(x, z - 1, lv);
+          const outS = !isIndoor(floorOf(x, z + 1)) && !ctx.isWall(x, z + 1, lv);
+          const outW = !isIndoor(floorOf(x - 1, z)) && !ctx.isWall(x - 1, z, lv);
+          const outE = !isIndoor(floorOf(x + 1, z)) && !ctx.isWall(x + 1, z, lv);
+          g.fillStyle = 'rgba(255,204,61,0.78)';
+          if (outN) g.fillRect(px, pz + 2, PX, 4);
+          if (outS) g.fillRect(px, pz + PX - 6, PX, 4);
+          if (outW) g.fillRect(px + 2, pz, 4, PX);
+          if (outE) g.fillRect(px + PX - 6, pz, 4, PX);
+        } else if (fp === 'roof_membrane') {
+          // Rolled commercial roof membrane strips with welded seams & gravel ballast specks
+          g.fillStyle = css(mul(base, 0.94));
+          g.fillRect(px, pz, PX, PX);
+          for (let i = 0; i < 10; i++) {
+            const a = hash2(x * 11 + i, z * 7 + i),
+              b = hash2(x * 3 + i, z * 13 + i);
+            g.fillStyle = i % 2 ? 'rgba(220,224,240,0.09)' : INKC + '0.16)';
+            g.fillRect(px + a * (PX - 2), pz + b * (PX - 2), 1.5, 1.5);
+          }
+          g.fillStyle = INKC + '0.28)';
+          hl(px, pz, px + PX);
+          hl(px, pz + H2, px + PX);
+          g.fillStyle = 'rgba(255,255,255,0.08)';
+          hl(px, pz + 1, px + PX);
+          hl(px, pz + H2 + 1, px + PX);
+        } else if (f === F.SIDEWALK && (def.id === 'ch6a' || ch6bPier)) {
           // Chapter 6 timber boardwalk & damp pier planks (4 planks/tile; ch6b land sidewalks stay carnival pavers).
           for (let j = 0; j < 4; j++) {
             const k = hash2(x * 3 + (j % 2), z * 4 + j);
@@ -601,6 +732,27 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
           g.fillStyle = INKC + '0.13)';
           hl(px, pz, px + PX);
           vl(px, pz, pz + PX);
+        } else if (f === F.CONCRETE && def.id === 'ch1' && lv >= 1 && !st.parking) {
+          // Elevated urban steel footbridge / viaduct treadplate grating panels with riveted seams & diamond anti-slip crossbars
+          g.fillStyle = css(mul(base, 0.92));
+          g.fillRect(px, pz, PX, PX);
+          g.fillStyle = INKC + '0.24)';
+          for (let r2 = 4; r2 < PX; r2 += 6) {
+            hl(px + 1, pz + r2, px + PX - 1);
+          }
+          g.fillStyle = 'rgba(220,226,244,0.11)';
+          for (let r2 = 5; r2 < PX; r2 += 6) {
+            hl(px + 2, pz + r2, px + PX - 2);
+          }
+          g.fillStyle = INKC + '0.32)';
+          hl(px, pz, px + PX);
+          vl(px, pz, pz + PX);
+          // Corner bolt rivets on each 2 m deck plate
+          g.fillStyle = 'rgba(20,16,36,0.34)';
+          g.fillRect(px + 2, pz + 2, 2, 2);
+          g.fillRect(px + PX - 4, pz + 2, 2, 2);
+          g.fillRect(px + 2, pz + PX - 4, 2, 2);
+          g.fillRect(px + PX - 4, pz + PX - 4, 2, 2);
         } else if (f === F.CONCRETE) {
           for (let i = 0; i < 6; i++) {
             const a = hash2(x * 7 + i, z * 3 + i),
@@ -658,6 +810,34 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
             g.fillStyle = css(mul(base, 0.84));
             g.fillRect(px + 4, pz + 6, 20, 14);
           } // tar patch
+          // Rain-slick downtown street gutters: periodic cast-iron storm grates beside sidewalks + subtle rain sheen
+          if (def.id === 'ch1' && lv === 0) {
+            if (r > 0.72 && r < 0.82) {
+              g.fillStyle = 'rgba(182,202,248,0.09)';
+              g.beginPath();
+              g.ellipse(px + H2, pz + H2, 11, 5.5, r * 3.1, 0, 7);
+              g.fill();
+            }
+            if ((x + z) % 8 === 0) {
+              const gN = floorOf(x, z - 1) === F.SIDEWALK;
+              const gS = floorOf(x, z + 1) === F.SIDEWALK;
+              const gW = floorOf(x - 1, z) === F.SIDEWALK;
+              const gE = floorOf(x + 1, z) === F.SIDEWALK;
+              if (gN || gS) {
+                const gy = gN ? pz + 2 : pz + PX - 8;
+                g.fillStyle = INKC + '0.72)';
+                g.fillRect(px + 9, gy, 14, 6);
+                g.fillStyle = 'rgba(164,174,200,0.42)';
+                for (let k = 11; k < 22; k += 3) g.fillRect(px + k, gy + 1, 1.5, 4);
+              } else if (gW || gE) {
+                const gx = gW ? px + 2 : px + PX - 8;
+                g.fillStyle = INKC + '0.72)';
+                g.fillRect(gx, pz + 9, 6, 14);
+                g.fillStyle = 'rgba(164,174,200,0.42)';
+                for (let k = 11; k < 22; k += 3) g.fillRect(gx + 1, pz + k, 4, 1.5);
+              }
+            }
+          }
         } else if (f === F.WATER) {
           g.fillStyle = css(mul(base, 0.5));
           g.fillRect(px, pz, PX, PX);
@@ -708,7 +888,17 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
             }
             return false;
           });
-          if (!hasExplicitMarking) {
+          const nearUnderpass = (ux: number, uz: number) => {
+            for (let dz = -1; dz <= 1; dz++)
+              for (let dx = -1; dx <= 1; dx++) {
+                const tx = ux + dx,
+                  tz = uz + dz;
+                if (tx < 0 || tz < 0 || tx >= W || tz >= H) continue;
+                if (AREA_STYLES[area[o + tz * W + tx]].name === 'underpass') return true;
+              }
+            return false;
+          };
+          if (!hasExplicitMarking && !nearUnderpass(x, z)) {
             let wl = 0,
               wr = 0,
               wu = 0,
@@ -812,10 +1002,17 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
       const ez0 = Math.max(0, cz0 - 1),
         ez1 = Math.min(H - 1, cz1);
       const lvOff = lv * WH;
+      const roundZones = surfaceZonesByLv[lv].filter((z) => z.round);
       const canPaint = (tx: number, tz: number): boolean => {
         const f = def.floor[lvOff + tz * W + tx];
         if (f === F.WATER || isIndoor(f)) return false;
         if (lv > 0 && f === F.NONE && bevelAt(tx, tz, lv) === 0) return false;
+        // Never paint curved dual-road / spline asphalt or double-stripes over a circular plaza's raised F.SIDEWALK island!
+        if (f === F.SIDEWALK && roundZones.length) {
+          for (const rz of roundZones) {
+            if (tx >= rz.x0 && tx <= rz.x1 && tz >= rz.z0 && tz <= rz.z1) return false;
+          }
+        }
         return true;
       };
       let hasExcluded = false;
@@ -920,16 +1117,49 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
           traceOffset(pts, nrms, shOff);
           g.stroke();
         }
-        // Median / centerline
+        // Median / centerline (break cleanly across underpass tunnel mouths `a2_54` so perpendicular stripes NEVER slash tunnel entries!)
+        const traceOffsetSkipUnderpass = (
+          ptsIn: readonly [number, number][],
+          nrmsIn: readonly [number, number][],
+          offT: number,
+        ) => {
+          g.beginPath();
+          let penDown = false;
+          for (let i = 0; i < ptsIn.length; i++) {
+            const wx = ptsIn[i][0] + nrmsIn[i][0] * offT;
+            const wz = ptsIn[i][1] + nrmsIn[i][1] * offT;
+            const tx = Math.floor(wx),
+              tz = Math.floor(wz);
+            let inMouth = false;
+            for (let dz = -2; dz <= 2 && !inMouth; dz++)
+              for (let dx = -2; dx <= 2 && !inMouth; dx++) {
+                const nx = tx + dx,
+                  nz = tz + dz;
+                if (nx >= 0 && nz >= 0 && nx < W && nz < H) {
+                  if (AREA_STYLES[area[o + nz * W + nx]].name === 'underpass') inMouth = true;
+                }
+              }
+            const sx = wx * PX,
+              sz2 = wz * PX;
+            if (inMouth) {
+              penDown = false;
+            } else if (!penDown) {
+              g.moveTo(sx, sz2);
+              penDown = true;
+            } else {
+              g.lineTo(sx, sz2);
+            }
+          }
+        };
         if (sp.median === 'double-yellow') {
           g.strokeStyle = 'rgba(244,201,93,0.88)';
           g.lineWidth = 2.2;
-          traceOffset(pts, nrms, -0.08);
+          traceOffsetSkipUnderpass(pts, nrms, -0.08);
           g.stroke();
-          traceOffset(pts, nrms, 0.08);
+          traceOffsetSkipUnderpass(pts, nrms, 0.08);
           g.stroke();
         } else if (sp.median === 'barrier') {
-          traceSpline(pts);
+          traceOffsetSkipUnderpass(pts, nrms, 0);
           g.strokeStyle = INKC + '0.68)';
           g.lineWidth = 12;
           g.stroke();
@@ -938,9 +1168,9 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
           g.stroke();
           g.strokeStyle = 'rgba(244,201,93,0.86)';
           g.lineWidth = 2;
-          traceOffset(pts, nrms, -0.24);
+          traceOffsetSkipUnderpass(pts, nrms, -0.24);
           g.stroke();
-          traceOffset(pts, nrms, 0.24);
+          traceOffsetSkipUnderpass(pts, nrms, 0.24);
           g.stroke();
         } else if (sp.preset !== 'alley' && sp.asphaltHalfW >= 2.0) {
           g.strokeStyle = 'rgba(244,240,228,0.75)';
@@ -1661,36 +1891,98 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
           g.setLineDash([]);
           g.strokeStyle = 'rgba(244,201,93,0.85)';
           g.lineWidth = 2.2;
+          const isHAve = (rr: number, cc: number): boolean =>
+            Boolean(
+              rr >= 0 &&
+              cc >= 0 &&
+              rr <= dr.rows - 2 &&
+              cc <= dr.cols - 2 &&
+              cellAt(rr, cc) &&
+              cellAt(rr, cc + 1) &&
+              cellAt(rr + 1, cc) &&
+              cellAt(rr + 1, cc + 1) &&
+              !cellAt(rr - 1, cc) &&
+              !cellAt(rr - 1, cc + 1) &&
+              !cellAt(rr + 2, cc) &&
+              !cellAt(rr + 2, cc + 1),
+            );
+          const isVAve = (rr: number, cc: number): boolean =>
+            Boolean(
+              rr >= 0 &&
+              cc >= 0 &&
+              rr <= dr.rows - 2 &&
+              cc <= dr.cols - 2 &&
+              cellAt(rr, cc) &&
+              cellAt(rr, cc + 1) &&
+              cellAt(rr + 1, cc) &&
+              cellAt(rr + 1, cc + 1) &&
+              !cellAt(rr, cc - 1) &&
+              !cellAt(rr + 1, cc - 1) &&
+              !cellAt(rr, cc + 2) &&
+              !cellAt(rr + 1, cc + 2),
+            );
           for (let r = Math.max(0, dr0); r <= Math.min(dr.rows - 2, dr1); r++) {
             for (let c = Math.max(0, dc0); c <= Math.min(dr.cols - 2, dc1); c++) {
-              if (cellAt(r, c) && cellAt(r, c + 1) && cellAt(r + 1, c) && cellAt(r + 1, c + 1)) {
-                const hAve =
-                  !cellAt(r - 1, c) &&
-                  !cellAt(r - 1, c + 1) &&
-                  !cellAt(r + 2, c) &&
-                  !cellAt(r + 2, c + 1);
-                const vAve =
-                  !cellAt(r, c - 1) &&
-                  !cellAt(r + 1, c - 1) &&
-                  !cellAt(r, c + 2) &&
-                  !cellAt(r + 1, c + 2);
-                const x0 = (dr.ox + (c + 0.5) * S) * PX;
-                const z0 = (dr.oz + (r + 0.5) * S) * PX;
-                if (hAve && !vAve) {
-                  g.beginPath();
-                  g.moveTo(x0, z0 + sz * 0.5 - 3);
-                  g.lineTo(x0 + sz, z0 + sz * 0.5 - 3);
-                  g.moveTo(x0, z0 + sz * 0.5 + 3);
-                  g.lineTo(x0 + sz, z0 + sz * 0.5 + 3);
-                  g.stroke();
-                } else if (vAve && !hAve) {
-                  g.beginPath();
-                  g.moveTo(x0 + sz * 0.5 - 3, z0);
-                  g.lineTo(x0 + sz * 0.5 - 3, z0 + sz);
-                  g.moveTo(x0 + sz * 0.5 + 3, z0);
-                  g.lineTo(x0 + sz * 0.5 + 3, z0 + sz);
-                  g.stroke();
+              const hAve = isHAve(r, c);
+              const vAve = isVAve(r, c);
+              if (!hAve && !vAve) continue;
+              // Skip Dual-Grid double-yellow lines where a perpendicular underpass tunnel mouth enters (`a2_54`)
+              const dTx = Math.round(dr.ox + (c + 1) * S),
+                dTz = Math.round(dr.oz + (r + 1) * S);
+              let dgUnderpass = false;
+              for (let dz2 = -2; dz2 <= 2 && !dgUnderpass; dz2++)
+                for (let dx2 = -2; dx2 <= 2 && !dgUnderpass; dx2++) {
+                  const nx = dTx + dx2,
+                    nz = dTz + dz2;
+                  if (nx >= 0 && nz >= 0 && nx < W && nz < H) {
+                    if (AREA_STYLES[area[o + nz * W + nx]].name === 'underpass') dgUnderpass = true;
+                  }
                 }
+              if (dgUnderpass) continue;
+              const x0 = (dr.ox + (c + 0.5) * S) * PX;
+              const z0 = (dr.oz + (r + 0.5) * S) * PX;
+              if (hAve && !vAve) {
+                const contL = isHAve(r, c - 1);
+                const contR = isHAve(r, c + 1);
+                if (!contL && !contR) continue; // suppress isolated 1-cell floating stubs in S-bend transitions!
+                g.beginPath();
+                g.moveTo(x0, z0 + sz * 0.5 - 3);
+                g.lineTo(x0 + sz, z0 + sz * 0.5 - 3);
+                g.moveTo(x0, z0 + sz * 0.5 + 3);
+                g.lineTo(x0 + sz, z0 + sz * 0.5 + 3);
+                g.stroke();
+              } else if (vAve && !hAve) {
+                const contN = isVAve(r - 1, c);
+                const contS = isVAve(r + 1, c);
+                // Connect smoothly across 1-cell diagonal S-bend jogs (e.g. Marshmallow Ave!)
+                const jogS = !contS
+                  ? isVAve(r + 2, c + 1)
+                    ? 1
+                    : isVAve(r + 2, c - 1)
+                      ? -1
+                      : 0
+                  : 0;
+                const jogN = !contN
+                  ? isVAve(r - 2, c + 1)
+                    ? 1
+                    : isVAve(r - 2, c - 1)
+                      ? -1
+                      : 0
+                  : 0;
+                if (!contN && !contS && !jogS && !jogN) continue;
+                g.beginPath();
+                g.moveTo(x0 + sz * 0.5 - 3, z0);
+                g.lineTo(x0 + sz * 0.5 - 3, z0 + sz);
+                g.moveTo(x0 + sz * 0.5 + 3, z0);
+                g.lineTo(x0 + sz * 0.5 + 3, z0 + sz);
+                if (jogS !== 0) {
+                  const nx0 = x0 + jogS * sz;
+                  g.moveTo(x0 + sz * 0.5 - 3, z0 + sz);
+                  g.lineTo(nx0 + sz * 0.5 - 3, z0 + sz * 2);
+                  g.moveTo(x0 + sz * 0.5 + 3, z0 + sz);
+                  g.lineTo(nx0 + sz * 0.5 + 3, z0 + sz * 2);
+                }
+                g.stroke();
               }
             }
           }
@@ -1717,6 +2009,8 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         const canPaintZoneTile = (tx: number, tz: number) => {
           const f = floorOf(tx, tz);
           if (f === F.WATER || f === F.GRASS || isIndoor(f)) return false;
+          // Preserve raised F.SIDEWALK fountain/plaza islands inside circular wet_cobble roundabouts
+          if (zone.round && zone.theme === 'wet_cobble' && f === F.SIDEWALK) return false;
           if (f === F.NONE && bevelAt(tx, tz, lv) === 0) return false;
           return true;
         };
@@ -1892,13 +2186,16 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         for (let mz = m.z0; mz <= m.z1; mz++)
           for (let mx = m.x0; mx <= m.x1; mx++) explicitBayCells.add(mz * W + mx);
       }
-      const garageCars = def.props.filter((p) => {
-        if ((p.lv ?? 0) !== lv || (p.type !== 'car' && p.type !== 'van')) return false;
-        const mx = Math.min(W - 1, Math.max(0, p.x));
-        const mz = Math.min(H - 1, Math.max(0, p.z));
-        if (explicitBayCells.has(mz * W + mx)) return false;
-        return Boolean(AREA_STYLES[area[o + mz * W + mx]].parking);
-      });
+      const garageCars =
+        explicitBayCells.size > 0
+          ? []
+          : def.props.filter((p) => {
+              if ((p.lv ?? 0) !== lv || (p.type !== 'car' && p.type !== 'van')) return false;
+              const mx = Math.min(W - 1, Math.max(0, p.x));
+              const mz = Math.min(H - 1, Math.max(0, p.z));
+              if (explicitBayCells.has(mz * W + mx)) return false;
+              return Boolean(AREA_STYLES[area[o + mz * W + mx]].parking);
+            });
       if (garageCars.length) {
         const pillarCells = new Set<number>();
         const pillarRows = new Set<number>();
@@ -2089,23 +2386,37 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
           }
         } else if (m.kind === 'median') {
           g.fillStyle = 'rgba(244,201,93,0.88)';
+          const nearTunnelMouth = (tx: number, tz: number) => {
+            for (let dz = -1; dz <= 1; dz++)
+              for (let dx = -1; dx <= 1; dx++) {
+                const nx = tx + dx,
+                  nz = tz + dz;
+                if (nx < 0 || nz < 0 || nx >= W || nz >= H) continue;
+                if (AREA_STYLES[area[o + nz * W + nx]].name === 'underpass') return true;
+              }
+            return false;
+          };
           if (m.axis === 'z') {
             const cx = rx0 + rw / 2;
             for (let tz = Math.max(m.z0, cz0 - 1); tz <= Math.min(m.z1, cz1 + 1); tz++) {
-              if (!hasWalkableTile(m.x0, tz)) continue;
+              if (!hasWalkableTile(m.x0, tz) || nearTunnelMouth(m.x0, tz)) continue;
               g.fillRect(cx - 3, tz * PX, 2, PX);
               g.fillRect(cx + 1, tz * PX, 2, PX);
             }
           } else {
             const cz = rz0 + rh / 2;
             for (let tx = Math.max(m.x0, cx0 - 1); tx <= Math.min(m.x1, cx1 + 1); tx++) {
-              if (!hasWalkableTile(tx, m.z0)) continue;
+              if (!hasWalkableTile(tx, m.z0) || nearTunnelMouth(tx, m.z0)) continue;
               g.fillRect(tx * PX, cz - 3, PX, 2);
               g.fillRect(tx * PX, cz + 1, PX, 2);
             }
           }
         } else if (m.kind === 'parking_bay') {
-          if (!hasWalkableTile(m.x0, m.z0)) continue;
+          let bayBlocked = false;
+          for (let bz = m.z0; bz <= m.z1 && !bayBlocked; bz++)
+            for (let bx = m.x0; bx <= m.x1 && !bayBlocked; bx++)
+              if (!hasWalkableTile(bx, bz) || def.ramp[o + bz * W + bx]) bayBlocked = true;
+          if (bayBlocked) continue;
           g.fillStyle = 'rgba(244,240,228,0.82)';
           if (m.open !== '-x') g.fillRect(rx0 + 1, rz0 + 1, 2, rh - 2);
           if (m.open !== '+x') g.fillRect(rx0 + rw - 3, rz0 + 1, 2, rh - 2);
@@ -2233,54 +2544,54 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         if (
           outdoor &&
           (f === F.ASPHALT || f === F.CONCRETE || f === F.DIRT || f === F.SIDEWALK) &&
-          r < (rainy ? 0.07 : 0.03) * (f === F.SIDEWALK ? 0.25 : 1)
+          r < (rainy ? 0.048 : 0.022) * (f === F.SIDEWALK ? 0.25 : 1)
         ) {
-          // A shallow puddle: a thin dark rim, then flat bands of reflected sky getting lighter inwards, and a glint.
+          // A dark glossy shallow rain puddle: damp dark-indigo rim, deep wet mirror core & crisp cool silver specular arc
+          // (never tinted bright bubblegum pink by lavender sky tints!).
           const cx = px + PX * (0.35 + q * 0.3),
             cz = pz + PX * (0.35 + ((r * 4) % 0.3)),
-            rx = PX * (0.26 + q * 0.2),
-            rz = PX * (0.16 + q * 0.1),
+            rx = PX * (0.24 + q * 0.18),
+            rz = PX * (0.14 + q * 0.1),
             rot = q * 6;
           const blob = (k: number) => {
             g.beginPath();
             g.ellipse(cx, cz, rx * k, rz * k, rot, 0, 7);
-            g.ellipse(cx + rx * 0.5, cz + rz * 0.45, rx * 0.55 * k, rz * 0.65 * k, rot + 1, 0, 7);
+            g.ellipse(cx + rx * 0.46, cz + rz * 0.42, rx * 0.52 * k, rz * 0.62 * k, rot + 1, 0, 7);
             g.fill();
           };
-          const wet = mix3(floorBase(f), skyTint, 0.3);
-          g.fillStyle = 'rgba(14,10,40,0.3)';
+          const darkWet = mul(floorBase(f), 0.54);
+          const coolRefl: V3 = [0.34, 0.42, 0.58];
+          g.fillStyle = 'rgba(10,12,24,0.38)';
           blob(1.08);
-          g.fillStyle = css(mul(wet, 1.0));
+          g.fillStyle = css(darkWet);
           blob(1);
-          g.fillStyle = css(mix3(wet, skyTint, 0.35));
+          g.fillStyle = css(mix3(darkWet, coolRefl, 0.32));
           blob(0.68);
-          g.fillStyle = css(mix3(mix3(wet, skyTint, 0.6), [1, 1, 1], 0.2));
+          g.fillStyle = css(mix3(darkWet, coolRefl, 0.54));
           g.beginPath();
-          g.ellipse(cx - rx * 0.1, cz - rz * 0.1, rx * 0.34, rz * 0.3, rot, 0, 7);
+          g.ellipse(cx - rx * 0.1, cz - rz * 0.1, rx * 0.32, rz * 0.26, rot, 0, 7);
           g.fill();
-          g.strokeStyle = 'rgba(255,255,255,0.75)';
+          g.strokeStyle = 'rgba(214,230,252,0.48)';
           g.lineWidth = 1;
           g.beginPath();
-          g.ellipse(cx, cz, rx * 0.5, rz * 0.44, rot, 3.5, 4.6);
+          g.ellipse(cx, cz, rx * 0.48, rz * 0.42, rot, 3.5, 4.6);
           g.stroke();
-        } else if (f !== F.GRASS && f !== F.DIRT && q < (outdoor ? 0.035 : 0.022)) {
-          // A dropped sheet of paper (or two).
-          for (let i = 0; i < (r < 0.4 ? 2 : 1); i++) {
-            g.save();
-            g.translate(
-              px + PX * (0.25 + hash2(x + i, z * 3) * 0.5),
-              pz + PX * (0.25 + hash2(x * 3, z + i) * 0.5),
-            );
-            g.rotate(r * 6 + i * 1.3);
-            g.fillStyle = INKC + '0.55)';
-            g.fillRect(-3, -4, 6, 8);
-            g.fillStyle = i ? '#f4ecd8' : '#fffaf0';
-            g.fillRect(-2.5, -3.5, 5, 7);
-            g.fillStyle = INKC + '0.35)';
-            g.fillRect(-1.5, -2, 3, 0.7);
-            g.fillRect(-1.5, 0, 3, 0.7);
-            g.restore();
-          }
+        } else if (f !== F.GRASS && f !== F.DIRT && q < (outdoor ? 0.024 : 0.018)) {
+          // A single weathered crumpled newsprint sheet (never overlapping chevron V-shapes that read like floor arrows!).
+          g.save();
+          g.translate(
+            px + PX * (0.28 + hash2(x + 7, z * 3) * 0.44),
+            pz + PX * (0.28 + hash2(x * 3, z + 7) * 0.44),
+          );
+          g.rotate(r * 6);
+          g.fillStyle = INKC + '0.42)';
+          g.fillRect(-3, -3.5, 6, 7);
+          g.fillStyle = r < 0.5 ? '#d4cec0' : '#c8c4b8';
+          g.fillRect(-2.4, -2.9, 4.8, 5.8);
+          g.fillStyle = INKC + '0.3)';
+          g.fillRect(-1.4, -1.6, 2.8, 0.6);
+          g.fillRect(-1.4, 0.2, 2.2, 0.6);
+          g.restore();
         } else if (isIndoor(f) && f !== F.SAFE && r > 0.975) {
           g.fillStyle = INKC + '0.08)';
           g.beginPath();
@@ -2302,6 +2613,7 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
   const floorOf = (x: number, z: number) => ctx.floorOf(x, z, 0);
 
   const chunks: Chunk[] = [];
+  const waterY = waterLevelOf(def.id);
   ctx.chunks((cx0, cz0, cx1, cz1) => {
     let any = false;
     for (let z = cz0; z < cz1 && !any; z++)
@@ -2350,18 +2662,53 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
             bx = ax + T,
             bz = az + T;
           if (f === F.WATER) {
+            const k00 = shore(x, z),
+              k01 = shore(x, z + 1),
+              k11 = shore(x + 1, z + 1),
+              k10 = shore(x + 1, z);
             const b = water.pos.length / 3;
-            water.pos.push(ax, WATER_Y, az, ax, WATER_Y, bz, bx, WATER_Y, bz, bx, WATER_Y, az);
-            for (const [cx, cz] of [
-              [x, z],
-              [x, z + 1],
-              [x + 1, z + 1],
-              [x + 1, z],
-            ]) {
-              const k = shore(cx, cz);
-              water.col.push(k, k, k);
+            if (k00 && k01 && k11 && k10) {
+              // Narrow canal corners where all 4 corners touch land: insert a center vertex (vShore = 0)
+              // so shoreline foam forms a crisp ribbon hugging the seawall instead of flooding the whole corner white.
+              const mx = (ax + bx) * 0.5,
+                mz = (az + bz) * 0.5;
+              water.pos.push(
+                ax,
+                waterY,
+                az,
+                ax,
+                waterY,
+                bz,
+                bx,
+                waterY,
+                bz,
+                bx,
+                waterY,
+                az,
+                mx,
+                waterY,
+                mz,
+              );
+              water.col.push(k00, k00, k00, k01, k01, k01, k11, k11, k11, k10, k10, k10, 0, 0, 0);
+              water.idx.push(
+                b,
+                b + 1,
+                b + 4,
+                b + 1,
+                b + 2,
+                b + 4,
+                b + 2,
+                b + 3,
+                b + 4,
+                b + 3,
+                b,
+                b + 4,
+              );
+            } else {
+              water.pos.push(ax, waterY, az, ax, waterY, bz, bx, waterY, bz, bx, waterY, az);
+              water.col.push(k00, k00, k00, k01, k01, k01, k11, k11, k11, k10, k10, k10);
+              water.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
             }
-            water.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
             // At the map edge the water runs on out into the fog (a river or quay does not just stop).
             for (const [ox, oz] of [
               [-1, 0],
@@ -2386,16 +2733,16 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
                   ];
               water.pos.push(
                 p0[0],
-                WATER_Y,
+                waterY,
                 p0[1],
                 p1[0],
-                WATER_Y,
+                waterY,
                 p1[1],
                 p1[0] + ox * e,
-                WATER_Y,
+                waterY,
                 p1[1] + oz * e,
                 p0[0] + ox * e,
-                WATER_Y,
+                waterY,
                 p0[1] + oz * e,
               );
               const k0 = ox ? shore(ox > 0 ? x + 1 : x, z) : shore(x, oz > 0 ? z + 1 : z),
@@ -2427,16 +2774,16 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
                 b3 = water.pos.length / 3;
               water.pos.push(
                 px,
-                WATER_Y,
+                waterY,
                 pz,
                 px + sx * e,
-                WATER_Y,
+                waterY,
                 pz,
                 px + sx * e,
-                WATER_Y,
+                waterY,
                 pz + sz * e,
                 px,
-                WATER_Y,
+                waterY,
                 pz + sz * e,
               );
               for (let i = 0; i < 4; i++) water.col.push(0, 0, 0);
@@ -2622,13 +2969,16 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
   };
   const CW = 0.2,
     CH = 0.11;
-  /** kind of edge between cell `a` (this side) and `b` (other side): 1 = curb on a, 2 = bank on a, 0 = none */
+  const urbanCurbs = def.id === 'ch1';
+  /** kind of edge between cell `a` (this side) and `b` (other side): 1 = sidewalk curb, 2 = water bank, 3 = urban grass planter curb */
   const edgeKind = (a: number, b: number) =>
     a === F.SIDEWALK && b === F.ASPHALT
       ? 1
       : a !== F.WATER && a !== F.NONE && b === F.WATER
         ? 2
-        : 0;
+        : urbanCurbs && a === F.GRASS && (b === F.SIDEWALK || b === F.ASPHALT || b === F.CONCRETE)
+          ? 3
+          : 0;
   for (let lv = 0; lv < levels; lv++)
     for (const horiz of [true, false]) {
       const N = horiz ? H : W,
@@ -2647,11 +2997,12 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
             const a = i < M ? floorOf(ax, az) : F.NONE,
               b = i < M ? floorOf(bx, bz) : F.NONE;
             let k = i < M ? edgeKind(a, b) : 0;
-            // Skip 3D staircase curb boxes on spline-covered roads and bevelled curb tiles (Canvas2D draws smooth edges).
+            // Skip 3D staircase curb boxes on spline/dual-road curves and bevelled curb tiles (Canvas2D draws smooth edges),
+            // EXCEPT for pedestrian islands/planters wholly inside a SurfaceZone (e.g. Marshmallow Circle fountain island on wet_cobble).
+            const insideSurfZone = inSurfZone(ax, az, lv) && inSurfZone(bx, bz, lv);
             if (
-              k === 1 &&
-              (inSpline(ax, az, lv) ||
-                inSpline(bx, bz, lv) ||
+              (k === 1 || k === 3) &&
+              ((!insideSurfZone && (inSpline(ax, az, lv) || inSpline(bx, bz, lv))) ||
                 bevelAt(ax, az, lv) > 0 ||
                 bevelAt(bx, bz, lv) > 0)
             )
@@ -2662,17 +3013,57 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
                 lo = start * T,
                 hi = i * T;
               if (kind === 1) {
-                const n0 = side > 0 ? e - CW : e,
-                  n1 = side > 0 ? e : e + CW;
-                if (horiz) strip(curbC(F.SIDEWALK), lo, 0, n0, hi, CH, n1, true);
-                else strip(curbC(F.SIDEWALK), n0, 0, lo, n1, CH, hi, true);
+                const cw = urbanCurbs ? 0.26 : CW,
+                  ch = urbanCurbs ? 0.16 : CH;
+                const n0 = side > 0 ? e - cw : e,
+                  n1 = side > 0 ? e : e + cw;
+                const cc = urbanCurbs ? rgb(0xc8c4de) : curbC(F.SIDEWALK);
+                if (horiz) strip(cc, lo, 0, n0, hi, ch, n1, true);
+                else strip(cc, n0, 0, lo, n1, ch, hi, true);
+              } else if (kind === 3) {
+                // Dressed limestone raised planter coping around urban grass lawns & fountain beds
+                const pw = 0.18,
+                  ph = 0.14;
+                const n0 = side > 0 ? e - pw : e,
+                  n1 = side > 0 ? e : e + pw;
+                const stone = rgb(0xb0aac4);
+                if (horiz) strip(stone, lo, 0, n0, hi, ph, n1, true);
+                else strip(stone, n0, 0, lo, n1, ph, hi, true);
+              } else if (urbanCurbs) {
+                // Two-tier dressed masonry canal/river seawall that leaves 2D canal_quay coping & mooring rings visible:
+                // 1) Low coping lip just at the brink (-0.06..+0.025)
+                const c0 = side > 0 ? e - 0.06 : e - 0.05,
+                  c1 = side > 0 ? e + 0.05 : e + 0.06;
+                const capCol = rgb(0x9b9ab4);
+                if (horiz) strip(capCol, lo, -0.06, c0, hi, 0.025, c1, true);
+                else strip(capCol, c0, -0.06, lo, c1, 0.025, hi, true);
+                // 2) Lower wet masonry embankment wall down below waterline
+                const w0 = side > 0 ? e - 0.04 : e - 0.03,
+                  w1 = side > 0 ? e + 0.03 : e + 0.04;
+                const wallCol = rgb(0x686a82);
+                if (horiz) strip(wallCol, lo, waterY - 0.14, w0, hi, -0.06, w1, false);
+                else strip(wallCol, w0, waterY - 0.14, lo, w1, -0.06, hi, false);
+                // 3) Dark mossy waterline tide band slightly proud on the water face
+                const t0 = side > 0 ? e + 0.03 : e - 0.045,
+                  t1 = side > 0 ? e + 0.045 : e - 0.03;
+                const tideCol = rgb(0x3a485a);
+                if (horiz) strip(tideCol, lo, waterY - 0.04, t0, hi, waterY + 0.15, t1, false);
+                else strip(tideCol, t0, waterY - 0.04, lo, t1, waterY + 0.15, hi, false);
+                // 4) Periodic masonry quay buttress pilasters projecting subtly over the water every 8 m
+                for (let pi = Math.ceil(start / 4) * 4; pi < i; pi += 4) {
+                  const pc = (pi + 0.5) * T,
+                    p0 = side > 0 ? e + 0.03 : e - 0.12,
+                    p1 = side > 0 ? e + 0.12 : e - 0.03;
+                  if (horiz) strip(capCol, pc - 0.16, waterY - 0.1, p0, pc + 0.16, -0.04, p1, true);
+                  else strip(capCol, p0, waterY - 0.1, pc - 0.16, p1, -0.04, pc + 0.16, true);
+                }
               } else {
                 // Bank: a stone lip on the dry side and a wall down to the water.
                 const n0 = side > 0 ? e - 0.16 : e - 0.03,
                   n1 = side > 0 ? e + 0.03 : e + 0.16,
                   c: V3 = mul(rgb(0x8f8aa6), 0.9);
-                if (horiz) strip(c, lo, WATER_Y - 0.1, n0, hi, 0.07, n1, true);
-                else strip(c, n0, WATER_Y - 0.1, lo, n1, 0.07, hi, true);
+                if (horiz) strip(c, lo, waterY - 0.1, n0, hi, 0.07, n1, true);
+                else strip(c, n0, waterY - 0.1, lo, n1, 0.07, hi, true);
               }
               start = -1;
             }
@@ -2683,6 +3074,55 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
           }
         }
     }
+  // 3D raised granite curbs following curved `splineRoad` segments on urban chapters (e.g. Gumdrop St),
+  // seamlessly matching rectangular street curb height (0.16 m) while skipping intersections, water & indoor tiles.
+  if (urbanCurbs) {
+    const unitCurb = box();
+    const curbColor = 0xc8c4de;
+    for (let lv = 0; lv < levels; lv++) {
+      const lvSplines = splinesByLv[lv];
+      if (!lvSplines.length) continue;
+      const cy = lv * STOREY;
+      for (const { s: sp, normals: nrms } of lvSplines) {
+        if (sp.sidewalkHalfW <= sp.asphaltHalfW + 0.05) continue;
+        const pts = sp.samples;
+        const curbOff = sp.asphaltHalfW + 0.07;
+        for (const side of [-1, 1]) {
+          for (let i = 0; i < pts.length - 1; i++) {
+            const ax = (pts[i][0] + nrms[i][0] * curbOff * side) * T;
+            const az = (pts[i][1] + nrms[i][1] * curbOff * side) * T;
+            const bx = (pts[i + 1][0] + nrms[i + 1][0] * curbOff * side) * T;
+            const bz = (pts[i + 1][1] + nrms[i + 1][1] * curbOff * side) * T;
+            const dx = bx - ax,
+              dz = bz - az,
+              segLen = Math.hypot(dx, dz);
+            if (segLen < 0.08 || segLen > 6) continue;
+            const mx = (ax + bx) * 0.5,
+              mz = (az + bz) * 0.5;
+            const mtx = Math.floor(mx / T),
+              mtz = Math.floor(mz / T);
+            const mf = ctx.floorOf(mtx, mtz, lv);
+            // Only emit curb on dry sidewalk/asphalt outside water, indoor rooms & circular plazas
+            if (mf !== F.SIDEWALK && mf !== F.ASPHALT) continue;
+            if (inSurfZone(mtx, mtz, lv)) continue;
+            // Skip curb segments crossing an intersecting street's asphalt apron (verify outer sidewalk exists!)
+            const ox = Math.floor((mx + nrms[i][0] * side * 0.65) / T);
+            const oz = Math.floor((mz + nrms[i][1] * side * 0.65) / T);
+            if (ctx.floorOf(ox, oz, lv) !== F.SIDEWALK) continue;
+            const yaw = Math.atan2(dx, dz);
+            const b = batchFor(mx, mz);
+            b.add(
+              unitCurb,
+              curbColor,
+              trs(mx, cy + 0.075, mz, 0, yaw, 0, 0.24, 0.15, segLen + 0.06),
+              'box',
+              0.014,
+            );
+          }
+        }
+      }
+    }
+  }
   // Lane dashes down the middle of long, narrow asphalt runs.
   const run = (x: number, z: number, dx: number, dz: number) => {
     let n = 0;
@@ -2840,6 +3280,7 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
       g.stroke();
       g.fill();
     };
+    const waterY = waterLevelOf(def.id);
     ctx.chunks((cx0, cz0, cx1, cz1) => {
       const inChunk = (x: number, z: number) => x >= cx0 && x < cx1 && z >= cz0 && z < cz1;
       const sprites = new Map<string, Sprite>(),
@@ -3013,9 +3454,10 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
           Math.abs(py - y) < 1 && Math.abs(dx * c + dz * sn) < hw && Math.abs(dz * c - dx * sn) < hh
         );
       });
-    const railCaps = def.decos.some((d) => d.kind === 'rail')
-      ? wallCaps(def, closedStoreys(ctx).S)
-      : new Float32Array(0);
+    const hasRails = def.decos.some((d) => d.kind === 'rail');
+    const railS = hasRails ? closedStoreys(ctx).S : null;
+    const railCaps = railS ? wallCaps(def, railS) : new Float32Array(0);
+    const railOpenSky = railS ? openSkyMap(def, railS) : new Uint8Array(0);
     for (const d of def.decos) {
       if (d.kind !== 'rail' || d.x1 === undefined || d.z1 === undefined) continue;
       const dx = d.x1 - d.x,
@@ -3027,37 +3469,49 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         yaw = Math.atan2(ux, uz),
         lv = storeyOfY(d.y, levels);
       // (No track on water, nor through the floor of a vehicle that stands on it: a room open to the sky or under a
-      // lowered ceiling is a flatcar's deck or a cab, and the rails are under it.)
+      // lowered ceiling is a flatcar's deck or a cab, and the rails are under it. Open-sky wooden bridges keep tracks!)
       const dry = (x: number, z: number) => {
         const tx = Math.floor(x / T),
           tz = Math.floor(z / T),
           f = ctx.floorOf(tx, tz, lv);
         if (f === F.NONE || f === F.WATER) return false;
         if (!isIndoor(f) || tx < 0 || tz < 0 || tx >= def.W || tz >= def.H) return true;
-        return ceilingUnder(railCaps[lv * WH + tz * def.W + tx]) >= CEIL_H - 0.01;
+        const idx = lv * WH + tz * def.W + tx;
+        if (railOpenSky[idx]) return true;
+        return ceilingUnder(railCaps[idx]) >= CEIL_H - 0.01;
       };
-      // Sleepers: 2.4 m x 0.25 m, every 0.7 m.
+      // Sleepers: 2.4 m x 0.25 m, every 0.7 m on freight ballast/timber bridges; omitted on paved asphalt tram streets!
+      const isStreetcar = (x: number, z: number): boolean => {
+        const tx = Math.floor(x / T),
+          tz = Math.floor(z / T);
+        return ctx.floorOf(tx, tz, lv) === F.ASPHALT || inSurfZone(tx, tz, lv);
+      };
       for (let i = 0, n = Math.floor(len / STEP); i <= n; i++) {
         const x = d.x + ux * (i + 0.5) * (len / (n + 1)),
           z = d.z + uz * (i + 0.5) * (len / (n + 1));
-        if (dry(x, z) && !painted(x, z, d.y))
+        if (dry(x, z) && !isStreetcar(x, z) && !painted(x, z, d.y))
           batchFor(x, z).raw(
-            make(unit, 0x4a3a34, trs(x, d.y + 0.03, z, 0, yaw, 0, 2.4, 0.06, 0.25)),
+            make(unit, 0x3b2d2a, trs(x, d.y + 0.04, z, 0, yaw, 0, 2.4, 0.08, 0.25)),
           );
       }
-      // Rails: 0.08 m x 0.12 m steel with a worn bright top, in pieces of a tile's length (so each lands in its own chunk,
-      // and the track stops within a tile of where it may not go).
+      // Rails: flush grooved streetcar tracks on paved asphalt roads (zero tie/dash z-fighting!), full proud steel rails on freight/timber beds.
       for (let i = 0, n = Math.max(1, Math.ceil(len / 2)); i < n; i++) {
         const sl = len / n,
           x = d.x + ux * (i + 0.5) * sl,
           z = d.z + uz * (i + 0.5) * sl;
         if (!dry(x, z)) continue;
+        const flush = isStreetcar(x, z);
         for (const s of [-GAUGE / 2, GAUGE / 2]) {
           const rx = x + uz * s,
             rz = z - ux * s,
             b = batchFor(x, z);
-          b.raw(make(unit, 0x6a6478, trs(rx, d.y + 0.12, rz, 0, yaw, 0, 0.08, 0.12, sl)));
-          b.raw(make(unit, 0xb8b0c4, trs(rx, d.y + 0.183, rz, 0, yaw, 0, 0.05, 0.01, sl)));
+          if (flush) {
+            b.raw(make(unit, 0x262438, trs(rx, d.y + 0.012, rz, 0, yaw, 0, 0.14, 0.024, sl)));
+            b.raw(make(unit, 0xc8d2e8, trs(rx, d.y + 0.025, rz, 0, yaw, 0, 0.064, 0.012, sl)));
+          } else {
+            b.raw(make(unit, 0x454258, trs(rx, d.y + 0.14, rz, 0, yaw, 0, 0.1, 0.14, sl)));
+            b.raw(make(unit, 0xd0d6ea, trs(rx, d.y + 0.215, rz, 0, yaw, 0, 0.068, 0.018, sl)));
+          }
         }
       }
     }

@@ -471,7 +471,41 @@ export type PropLook =
   | 'ticket_booth_kit'
   | 'rubble_slab_kit'
   | 'harbor_rail_kit'
-  | 'diner_accent_kit';
+  | 'diner_accent_kit'
+  /** Ch1 revamp hero blueprint kits & looks. */
+  | 'pizza_oven_kit'
+  | 'delivery_scooter_kit'
+  | 'laundry_machine_kit'
+  | 'street_furniture_kit'
+  | 'pigeon_loft_kit'
+  | 'ferry_vessel_kit'
+  | 'transit_vehicle_kit'
+  | 'depot_gantry_kit'
+  | 'snoozle_display_kit'
+  | 'festival_stage_kit'
+  | 'pantry_rack_kit'
+  | 'garage_collapse_kit'
+  | 'raided_fridge_kit'
+  | 'dead_shuttle'
+  /** Iteration 5 deep-overhaul PropBlueprints & full-height curtain glazing. */
+  | 'pizzeria_dining_kit'
+  | 'convenience_mart_kit'
+  | 'clothesline_kit'
+  | 'scenic_overlook_kit'
+  | 'garage_shoring_kit'
+  | 'noodle_bar_kit'
+  | 'festival_stage_full_kit'
+  | 'library_furniture_kit'
+  | 'safehouse_refuge_kit'
+  | 'harbor_gazebo_kit'
+  | 'taffy_arcade_kit'
+  | 'sleep_showroom_kit'
+  | 'diner_booth_kit'
+  | 'snacker_raid_kit'
+  | 'rail_rolling_stock_kit'
+  | 'signal_interlocking_kit'
+  | 'depot_workshop_kit'
+  | 'curtain_glass';
 /** What a lore note is drawn as (Note.look; absent = a sheet of paper on a box). */
 export type NoteLook = 'flyer' | 'whiteboard' | 'card' | 'book' | 'spike' | 'clipboard' | 'mask';
 /** Weapon pickups use the weapon id (every weapon except the starting pistol and the mounted guns can be found): guns, close-in weapons and throwables. */
@@ -714,7 +748,11 @@ export type DecoKind =
   /** Non-colliding striped Snoozeland jumping hurdle rail across a plaza lane (ch6b Parade Plaza): `(x, z)` centre with `w` & `rot`, or end-to-end `(x, z)` → `(x1, z1)`. */
   | 'hurdle'
   /** Arched masonry viaduct / tunnel portal framing an opening (w wide, h tall, d deep, rot faces +z; optional text plaque, style 'brick' | 'unlit'). */
-  | 'arch';
+  | 'arch'
+  /** Pale maritime Dispatch Tower across the river (w wide, h tall, glowing cab, DISPATCH collar, blinking red beacon). */
+  | 'dispatch_tower'
+  /** Overhead catenary / trolley / alley utility wire between (x, z) and (x1, z1) at height y/h. */
+  | 'wire';
 export interface Deco {
   kind: DecoKind;
   x: number;
@@ -745,11 +783,22 @@ export type WaySignLook = 'spray' | 'neon' | 'board' | 'plate' | 'road' | 'post'
  */
 export const waySignStands = (look: WaySignLook | undefined): boolean =>
   look === 'board' || look === 'road' || look === 'post' || look === 'hang';
+/** Visual geometry style for a stair flight or ramp (`storeys.ts`). Absent = default concrete steps. */
+export type RampStyle = 'stairs' | 'garage_ramp' | 'steel_stairs' | 'fire_escape' | 'stone_stairs';
+/** Edge barrier style on elevated decks / walkable roofs / bridges (`storeys.ts`). Absent = default pipe handrail. */
+export type RailStyle = 'standard' | 'parapet' | 'iron' | 'none';
+/** Per-rect edge barrier override on storey `lv` (client-only; read by `storeys.ts`). */
+export interface RailOverride extends Rect {
+  lv: number;
+  style: RailStyle;
+}
 /** A stair flight or ladder, for rendering: tile rect on storey `lv`, rising along `dir` to storey lv+1. */
 export interface Ramp extends Rect {
   lv: number;
   dir: number;
   ladder: boolean;
+  /** Optional rendering style ('stairs' | 'garage_ramp' | 'steel_stairs' | 'fire_escape' | 'stone_stairs'). */
+  style?: RampStyle;
 }
 export type RadioLine = [speaker: string, line: string];
 
@@ -976,9 +1025,20 @@ export interface ChapterDef {
   surfaceZones?: SurfaceZone[];
   /** Optional extruded 2D polygon solid buildings (Tier 2 round-corner towers & Tier 3 street-hugging parcels). */
   polyBuildings?: PolyBuilding[];
+  /** Optional per-rect upper-storey edge barrier style overrides (client-only; solid parapets, iron rails, or rail-free viaduct rims). */
+  railOverrides?: RailOverride[];
   theme: Theme;
 }
-export type PolyRoofKind = 'flat' | 'turret' | 'stepped' | 'mansard' | 'art_deco' | 'gable';
+export type PolyRoofKind =
+  | 'flat'
+  | 'turret'
+  | 'stepped'
+  | 'mansard'
+  | 'art_deco'
+  | 'gable'
+  | 'civic_dome'
+  | 'pitched_hip'
+  | 'sawtooth';
 export interface PolyBuilding {
   /** Simple 2D polygon footprint in tile coordinates `[tx, tz]` (oriented automatically on build). */
   points: readonly [number, number][];
@@ -1030,6 +1090,10 @@ export interface PolyBuilding {
   lit?: number;
   /** Plain industrial / warehouse facade (pilasters, corrugated panels, varied clerestory & shutter bays). */
   plain?: boolean;
+  /** Optional raised parapet rim around flat/stepped roof edges. */
+  parapet?: boolean;
+  /** Optional deterministic low-poly rooftop mechanical silhouettes (HVAC, exhaust vents, skylights). */
+  roofClutter?: boolean;
   /** Optional debug/semantic tag (e.g. 'tier2_round_corner', 'tier3_poly_parcel'). */
   tag?: string;
 }
@@ -1129,7 +1193,12 @@ export type AreaStyleName =
   | 'haunted'
   | 'wardrobe'
   | 'office'
-  | 'retail';
+  | 'retail'
+  | 'food_court'
+  | 'ferry_terminal'
+  | 'library_hall'
+  | 'depot_bay'
+  | 'safe_room';
 
 export type DressingKitId =
   | 'office'
@@ -1152,12 +1221,27 @@ export type DressingKitId =
   | 'civic_festival'
   | 'cozy_diner'
   | 'grand_library'
-  | 'rail_yard';
+  | 'rail_yard'
+  | 'pizzeria'
+  | 'downtown_street'
+  | 'rooftop'
+  | 'ferry_concourse'
+  | 'depot_bay'
+  | 'safe_room'
+  | 'sleep_shop'
+  | 'tunnel_damp'
+  | 'noodle_bar'
+  | 'taffy_arcade'
+  | 'burst_workshop'
+  | 'bakery_lane'
+  | 'canal_quay_rich';
 
 export interface AreaOverride extends Rect {
   lv: number;
   style: AreaStyleName;
   dressing?: DressingKitId;
+  /** Suppress indoor ceilings & ceiling pendant lights (e.g. outdoor F.WOOD boardwalks, piers, canal bridges). */
+  openSky?: boolean;
 }
 export interface FacadeOverride extends Rect {
   lv: number;
@@ -1166,6 +1250,12 @@ export interface FacadeOverride extends Rect {
   color: number;
   roof?: number;
   roofKind?: 'flat' | 'gable';
+  /** Explicit gable ridge axis ('x' = ridge runs E-W, 'z' = ridge runs N-S) to avoid sideways barn roofs on wide rows. */
+  ridgeAxis?: 'x' | 'z';
+  /** Raised coping parapet rim around flat roofs. */
+  parapet?: boolean;
+  /** Deterministic rooftop mechanical silhouettes (HVAC, vents, skylights) on non-walkable flat roofs. */
+  roofClutter?: boolean;
   logs?: boolean;
   plain?: boolean;
   blank?: boolean;
@@ -1450,6 +1540,7 @@ export class LevelBuilder {
   readonly dualRoads: DualRoadLayer[] = [];
   readonly surfaceZones: SurfaceZone[] = [];
   readonly polyBuildings: PolyBuilding[] = [];
+  readonly railOverrides: RailOverride[] = [];
   /** Lazily allocated 45° bevel mask per node (only allocated if `bevel()` is called with a non-NONE kind). */
   private _bevel?: Uint8Array;
   spawns: Vec2[] = [];
@@ -1603,17 +1694,33 @@ export class LevelBuilder {
     z1: number,
     dir: RampDir,
     type: number = F.CONCRETE,
+    style?: RampStyle,
   ): this {
-    return this.flight(x0, z0, x1, z1, dir, type, false);
+    return this.flight(x0, z0, x1, z1, dir, type, false, style);
+  }
+  /**
+   * A smooth vehicular/accessible sloped ramp on this storey rising along `dir` to the next storey up
+   * (defaults to `style: 'garage_ramp'`; prefer 4–5+ tiles of run for realistic garage grades).
+   */
+  driveRamp(
+    x0: number,
+    z0: number,
+    x1: number,
+    z1: number,
+    dir: RampDir,
+    type: number = F.CONCRETE,
+    style: RampStyle = 'garage_ramp',
+  ): this {
+    return this.flight(x0, z0, x1, z1, dir, type, false, style);
   }
   /**
    * A ladder on tile (x,z) of this storey, climbing along `dir` (towards the wall it leans on) to the
    * next storey up; the tile past it in `dir` on the storey above is where you step off (usually the
    * roof of the wall it leans on). Climbing is slow (LADDER_SPEED). Zombies climb too.
    */
-  ladder(x: number, z: number, dir: RampDir, type?: number): this {
+  ladder(x: number, z: number, dir: RampDir, type?: number, style?: RampStyle): this {
     const t = type ?? (this.floor[this.idx(x, z)] || F.CONCRETE);
-    return this.flight(x, z, x, z, dir, t, true);
+    return this.flight(x, z, x, z, dir, t, true, style);
   }
   private flight(
     x0: number,
@@ -1623,6 +1730,7 @@ export class LevelBuilder {
     dir: RampDir,
     type: number,
     ladder: boolean,
+    style?: RampStyle,
   ): this {
     if (this.lv + 1 >= this.levels)
       throw new Error(
@@ -1645,7 +1753,16 @@ export class LevelBuilder {
       this.rampLo[i] = (k / along) * STOREY;
       this.rampHi[i] = ((k + 1) / along) * STOREY;
     });
-    this.ramps.push({ x0: ax, z0: az, x1: bx, z1: bz, lv: this.lv, dir: code, ladder });
+    this.ramps.push({
+      x0: ax,
+      z0: az,
+      x1: bx,
+      z1: bz,
+      lv: this.lv,
+      dir: code,
+      ladder,
+      ...(style ? { style } : {}),
+    });
     return this;
   }
 
@@ -2666,6 +2783,7 @@ export class LevelBuilder {
     z1: number,
     style: AreaStyleName,
     dressing?: DressingKitId,
+    opts?: { openSky?: boolean },
   ): this {
     const nx0 = Math.max(0, Math.min(x0, x1));
     const nz0 = Math.max(0, Math.min(z0, z1));
@@ -2680,8 +2798,13 @@ export class LevelBuilder {
       lv: this.lv,
       style,
       ...(dressing ? { dressing } : {}),
+      ...(opts?.openSky ? { openSky: true } : {}),
     });
     return this;
+  }
+  /** Mark an outdoor tile rect (e.g. F.WOOD bridge, pier, boardwalk) as open sky so arch.ts never generates an indoor ceiling over it. */
+  openSky(x0: number, z0: number, x1: number, z1: number): this {
+    return this.areaStyle(x0, z0, x1, z1, 'none', undefined, { openSky: true });
   }
   /** Explicit exterior Facade/Roof override on the current storey (client-only; avoids label regexes in areas.ts). */
   facadeStyle(
@@ -2694,6 +2817,9 @@ export class LevelBuilder {
       color: number;
       roof?: number;
       roofKind?: 'flat' | 'gable';
+      ridgeAxis?: 'x' | 'z';
+      parapet?: boolean;
+      roofClutter?: boolean;
       logs?: boolean;
       plain?: boolean;
       blank?: boolean;
@@ -2707,6 +2833,17 @@ export class LevelBuilder {
     const nz1 = Math.min(this.H - 1, Math.max(z0, z1));
     if (nx0 > nx1 || nz0 > nz1) return this;
     this.facadeOverrides.push({ x0: nx0, z0: nz0, x1: nx1, z1: nz1, lv: this.lv, ...opts });
+    return this;
+  }
+
+  /** Explicit edge-barrier style override ('standard' | 'parapet' | 'iron' | 'none') on upper-storey deck cells (client-only). */
+  railStyle(x0: number, z0: number, x1: number, z1: number, style: RailStyle, lv = this.lv): this {
+    const nx0 = Math.max(0, Math.min(x0, x1));
+    const nz0 = Math.max(0, Math.min(z0, z1));
+    const nx1 = Math.min(this.W - 1, Math.max(x0, x1));
+    const nz1 = Math.min(this.H - 1, Math.max(z0, z1));
+    if (nx0 > nx1 || nz0 > nz1) return this;
+    this.railOverrides.push({ x0: nx0, z0: nz0, x1: nx1, z1: nz1, lv, style });
     return this;
   }
 
@@ -2955,6 +3092,7 @@ export class LevelBuilder {
       ...(this.dualRoads.length ? { dualRoads: this.dualRoads } : {}),
       ...(this.surfaceZones.length ? { surfaceZones: this.surfaceZones } : {}),
       ...(this.polyBuildings.length ? { polyBuildings: this.polyBuildings } : {}),
+      ...(this.railOverrides.length ? { railOverrides: this.railOverrides } : {}),
     };
   }
 }

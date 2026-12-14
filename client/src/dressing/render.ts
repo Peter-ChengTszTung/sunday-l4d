@@ -1,6 +1,6 @@
 // Resolver and renderer for declarative DressingKits, emitting directly into dressing.ts's chunk batches.
 import { TILE } from '../../../shared/constants';
-import { F, hash2, type AreaOverride } from '../../../shared/level';
+import { F, isIndoor, hash2, type AreaOverride } from '../../../shared/level';
 import { DRESS_ITEMS, DRESSING_KITS } from './kits';
 import type { DressColorRef, DressItemDef, DressPart, ResolvedDressingKit } from './schema';
 
@@ -156,7 +156,8 @@ export function dressItemMaxY(item: DressItemDef): number {
   let maxY = 0;
   for (const p of item.parts) {
     const [, sy] = partDims(p);
-    const top = p.kind === 'dome' ? p.at[1] + sy : p.kind === 'ball' ? p.at[1] + sy : p.at[1] + sy / 2;
+    const top =
+      p.kind === 'dome' ? p.at[1] + sy : p.kind === 'ball' ? p.at[1] + sy : p.at[1] + sy / 2;
     if (top > maxY) maxY = top;
   }
   return maxY;
@@ -219,12 +220,23 @@ export function dressAreaStyleZones(ctx: DressZoneContext): void {
             const wc = wz * W + wx;
             if (!ctx.isWallC(wc)) continue;
             if (ctx.isPlainWallFace && !ctx.isPlainWallFace(wx, wz, di, f)) continue;
+            // Never dangle wall pipes/panels past a stairwell or floor-void edge immediately beside this tile.
+            const tx = -dz,
+              tz = dx;
+            let nearVoidEdge = false;
+            for (const s of [-1, 1]) {
+              const nx = x + tx * s,
+                nz = z + tz * s;
+              if (nx >= 0 && nz >= 0 && nx < W && nz < H) {
+                const ni = nz * W + nx;
+                if (floor[ni] === F.NONE && !ctx.isWallC(ni)) nearVoidEdge = true;
+              }
+            }
+            if (nearVoidEdge) continue;
             const topH = ctx.roomTop(f, wc, i);
             const r = hash2(x * 19 + di * 7 + lv * 31, z * 23 + di * 11 + lv * 13);
             const rule =
-              kit.walls[
-                Math.floor(hash2(x * 13 + di + lv * 17, z * 29 + 5) * kit.walls.length)
-              ];
+              kit.walls[Math.floor(hash2(x * 13 + di + lv * 17, z * 29 + 5) * kit.walls.length)];
             const item = DRESS_ITEMS.get(rule.item);
             if (!item) continue;
             const chance = (rule.chance ?? 0.25) * density;
@@ -332,6 +344,7 @@ export function dressAreaStyleZones(ctx: DressZoneContext): void {
           if (
             f === F.NONE ||
             f === F.WATER ||
+            (rule.item === 'wet_puddle' && isIndoor(f)) ||
             taken[i] ||
             propCell[i] ||
             doorCell[i] >= 0 ||
@@ -392,8 +405,7 @@ export function dressAreaStyleZones(ctx: DressZoneContext): void {
           const yaw = hash2(x * 79 + lv * 5, z * 83) * Math.PI * 2;
           let tint: number | undefined;
           if (rule.tints?.length) {
-            const ref =
-              rule.tints[Math.floor(hash2(x * 89 + lv * 23, z * 97) * rule.tints.length)];
+            const ref = rule.tints[Math.floor(hash2(x * 89 + lv * 23, z * 97) * rule.tints.length)];
             tint = resolveDressColor(ref, kit.slots, item.slots);
           }
           ctx.emitter.begin((x + 0.5) * T + jx, (z + 0.5) * T + jz, yaw);

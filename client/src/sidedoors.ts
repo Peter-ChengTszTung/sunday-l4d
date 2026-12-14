@@ -791,9 +791,9 @@ export function buildSideDoors(ctx: Ctx, batchFor: (x: number, z: number) => Bat
       room = r.clear - HANG - 0.08;
     if (room >= r.p.lh + 0.15)
       return {
-        slide: Math.min(want, room - r.p.lh),
-        tip: 90,
-        yaw: l.side < 0 ? -7 : 11,
+        slide: Math.min(want + (l.side < 0 ? 0.22 : 0.08), room - r.p.lh),
+        tip: l.side < 0 ? 87 : 89,
+        yaw: l.side < 0 ? -18 : 22,
         flat: true,
       };
     // No room to lie down (a one-tile passage): it ends up leaning on the wall opposite.
