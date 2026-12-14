@@ -39,7 +39,188 @@ const install = `
     clean();
     if(trial==='complete')return;
     for(const mode of trial.split('+')){
-      if(mode==='resolve'){
+      if(/^(linear|cubic)(12|16)$/.test(mode)){
+        // Calibrate the same fractional steps on an unchanging image. The
+        // colour, depth and post targets shrink together. All draw timings
+        // are taken after the camera surfaces have been rebound and warmed.
+        const c=g.camera.camera;
+        const k=Number(mode.slice(-2))/18;
+        const params=d.scope.resolve('uReconstruct');
+        const texel=d.scope.resolve('texel');
+        if(params.getValue()!==0)throw Error('Expected the native lens');
+        const guard=c.afterPasses[0];
+        const before=guard.onBefore;
+        const list=[c.renderTarget,...c.afterPasses.map(p=>p.renderTarget).filter(Boolean)];
+        const restore=list.map(t=>[t,t.width,t.height]);
+        const w=Math.round(d.width*k),h=Math.round(d.height*k);
+        for(const [rt,ow,oh] of restore)rt.resize(Math.floor(w/Math.round(d.width/ow)),Math.floor(h/Math.round(d.height/oh)));
+        const inv=Float32Array.of(1/w,1/h);
+        guard.onBefore=function(){
+          before.apply(this,arguments);
+          params.setValue(+mode.startsWith('cubic'));
+          texel.setValue(inv);
+        };
+        active.push(()=>{
+          guard.onBefore=before;
+          params.setValue(0);
+          for(const [rt,ow,oh] of restore)rt.resize(ow,oh);
+        });
+      }else if(mode==='hands'){
+        const layer=engine.scene.layers.getLayerByName('Viewmodel');
+        const existing=layer.meshInstances.filter(mi=>mi.visible&&mi.material?.shaderDesc?.uniqueName==='ForegroundDepth');
+        if(existing.length){
+          for(const mi of existing)mi.visible=false;
+          active.push(()=>{for(const mi of existing)mi.visible=true});
+          continue;
+        }
+        const visible=layer.meshInstances.filter(mi=>mi.visible&&
+          (surfaces.get(mi.material)?.desc??mi.material.shaderDesc)?.uniqueName==='FirstPerson');
+        if(!visible.length)throw Error('No viewmodel to test');
+        const source=visible[0].material;
+        const mat=new source.constructor({...source.shaderDesc,uniqueName:'FirstPersonTestDepth',
+          fragmentGLSL:'void main(void){gl_FragColor=vec4(0.);}'});
+        mat.redWrite=mat.blueWrite=mat.greenWrite=mat.alphaWrite=false;
+        mat.depthBias=2;
+        mat.update();
+        const copies=visible.map(mi=>{
+          const copy=new mi.constructor(mi.mesh,mat,mi.node);
+          copy.cull=mi.cull;
+          copy.drawBucket=mi.drawBucket+1;
+          return copy;
+        });
+        layer.addMeshInstances(copies);
+        active.push(()=>{
+          layer.removeMeshInstances(copies);
+          for(const copy of copies)copy.destroy();
+          mat.destroy();
+        });
+      }else if(['shell','pave','upper','grade'].includes(mode)){
+        const names=mode==='shell'?['Toon']:['ToonTex','ToonCeiling'];
+        const selected=world.meshInstances.filter(mi=>mi.visible&&names.includes(surfaces.get(mi.material)?.desc.uniqueName)&&
+          (mode!=='upper'||mi.drawCommands?.get(null))&&(mode!=='grade'||!mi.drawCommands?.get(null)));
+        if(!selected.length)throw Error('No surfaces for '+mode);
+        const materials=new Map(),depth=[];
+        for(const mi of selected){
+          const source=mi.material;
+          let m=materials.get(source);
+          if(!m){
+            const desc=source.shaderDesc;
+            m=new source.constructor({...desc,uniqueName:desc.uniqueName+'TrialDepth',
+              fragmentGLSL:'void main(void){gl_FragColor=vec4(0.);}'});
+            m.redWrite=m.greenWrite=m.blueWrite=m.alphaWrite=false;
+            m.depthBias=2;m.cull=source.cull;m.update();materials.set(source,m);
+          }
+          const copy=new mi.constructor(mi.mesh,m,mi.node);
+          copy.cull=mi.cull;
+          // The enclosing primitive may also contain hidden PVS slots.
+          const commands=mi.drawCommands?.get(null);
+          if(commands){
+            const run=commands.impl;
+            const clone=copy.setMultiDraw(null,commands.count);
+            for(let i=0;i<commands.count;i++)
+              clone.add(i,run.glCounts[i],run.glInstanceCounts[i],run.glOffsetsBytes[i]/run.indexSizeBytes);
+            clone.update(commands.count);
+          }
+          copy.drawBucket=252;depth.push(copy);
+        }
+        world.addMeshInstances(depth);
+        active.push(()=>{
+          world.removeMeshInstances(depth);
+          for(const copy of depth)copy.destroy();
+          for(const m of materials.values())m.destroy();
+        });
+      }else if(mode==='live'||mode==='wardrobe'||mode==='site'||mode==='lamps'||mode==='dormant'){
+        // Specialise only parameters constant over this held image.
+        // In the live game, map, party and effect state can still change.
+        const value=key=>d.scope.resolve(key).getValue();
+        if(mode==='live'&&value('uShadowStep')[3]!==1)throw Error('Expected in-game shadow range');
+        if(mode==='dormant'&&value('uHeatCount')!==0)throw Error('Active fire or flash');
+        for(const [m,{desc}] of surfaces){
+          const current=m.shaderDesc,src=current.fragmentGLSL;
+          let code=src;
+          if(mode==='live')code=src.replaceAll('uShadowStep.w','1.0');
+          if(mode==='wardrobe'&&desc.uniqueName==='ToonHorde')
+            code=src.replace('bool survivor=condition<0.;','const bool survivor=false;');
+          if(mode==='site')code=src.replace('uniform float uTerrain;','const float uTerrain='+value('uTerrain')+'.;');
+          if(mode==='dormant')code=src.replace('uniform int uHeatCount;','const int uHeatCount=0;');
+          if(mode==='lamps'){
+            code=src.replace('if(i>=uLightCount||cover[i]==0)break;',
+              'if(cover[i]==0)break;').replace('if(uLightCount>0){','if(true){');
+            if(value('uLightCount')!==4)throw Error('Expected four lights');
+          }
+          if(src===code)continue;
+          active.push(()=>{m.shaderDesc=desc;m.update()});
+          m.shaderDesc={...current,uniqueName:current.uniqueName+mode,fragmentGLSL:code};m.update();
+        }
+      }else if(mode==='general'){
+        // Turn the inland specialisation back into the general path on
+        // exactly those materials using it for this camera.
+        for(const [m] of surfaces){
+          if(!m.getDefine('INLAND'))continue;
+          m.setDefine('INLAND',false);m.update();
+          active.push(()=>{m.setDefine('INLAND',true);m.update()});
+        }
+      }else if(mode==='outfit'){
+        // Early exit for hidden attachments. Exactly the same test must
+        // be present in both the actor colour and depth vertex programs.
+        const materials=new Set(world.meshInstances.map(mi=>mi.material));
+        for(const m of materials){
+          const desc=m.shaderDesc;
+          if(!['ToonHorde','HordeDepth'].includes(desc?.uniqueName))continue;
+          const code=desc.vertexGLSL;
+          const at=code.indexOf('int layer=jointCode()>>5;');
+          const end=code.indexOf('if(hide)gl_Position=vec4(2.,2.,2.,1.);',at);
+          const insert=code.indexOf('int pi = partIndex');
+          if(at<0||end<0||insert<0)throw Error('Missing attachment mask');
+          const vertexGLSL=code.slice(0,insert)+code.slice(at,end)
+            +'if(hide){gl_Position=vec4(2.,2.,2.,1.);return;} }'
+            +code.slice(insert,at)+code.slice(code.indexOf('}',end)+1);
+          active.push(()=>{m.shaderDesc=desc;m.update()});
+          m.shaderDesc={...desc,uniqueName:desc.uniqueName+mode,vertexGLSL};m.update();
+        }
+      }else if(/^(flat|inputs|bare|finish)/.test(mode)){
+        // Diagnostic only. An unused vertex output can be optimised out
+        // along with its calculation. Contrast a flat fill against one
+        // that consumes all the normal vertex attributes, then the actual
+        // finish and lighting separately. These differences aren't additive.
+        const [,level,group]=mode.match(/^(flat|inputs|bare|finish)(Actor|Stock|Hand|Floor|Wall)$/);
+        const name={Actor:'ToonHorde',Stock:'Scenery',Hand:'FirstPerson',Floor:'ToonTex',Wall:'Toon'}[group];
+        for(const [m,{desc}] of surfaces){
+          if(desc.uniqueName!==name)continue;
+          active.push(()=>{m.shaderDesc=desc;m.update()});
+          const src=desc.fragmentGLSL;
+          let code=src;
+          if(level==='flat')code='void main(void){gl_FragColor=vec4(.23,.26,.29,1.);}';
+          if(level==='bare')code=src.replace('float tag=floor(vSurface+.5);','const float tag=0.;');
+          if(level==='finish'||level==='inputs'){
+            const at=src.indexOf(level==='finish'?'float day=uClimate.x;':'const float actor=');
+            if(at===-1)throw Error('No diagnostic cutoff for '+mode);
+            const extra={Actor:'+vWear',Stock:'+vModelView+vLot.xyx+vTint',Floor:'+vUv.xyx'}[group]||'';
+            const signal=level==='finish'?
+              'albedo + specular + n*.05 + vec3(ao,scatterSkin,rough) + vec3(emit,coat,translucent)':
+              'vN+vW+vBind+vBindNormal+vC+vSurface'+extra;
+            code=src.slice(0,at)+'gl_FragColor=vec4(.21+.36*fract('+signal+'),1.); }\\n#endif';
+          }
+          if(src===code)throw Error('Missing fill stage '+mode);
+          m.shaderDesc={...desc,uniqueName:desc.uniqueName+mode,fragmentGLSL:code};
+          m.update();
+        }
+      }else if(mode==='cluster'||mode==='sky'||mode==='one'){
+        const key={cluster:'uLightCount',sky:'uClimate',one:'uMateCount'}[mode];
+        const value=d.scope.resolve(key).getValue();
+        if(mode==='one'&&value!==0)throw Error('Solo setup required');
+        if(mode==='cluster'&&value!==4)throw Error('Need high quality lights');
+        for(const [m,{desc}] of surfaces){
+          const current=m.shaderDesc;
+          const fragmentGLSL=mode==='sky'?
+           current.fragmentGLSL.replaceAll('uClimate.x', value[0]>.5?'1.0':'0.0'):
+           current.fragmentGLSL.replace('uniform int '+key+';', 'const int '+key+'='+value+';');
+          if(fragmentGLSL===current.fragmentGLSL)throw Error('Cannot specialise '+key);
+          active.push(()=>{m.shaderDesc=desc;m.update()});
+          m.shaderDesc={...current,uniqueName:current.uniqueName+mode,fragmentGLSL};
+          m.update();
+        }
+      }else if(mode==='resolve'){
         if(roots.length!==2)throw Error('Expected two MSAA camera attachments, have '+roots.length);
         for(const rt of roots){
           const resolve=rt.resolve,auto=rt.autoResolve;
@@ -57,6 +238,12 @@ const install = `
         const layer=world;
         // A previous variant in this same trial may have changed the program
         // name. Classify by the original material, not the generated variant.
+        const existing=layer.meshInstances.filter(mi=>mi.visible&&mi.material?.shaderDesc?.uniqueName==='ForegroundDepth');
+        if(existing.length){
+          for(const mi of existing)mi.visible=false;
+          active.push(()=>{for(const mi of existing)mi.visible=true});
+          continue;
+        }
         const visible=layer.meshInstances.filter(mi=>mi.visible&&mi.instancingCount>0&&
           (surfaces.get(mi.material)?.desc??mi.material.shaderDesc)?.uniqueName==='Scenery');
         if(!visible.length)throw Error('No scenery to test');
@@ -170,7 +357,7 @@ const install = `
  g.net.onMessage=msg=>{if(msg.t==='s')q.snaps++};
  if(gpu)gpu.enabled=false;
  return {msaa:roots.map(r=>[r.width,r.height,r.samples]),materials:[...surfaces.values()].map(({desc})=>desc.uniqueName),
-   actors:g.horde.bodies,stockDepth:depthPass.length,combinedResolve:roots.every(r=>!r.autoResolve),
+   actors:g.horde?.bodies??0,stockDepth:depthPass.length,combinedResolve:roots.every(r=>!r.autoResolve),
    cameraConstant:[...surfaces.values()].some(s=>s.constant)};
 `;
 
@@ -178,7 +365,38 @@ export async function comparePass(p: Player, scene: string, options: string) {
   const choices = options.split(',');
   for (const v of choices)
     for (const change of v.split('+'))
-      assert(['resolve', 'world', 'scenery', 'depth', 'beam', 'ceiling'].includes(change));
+      assert(
+        [
+          'resolve',
+          'world',
+          'scenery',
+          'depth',
+          'beam',
+          'ceiling',
+          'hands',
+          'shell',
+          'pave',
+          'upper',
+          'grade',
+          'live',
+          'wardrobe',
+          'site',
+          'general',
+          'lamps',
+          'dormant',
+          'outfit',
+          'cluster',
+          'sky',
+          'one',
+          ...['Actor', 'Stock', 'Floor', 'Hand', 'Wall'].flatMap((k) =>
+            ['flat', 'inputs', 'bare', 'finish'].map((f) => f + k),
+          ),
+          'linear12',
+          'linear16',
+          'cubic12',
+          'cubic16',
+        ].includes(change),
+      );
   const setup = await p.call(install);
   const blocks: Block[] = [];
   const images: Record<string, Image> = {};

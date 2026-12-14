@@ -314,6 +314,33 @@ export async function benchmark(
     const { arrivals } = await import('./actor-cost');
     return { startup, initial, samples, actors: await arrivals(p), final: await memory() };
   }
+  if (travel && chapter !== 5) {
+    // Reuse the squad's objective route in a single renderer. This
+    // stresses streaming through turns, occluders and storey changes.
+    assert(!field && !pressure && !isolate && !diagnostics.compare);
+    const { walk } = await import('./crossing');
+    const step = await p.call<number>(`
+      const i=g.level.def.steps.length-1, task=g.level.def.steps[i];
+      if(task.kind!=='gather'||task.boss||${chapter}===0)throw Error('Use a walk-in final objective');
+      q.events.length=0;g.jump(i);return i;`);
+    await p.until(
+      `g.state().step===${step}&&q.events.some(e=>e[0]==='tp'&&e[1]===m.id)`,
+      'final approach',
+    );
+    await p.call('await frames(75);q.inLap=true');
+    const stages: Record<string, unknown> = { start: await memory() };
+    const [record, route] = await Promise.all([
+      sample(p, 'approach', 0, 0, '', '', 0, true),
+      walk(p, 0, chapter).finally(() => p.call('q.inLap=false')),
+    ]);
+    assert.equal(record.cull, 'baked');
+    assert(route.distance > 5 && record.frames >= route.frames - 3);
+    stages.return = await memory();
+    console.log('Objective route', route);
+    await log(record);
+    await p.until('g.state().ended', 'arrival at exit');
+    return { startup, initial, final: await memory(), stages, samples, route };
+  }
   if (diagnostics.resize) {
     assert(
       ['check', 'exercise'].includes(diagnostics.resize),
