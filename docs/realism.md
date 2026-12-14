@@ -1,6 +1,6 @@
 # Project Realism developer guide
 
-See the [shared graphics workflow](realism-sync.md) for adding content, visibility, regression testing and M1 benchmarks. The older production review below records the earlier implementation.
+Start with the [integration report](realism-integration.md) and [M1 results](realism-measurements.md) for the current build. The [shared graphics workflow](realism-sync.md) covers new content, visibility, regression testing and benchmark reproduction. The older production review below records the earlier implementation.
 
 ## Playing together
 

@@ -3,14 +3,7 @@ import { checkpoint, civicControl, surfaceControl } from '../checkpoint';
 // manifests can enter the portable archive. Scratch experiments stay local.
 import { execFileSync } from 'node:child_process';
 import { stripTypeScriptTypes } from 'node:module';
-import {
-  mkdirSync,
-  readFileSync,
-  existsSync,
-  statSync,
-  writeFileSync,
-  copyFileSync,
-} from 'node:fs';
+import { mkdirSync, readFileSync, existsSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { CHAPTERS, getLevel, chapterNo } from '../../shared/chapters';
@@ -644,9 +637,24 @@ live(cards, preview);
 listeningRoom(cards, preview);
 assert.equal(new Set(cards.map((c) => c.key)).size, cards.length);
 if (!preview) {
-  for (const name of ['realism', 'realism-art', 'realism-research', 'realism-log']) {
+  for (const name of [
+    'realism',
+    'realism-art',
+    'realism-research',
+    'realism-log',
+    'realism-integration',
+    'realism-measurements',
+    'realism-integration-log',
+    'realism-sync',
+    'builders',
+  ]) {
     const file = name === 'realism' ? 'README.md' : name + '.md';
-    copyFileSync(join('docs', name + '.md'), join(root, file));
+    // The archive opens at the evidence root. Keep links to its measurements
+    // relative and identify repository-only source paths as text.
+    const document = readFileSync(join('docs', name + '.md'), 'utf8')
+      .replaceAll('](reviews/realism/', '](')
+      .replace(/\[([^\]\n]+)\]\(\.\.\/([\w./-]+)\)/g, '$1 (`$2`)');
+    writeFileSync(join(root, file), document);
     asset(file);
   }
 }

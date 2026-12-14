@@ -1,5 +1,7 @@
 # Project Realism integration report
 
+Classic and Realism now share the same running game. A player can change presentation or quality in a room without reconnecting. **Native 1080p60 remains unmet on the Apple M1.** The fixed four-player test reached 38.12 FPS with a 31.61 FPS 1% low. The sustained skirmish benchmark improved most in consistency. The median 1% low rose from 11.19 to 29.59 FPS. The [measurements](realism-measurements.md) include the range across trials, per-map performance, memory and separate results for adaptive resolution.
+
 ## Scope and provenance
 
 The local `graphics` branch follows `peter/main`. Both remotes advertise `main` as HEAD. Peter's branch contained 121 commits beyond `origin/main` and agreed with local `main` at the start. No upstream ref was updated by this integration. The [integration log](realism-integration-log.md) contains the register of all 54 incoming commits, experiments, rejected runs and repairs. [Maintenance and reproduction](realism-sync.md) covers ownership, verification commands and the next sync.
@@ -66,6 +68,15 @@ The programmable viewer checked 206 repeatable camera poses across eight maps at
 
 A separate pass held the paint clock constant on both clients and compared [the resulting 206 exposures](reviews/realism/paint-sharp/comparison.json). It isolated a residual difference in `ch5b-4`. The other 205 images matched exactly. Of 509 differing pixels, two changed by two levels and the rest by one.
 
+At native 1920 × 1080 the [integrated Realism comparison](reviews/realism/native-classic/comparison.json) used fixed 4× MSAA with SSR off. The [reference](reviews/realism/native-reference/ch6b-4.png), [final Realism](reviews/realism/native-final/ch6b-4.png) and [Classic](reviews/realism/native-classic/ch6b-4.png) cameras use the same approach to each location. Of 206 Realism exposures, 100 were identical to the art control and 36,280 pixels differed across 427,161,600 pixels. Only 539 changed by more than one channel level, with a peak of three. One initial repeat at `ch6a-0` differed by one green level on a single pixel. The original failure was saved, and the full series passed a fresh repeat without changing tolerances or code.
+
+The separate baked visibility tests cast [43,604,159 Classic rays](reviews/realism/runs/visibility/classic.txt) and [85,246,977 Realism rays](reviews/realism/runs/visibility/realistic.txt) at 1,200 viewpoints per mode. Neither found a visible part incorrectly culled. The viewer comparison uses live visibility. The production benchmarks require the committed baked tables.
+
+| Detail               | Earlier Realism                                              | Integrated Realism                                                            | Classic                                                           |
+| -------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Festival fountain    | [Old water jets](reviews/realism/city-old-realism/fest.png)  | [Open water and streams](reviews/realism/city-realism/fest.png)               | [Original tiered fountain](reviews/realism/city-classic/fest.png) |
+| Mall vending machine | [Flat cabinet](reviews/realism/city-old-realism/vendor1.png) | [Stocked shelves and payment panel](reviews/realism/city-realism/vendor1.png) | [Original cabinet](reviews/realism/city-classic/vendor1.png)      |
+
 ## Browser evidence during integration
 
 Each label identifies an actual browser run in the local review directory. Local testing enables the developer and Testing Room flags. Fixtures can position a squad at a particular objective or control spawns. Server simulation and client rendering then run with the normal protocol.
@@ -87,7 +98,36 @@ A single browser reconstructs one presentation at a time. Other clients and the 
 
 The CPU profile showed 146 ms in Classic's light filter during one replacement. In `687be46`, both modes use the same interior and edge kernels and two reusable floor buffers. Each retains its authored lamp placement, colours and materials. On all eight maps and the Testing Room, all 36 texture hashes matched the earlier build across 299,846,016 bytes. Identical 1080p ground views in both modes confirmed all eight image pairs. The repeated change test checks the live bindings as well as resource counts and old scene collection.
 
+The final production client completed six round trips per room at 1280 × 720, plus one induced activation failure per room. The 24 successful changes and two recoveries kept the same local state, player and connection. Each handoff observed at least 21 subsequent snapshots. Both final collections found zero retained scene roots. Garbage collection was forced for this lifetime audit only. The time columns show the median of six successful replacements into each view. Resource counts cover the last four visits per view.
+
+| Start and room                                                   | To Classic | To Realism | Classic buffers / textures | Realism buffers / textures | Heap range across both |
+| ---------------------------------------------------------------- | ---------: | ---------: | -------------------------: | -------------------------: | ---------------------: |
+| [Classic, YVNG](reviews/realism/roundtrip-classic/switches.json) |     1.37 s |     1.96 s |                   935 / 31 |                 1,068 / 50 |          54.1–58.8 MiB |
+| [Realism, D359](reviews/realism/roundtrip-realism/switches.json) |     1.05 s |     1.78 s |                   778 / 53 |                 1,004 / 72 |          48.8–56.2 MiB |
+
 ## M1 performance investigation
+
+### Final native results
+
+The table uses one active renderer in production Chromium. In the three multiplayer rows all four clients were connected and playing. The gap in milliseconds is the reduction in mean frame time needed to reach the lower bound of each target. The street and initial surge reached their target on average. Their 1% lows were lower. The 24 exploration cameras across all eight chapters ranged from 38.65 to 60.00 FPS.
+
+| Scenario                         | Goal FPS |   FPS | 1% low | p95 ms | p99 ms | CPU ms | Gap FPS | Gap ms |
+| -------------------------------- | -------: | ----: | -----: | -----: | -----: | -----: | ------: | -----: |
+| Arrival in 5B                    |       60 | 51.08 |  46.51 |   20.8 |   21.3 |   1.65 |    8.92 |   2.91 |
+| Street walk                      |       60 | 60.03 |  50.76 |   18.7 |   19.6 |   1.98 |       0 |      0 |
+| Chapter 4 interior               |       60 | 38.65 |  29.59 |   32.5 |   33.8 |   3.49 |   21.35 |   9.21 |
+| Four-player squad                |       60 | 38.12 |  31.61 |   29.6 |   30.8 |   4.23 |   21.88 |   9.57 |
+| Replenished four-player skirmish |       60 | 36.33 |  29.59 |   30.9 |   32.8 |   4.95 |   23.67 |  10.86 |
+| Four-player Bell boss            |       55 | 38.05 |  28.12 |   30.6 |   32.7 |   3.79 |   16.95 |   8.10 |
+| 96-infected surge                |       45 | 49.52 |  42.28 |   22.6 |   23.5 |   3.42 |       0 |      0 |
+| First contact                    |       45 | 37.41 |  27.78 |   33.6 |   35.5 |   4.20 |    7.59 |   4.51 |
+| 96 infected held close           |       45 | 36.08 |  27.88 |   31.9 |   33.2 |   4.53 |    8.92 |   5.50 |
+
+Relative to the earlier SSR-off native control, skirmish frame time at p99 fell from 67.3 to 32.8 ms and mean CPU time from 8.49 to 4.95 ms. The 96-enemy close-up rose from 34.12 to 36.08 FPS. The Chapter 4 interior rose from 37.96 to 38.65 FPS. The fixed baseline still needs about 9–11 ms per frame in the most demanding ordinary scenes.
+
+The final fixed series accepted 42 launches with 120 sampling windows and 22,975 independently checked frame intervals. All 54 Realism camera checks in the suite passed, including the sample counts of both the world and foreground, SSR plan, shadows, AO, fog and post-processing. The 86 machine-wide GPU readings inside those windows ranged from 92% to 100% with nominal thermal state.
+
+With all four clients rendering at native resolution on this one M1, a simultaneous measurement gave **33.25, 7.62, 33.22 and 8.85 FPS** in Classic, Realism, Classic and Realism seat order. In the separate 120-frame stress windows the measured Realism client achieved 7.87 FPS in the opening fight and 8.06 FPS at the boss. One stress run in room 2W7F failed the enemy-count gate. It remains in the local rejected folder. The same-build retry passed without a threshold change. These results describe contention on one GPU and do not predict four separate computers.
 
 ### Reading the measurements
 

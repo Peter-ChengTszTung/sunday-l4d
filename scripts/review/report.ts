@@ -77,6 +77,7 @@ export function report(
   let html = `<div><div class="caps">Desktop / WebGL2</div>
  <h1>Measurement notes</h1>
  <p>The in-engine images and browser recordings come from local sessions.${renderer} The chapter sweep uses a frozen camera. The paired films run against the simulation in real time. All review files are local.</p>
+ ${preview ? '' : `<p>${href('Integration report', 'realism-integration.md')} · ${href('M1 measurements', 'realism-measurements.md')} · ${href('Integration log', 'realism-integration-log.md')} · ${href('Development guide', 'realism-sync.md')}</p>`}
  <div class="contents" role="group" aria-label="Report sections">
   <a href="#report-match">Camera matches</a>
   ${preview ? '' : '<a href="#report-speed">Performance</a>'}
