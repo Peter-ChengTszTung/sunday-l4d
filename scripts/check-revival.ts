@@ -55,14 +55,28 @@ const me: SelfView = {
   st: d.st,
   rev: row(d)[10],
 };
-type Dummy = { group: Entity; dispose(): void };
+type Dummy = {
+  group: Entity;
+  reach: number;
+  visible: boolean;
+  onScreen: boolean;
+  animate(): void;
+  dispose(): void;
+};
 class Roster extends RemoteState<
   Dummy,
   Companion<Dummy>,
   { me: SelfView; inRange(): boolean; fx: never; sfx: never; hud: never }
 > {
   protected addMate(r: RosterEntry) {
-    return companion(r.id, { group: { enabled: false } as Entity, dispose() {} });
+    return companion(r.id, {
+      group: { enabled: false } as Entity,
+      reach: 0,
+      visible: false,
+      onScreen: false,
+      animate() {},
+      dispose() {},
+    });
   }
   protected equip() {}
   protected infected(): never {

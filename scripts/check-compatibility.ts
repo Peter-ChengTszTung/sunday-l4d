@@ -7,6 +7,7 @@ import {
   ANIM,
   ANIM_MED,
   MEDS,
+  PLAYER,
   PSTATE,
   PSTATUS,
   SLEEP_ACT,
@@ -32,6 +33,7 @@ import {
   type Pose,
   type ChibiLook,
 } from '../client/src/cast';
+import { nearestTorches } from '../client/src/torches';
 import { ACT, actOf } from '../client/src/remote-state';
 import {
   PartnerMotion,
@@ -114,6 +116,30 @@ const idle = {
   toss: 0,
   kick: 0,
 };
+// The same three beams reach the shaders in either mode. Check a late
+// nearer entry displacing a more distant one, and a fresh empty frame.
+{
+  const source = { ...idle, received: true, x: 0, y: 0, z: 0, ry: 0, anim: ANIM.TORCH };
+  const lamps = nearestTorches(
+    [
+      { ...source, received: false },
+      { ...source, anim: 0 },
+      { ...source, st: PSTATE.DOWN },
+      { ...source, status: PSTATUS.SWALLOWED },
+      ...[8, 4, 5, 6].map((x) => ({ ...source, x })),
+      { ...source, x: 2, ry: Math.PI / 2, anim: ANIM.TORCH | ANIM.CROUCH },
+    ],
+    source,
+  );
+  assert.deepEqual(
+    lamps.map((t) => t.x),
+    [2, 4, 5],
+  );
+  assert.equal(lamps[0].dx, -1);
+  assert.equal(lamps[0].y, PLAYER.crouchEye - 0.1);
+  assert.equal(lamps[2].y, PLAYER.eye - 0.1);
+  assert.equal(nearestTorches([{ ...source, x: 50 }], source).length, 0);
+}
 function sample(want: Pose, fields: Partial<typeof idle>, pinned = false) {
   const m = { ...idle, ...fields, act: actOf(fields.anim ?? 0) };
   const action = new PartnerMotion().step(m, pinned, 1 / 60);

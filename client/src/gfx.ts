@@ -7,6 +7,8 @@ import { seaVS, seaFS } from './realism/current';
 import { wind } from './realism/silva';
 import { press } from './realism/press';
 import * as pc from 'playcanvas';
+import { bindTorches, MATE_TORCHES } from './torches';
+export { MATE_TORCHES, type MateTorch } from './torches';
 import { M } from './realism/forge';
 import { walkerFinishes } from './realism/surface-runs';
 import { B, BONES, LAYER, LID_LINE } from './realism/skeleton';
@@ -251,8 +253,7 @@ const NEAR_VS = /* glsl */ `uniform vec3 view_position; uniform vec3 uNear;
 export const NEAR_PUFF = [0.3, 0.15, 1 / 0.35],
   NEAR_SPARK = [0.75, 0.1, 1 / 0.2],
   NEAR_OFF = [1e6, -1, 1];
-/** Teammates' flashlight beams the toon shader lights besides your own (the nearest ones that are on, see setMateTorches). */
-export const MATE_TORCHES = 3;
+
 const toonVS = (
   uv: boolean,
   parts = false,
@@ -1029,14 +1030,7 @@ export function setHeat(count: number, heat: Float32Array, emission: Float32Arra
   sRadiance.setValue(emission);
 }
 setHeat(0, new Float32Array(16), new Float32Array(16));
-const sMateTorch = scope.resolve('uMateTorch[0]'),
-  sMateDir = scope.resolve('uMateDir[0]'),
-  sMateCount = scope.resolve('uMateCount');
-const mateTorch = new Float32Array(MATE_TORCHES * 4),
-  mateDir = new Float32Array(MATE_TORCHES * 3);
-sMateTorch.setValue(mateTorch);
-sMateDir.setValue(mateDir);
-sMateCount.setValue(0);
+export const setMateTorches = bindTorches(scope);
 scope.resolve('uAmbLo').setValue([0.4, 0.34, 0.5]);
 scope.resolve('uAmbHi').setValue([0.56, 0.58, 0.72]);
 scope.resolve('uSunCol').setValue([0.4, 0.34, 0.3]);
@@ -1158,32 +1152,6 @@ export function setTorch(
   torchDir[1] = dy;
   torchDir[2] = dz;
   sTorchDir.setValue(torchDir);
-}
-/** A teammate's beam: where it starts and which way it points (unit length). */
-export interface MateTorch {
-  x: number;
-  y: number;
-  z: number;
-  dx: number;
-  dy: number;
-  dz: number;
-}
-/** Teammates' flashlights to light the world with (all of them on): the first MATE_TORCHES of `list`; the rest of the slots go dark. */
-export function setMateTorches(list: readonly MateTorch[]): void {
-  sMateCount.setValue(Math.min(list.length, MATE_TORCHES));
-  for (let i = 0; i < MATE_TORCHES; i++) {
-    const t = list[i];
-    mateTorch[i * 4 + 3] = t ? 1 : 0;
-    if (!t) continue;
-    mateTorch[i * 4] = t.x;
-    mateTorch[i * 4 + 1] = t.y;
-    mateTorch[i * 4 + 2] = t.z;
-    mateDir[i * 3] = t.dx;
-    mateDir[i * 3 + 1] = t.dy;
-    mateDir[i * 3 + 2] = t.dz;
-  }
-  sMateTorch.setValue(mateTorch);
-  sMateDir.setValue(mateDir);
 }
 
 // ----------------------------------------------------------------- entities

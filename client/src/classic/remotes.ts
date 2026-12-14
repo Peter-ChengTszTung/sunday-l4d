@@ -2,11 +2,11 @@
 import {
   RemoteState,
   type Companion,
+  type ActorView,
   type SelfView,
   companion,
   type Infected,
   ACT,
-  interpolate,
   movePartner,
 } from '../remote-state';
 export { ACT, type SelfView } from '../remote-state';
@@ -23,15 +23,14 @@ import {
   ANIM,
   MEDS,
   isBoss,
-  BUBBLE,
-  PIGGY,
 } from '../../../shared/constants';
-import { isIndoor, type Level } from '../../../shared/level';
+import { isIndoor } from '../../../shared/level';
 import type { RosterEntry } from '../../../shared/protocol';
 import { SNORER } from '../../../shared/bosses';
 import { Chibi, ActionTag, survivorLook, zombieLook, nameTag, type ChibiLook } from './chibi';
 import { worldGun } from './viewmodel';
-import { app, setMateTorches, MATE_TORCHES, type MateTorch } from './gfx';
+import { app, setMateTorches } from './gfx';
+import { nearestTorches } from '../torches';
 import {
   RAD,
   CARRIED,
@@ -40,17 +39,12 @@ import {
   MATE_SHOVE,
   mateSwingPose,
   hex,
-  FOG_CULL,
   POOL_MAX,
-  ASLEEP_FAR,
-  ASLEEP_HZ,
-  zombiePose,
 } from '../actor-motion';
 export { walls } from '../remote-state';
 import type { FX } from './fx';
 import type { Sfx } from './audio';
 import type { Hud } from './hud';
-import type { V3 } from '../shots';
 import { t } from '../i18n';
 
 export interface Mate extends Companion<Chibi> {
@@ -79,12 +73,7 @@ interface Corpse {
   /** The Snorer: seconds he rolls away for before he pops (he keeps his pose and turns over and over). */ roll?: number;
 }
 
-/** The listener for a frame: the camera (position and rotation), the floor under it, and the level. */
-export interface RemotesView {
-  cam: V3 & { rot: pc.Quat };
-  listenY: number;
-  level: Level;
-}
+export type RemotesView = ActorView;
 
 export interface RemotesDeps {
   fx: FX;
@@ -99,22 +88,6 @@ export interface RemotesDeps {
 /** How far in front of the shoulder pivot a teammate holds their weapon (m). */
 const GUN_Z = -0.36;
 const grip = new pc.Vec3();
-const _a: V3 = { x: 0, y: 0, z: 0 },
-  _b: V3 = { x: 0, y: 0, z: 0 };
-/** Teammates farther than this from the camera (m) do not light the world with their flashlight (the beam fades out by 30 m). */
-const TORCH_SEE = 45;
-/** Reused every frame: teammates' beams, and how far each starts from the camera, nearest first. */
-const torchPool: (MateTorch & { d: number })[] = Array.from({ length: MATE_TORCHES }, () => ({
-  x: 0,
-  y: 0,
-  z: 0,
-  dx: 0,
-  dy: 0,
-  dz: 0,
-  d: 0,
-}));
-const torches: (MateTorch & { d: number })[] = [];
-
 export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
   private readonly corpses: Corpse[] = [];
 
@@ -273,60 +246,17 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
   }
 
   // ----------------------------------------------------------------- frame
-  /**
-   * Teammates' flashlights light the world as yours does: the nearest MATE_TORCHES to the camera that are on.
-   * Like your own (main.ts updateCamera) a beam is out while they are down, and with them inside a boss.
-   */
-  private mateTorches(cam: V3): void {
-    torches.length = 0;
-    for (const m of this.mates.values()) {
-      if (
-        !m.received ||
-        m.st !== PSTATE.ALIVE ||
-        !(m.anim & ANIM.TORCH) ||
-        m.status & PSTATUS.SWALLOWED
-      )
-        continue;
-      // From just under their eye, the way they look (main.ts: your beam starts 0.1 m under the camera).
-      const y = m.y + (m.anim & ANIM.CROUCH ? PLAYER.crouchEye : PLAYER.eye) - 0.1,
-        d = Math.hypot(m.x - cam.x, y - cam.y, m.z - cam.z);
-      if (d > TORCH_SEE) continue;
-      let i = torches.length;
-      if (i === MATE_TORCHES) {
-        if (d >= torches[i - 1].d) continue;
-        i--;
-      } else torches.push(torchPool[i]);
-      // Insertion into the short list, nearest first.
-      const t = torches[i];
-      for (; i > 0 && torches[i - 1].d > d; i--) torches[i] = torches[i - 1];
-      torches[i] = t;
-      const c = Math.cos(m.aim);
-      t.x = m.x;
-      t.y = y;
-      t.z = m.z;
-      t.d = d;
-      t.dx = -Math.sin(m.ry) * c;
-      t.dy = Math.sin(m.aim);
-      t.dz = -Math.cos(m.ry) * c;
-    }
-    setMateTorches(torches);
-  }
 
   /** Ease everyone toward their latest snapshot, pose and draw them, and voice the crowd. */
   update(dt: number, time: number, view: RemotesView): void {
-    const { me, sfx, fx } = this.deps;
+    const { sfx, fx } = this.deps;
     const { cam, level: L } = view;
-    this.useSight(L);
-    const far = L.def.theme.fogFar + FOG_CULL,
-      far2 = far * far;
-    const inFog = (x: number, y: number, z: number) =>
-      (x - cam.x) ** 2 + (y - cam.y) ** 2 + (z - cam.z) ** 2 > far2;
-    const k = Math.min(1, dt * 13);
+    this.beginFrame(L);
     for (const m of this.mates.values()) {
       if (!m.received || m.st === PSTATE.DEAD) continue;
       const px = m.x,
         pz = m.z;
-      movePartner(m, k, dt);
+      movePartner(m, dt);
       if (m.st === PSTATE.ALIVE && m.speed > 1 && m.speed < 12) {
         const fl = L.floorBelow(m.x, m.y + 0.3, m.z);
         if (Math.abs(m.y - fl) < 0.1) {
@@ -341,7 +271,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       m.chibi.group.setPosition(m.x, m.y, m.z);
       m.chibi.group.setLocalEulerAngles(0, m.ry * RAD, 0);
       // Out in the fog: the body (and its shadow) are not drawn, but the name tag still shows where they are.
-      const near = !inFog(m.x, m.y + 0.8, m.z);
+      const near = !this.inFog(cam, m.x, m.y + 0.8, m.z);
       if (near !== m.near) {
         m.near = near;
         for (const c of m.chibi.group.children)
@@ -432,97 +362,8 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       m.actTag.set(act ? this.actText(m) : null, this.actProgress(m), ACT_COLOR[act]);
       if (act) m.actTag.entity.setRotation(cam.rot);
     }
-    this.mateTorches(cam);
-    let walled = 0;
-    for (const z of this.zeds.values()) {
-      interpolate(z, k);
-      // A riding Piggyback clings to its victim's back: just behind their shoulders, facing the way they face
-      // (whichever way it is steering them), so it is never drawn in front of their face.
-      const riding = z.type === ZT.PIGGYBACK && z.st === ZSTATE.PIN;
-      const rid = riding ? this.pinBy.get(z.id) : undefined,
-        host = rid === me.id ? me : rid !== undefined ? this.mates.get(rid) : undefined;
-      const g = z.chibi.group;
-      if (host) {
-        const hry = host === me ? me.yaw : (host as Mate).ry;
-        z.x = host.x + Math.sin(hry) * PIGGY.rideBack;
-        z.y = host.y;
-        z.z = host.z + Math.cos(hry) * PIGGY.rideBack;
-        g.setPosition(z.x, z.y + PIGGY.rideLift, z.z);
-        g.setLocalEulerAngles(0, hry * RAD, 0);
-      } else {
-        // (An Under-Bed under its prop is laid flat by its pose, chibi.ts: slippers out while it hides, arms out while it holds.)
-        const bubbled = z.st === ZSTATE.BUBBLE,
-          bob = bubbled ? Math.sin(time * 4 + z.id) * 0.08 : 0;
-        g.setPosition(z.x, z.y + (riding ? PIGGY.rideLift : bubbled ? BUBBLE.lift + bob : 0), z.z);
-        // An Under-Bed with an ankle in its hands stretches out from its spot toward whoever it has (up to its 2.2 m reach).
-        const held =
-            z.type === ZT.UNDERBED && z.st === ZSTATE.PIN ? this.pinBy.get(z.id) : undefined,
-          hv = held === me.id ? me : held !== undefined ? this.mates.get(held) : undefined;
-        if (hv) {
-          z.chibi.reach = Math.hypot(hv.x - z.x, hv.z - z.z) / ZTYPES[z.type].scale;
-          g.setLocalEulerAngles(0, Math.atan2(z.x - hv.x, z.z - hv.z) * RAD, 0);
-        } else g.setLocalEulerAngles(0, z.ry * RAD, 0);
-      }
-      // Out in the fog, or behind walls: not drawn (fog measured from its middle, so a Brute's head can't poke out).
-      const p = g.getPosition();
-      const fogged = inFog(p.x, p.y + 0.75 * ZTYPES[z.type].scale, p.z);
-      const shown = (z.chibi.visible = !fogged && !this.hide(z, p, cam, time));
-      // Pose it only when it can be seen: not fog-hidden, and on screen last frame (just shown again: always).
-      // Asleep far off, a few times a second is plenty. The pose eases toward its target, so a skipped
-      // stretch catches up in a frame or two.
-      const seen = shown && (!z.shown || z.chibi.onScreen);
-      if (seen) {
-        z.idleT += dt;
-        const lazy =
-          z.st === ZSTATE.IDLE &&
-          z.shown &&
-          z.seen &&
-          (p.x - cam.x) ** 2 + (p.z - cam.z) ** 2 > ASLEEP_FAR * ASLEEP_FAR;
-        if (!lazy || z.idleT >= 1 / ASLEEP_HZ) {
-          z.chibi.animate(zombiePose(z), time, z.idleT, z.aux);
-          z.idleT = 0;
-        }
-      }
-      z.shown = shown;
-      z.seen = seen;
-      if (z.walled && !fogged) walled++;
-      // A Snatcher's scarf, from its hands to whoever it has.
-      if (z.type === ZT.SNATCHER && z.st === ZSTATE.PIN) {
-        const pid = this.pinBy.get(z.id),
-          v = pid === me.id ? me : pid !== undefined ? this.mates.get(pid) : undefined;
-        if (v) {
-          _a.x = z.x - Math.sin(z.ry) * 0.4;
-          _a.y = z.y + 0.95;
-          _a.z = z.z - Math.cos(z.ry) * 0.4;
-          _b.x = v.x;
-          _b.y = v.y + (pid === me.id ? 0.75 : 0.8);
-          _b.z = v.z;
-          fx.rope(_a, _b);
-        }
-      }
-      this.firstSight(z);
-      // A ringing Alarm Clock keeps rattling until it is shot (or rings out).
-      if (z.st === ZSTATE.RING) {
-        z.sfxT -= dt;
-        if (z.sfxT <= 0) {
-          z.sfxT = 0.3;
-          sfx.at(z.y).ring(z.x, z.z);
-          if (Math.random() < 0.5)
-            fx.burst(
-              { x: z.x, y: z.y + 1.45 * ZTYPES[z.type].scale, z: z.z },
-              0xffd43b,
-              1,
-              2,
-              0.1,
-              true,
-              0.25,
-              0,
-            );
-        }
-      }
-    }
-    this.frame++;
-    this.walled = walled;
+    setMateTorches(nearestTorches(this.mates.values(), cam));
+    this.updateInfected(dt, time, view);
     for (let i = this.corpses.length - 1; i >= 0; i--) {
       const c = this.corpses[i];
       c.t += dt;

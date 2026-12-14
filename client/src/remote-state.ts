@@ -1,17 +1,32 @@
 // One roster, snapshot interpreter and interpolation law for both presentations.
 // The simulation reads these positions for traces, pickup prompts and revives.
 // The renderer supplies the figure and equipment for a newly seen actor.
-import { ACT, MATE_SWINGS, MATE_TOSS, TOSS_BACK, MATE_SHOVE, PartnerMotion } from './actor-motion';
+import type { Pose } from './cast';
+import {
+  RAD,
+  ASLEEP_FAR,
+  ASLEEP_HZ,
+  FOG_CULL,
+  zombiePose,
+  ACT,
+  MATE_SWINGS,
+  MATE_TOSS,
+  TOSS_BACK,
+  MATE_SHOVE,
+  PartnerMotion,
+} from './actor-motion';
 import type { Level } from '../../shared/level';
 import type { V3 } from './shots';
 import { Sight } from './sight';
 import { t } from './i18n';
-import type { Entity } from 'playcanvas';
+import type { Entity, Quat } from 'playcanvas';
 import type { RosterEntry, PlayerSnap, ZombieSnap } from '../../shared/protocol';
 import {
   ZTYPES,
   ZT,
   ZSTATE,
+  PIGGY,
+  BUBBLE,
   PLAYER,
   MEDS,
   PSTATE,
@@ -81,6 +96,10 @@ export interface SelfView {
 }
 interface Figure {
   group: Entity;
+  visible: boolean;
+  readonly onScreen: boolean;
+  reach: number;
+  animate(pose: Pose, time: number, dt: number, aux: number): void;
   dispose(): void;
 }
 interface Target {
@@ -198,16 +217,24 @@ const lerpAngle = (a: number, b: number, k: number) => {
   return a + d * k;
 };
 
-export function interpolate(m: Target, k: number) {
+/** The camera and floor from which the squad is observed this frame. */
+export interface ActorView {
+  cam: V3 & { rot: Quat };
+  listenY: number;
+  level: Level;
+}
+function interpolate(m: Target, dt: number) {
+  const k = Math.min(1, dt * 13);
   m.x += (m.tx - m.x) * k;
   m.y += (m.ty - m.y) * k;
   m.z += (m.tz - m.z) * k;
   m.ry = lerpAngle(m.ry, m.tr, k);
+  return k;
 }
-export function movePartner(m: Companion<Figure>, k: number, dt: number) {
+export function movePartner(m: Companion<Figure>, dt: number) {
   const px = m.x,
     pz = m.z;
-  interpolate(m, k);
+  const k = interpolate(m, dt);
   m.aim += (m.pitch - m.aim) * k;
   m.speed += (Math.hypot(m.x - px, m.z - pz) / Math.max(dt, 1e-4) - m.speed) * 0.2;
 }
@@ -225,12 +252,19 @@ export abstract class RemoteState<T extends Figure, M extends Companion<T>, D ex
   /** Walls the zombies hide behind, for the level they were worked out for. */
   protected sight: Sight | null = null;
   protected sightOf: Level | null = null;
-  protected frame = 0;
+  private frame = 0;
   /** Zombies hidden behind walls last frame (for `?debug`). */
   walled = 0;
 
   private lastSwipe = 0;
-  protected useSight(L: Level) {
+  protected far2 = 0;
+  protected inFog(cam: V3, x: number, y: number, z: number) {
+    return (x - cam.x) ** 2 + (y - cam.y) ** 2 + (z - cam.z) ** 2 > this.far2;
+  }
+
+  /** Called before either roster. Survivors also use the level for contact poses. */
+  protected beginFrame(L: Level) {
+    this.far2 = (L.def.theme.fogFar + FOG_CULL) ** 2;
     if (this.sightOf !== L) {
       this.sightOf = L;
       this.sight = new Sight(L);
@@ -472,7 +506,119 @@ export abstract class RemoteState<T extends Figure, M extends Companion<T>, D ex
     );
   }
 
-  protected firstSight(z: Infected<T>): void {
+  private readonly scarfStart: V3 = { x: 0, y: 0, z: 0 };
+  private readonly scarfEnd: V3 = { x: 0, y: 0, z: 0 };
+  /** Rig work can add footfalls, ground contact or cloth motion. The shared
+   * pass owns positions, attachments, sight tests, poses and effect timing. */
+  protected advanceMotion?(
+    z: Infected<T>,
+    oldX: number,
+    oldZ: number,
+    dt: number,
+    time: number,
+    view: ActorView,
+  ): void;
+  protected preparePose?(z: Infected<T>, riding: boolean, view: ActorView): void;
+  protected updateInfected(dt: number, time: number, view: ActorView) {
+    const { me, sfx, fx } = this.deps;
+    const { cam } = view;
+    let walled = 0;
+    for (const z of this.zeds.values()) {
+      const oldX = z.x,
+        oldZ = z.z;
+      interpolate(z, dt);
+      this.advanceMotion?.(z, oldX, oldZ, dt, time, view);
+      // A riding Piggyback clings to its victim's back: just behind their shoulders, facing the way they face
+      // (whichever way it is steering them), so it is never drawn in front of their face.
+      const riding = z.type === ZT.PIGGYBACK && z.st === ZSTATE.PIN;
+      const rid = riding ? this.pinBy.get(z.id) : undefined,
+        host = rid === me.id ? me : rid !== undefined ? this.mates.get(rid) : undefined;
+      const g = z.chibi.group;
+      if (host) {
+        const hry = 'yaw' in host ? host.yaw : host.ry;
+        z.x = host.x + Math.sin(hry) * PIGGY.rideBack;
+        z.y = host.y;
+        z.z = host.z + Math.cos(hry) * PIGGY.rideBack;
+        g.setPosition(z.x, z.y + PIGGY.rideLift, z.z);
+        g.setLocalEulerAngles(0, hry * RAD, 0);
+      } else {
+        // (An Under-Bed under its prop is laid flat by its pose, chibi.ts: slippers out while it hides, arms out while it holds.)
+        const bubbled = z.st === ZSTATE.BUBBLE,
+          bob = bubbled ? Math.sin(time * 4 + z.id) * 0.08 : 0;
+        g.setPosition(z.x, z.y + (riding ? PIGGY.rideLift : bubbled ? BUBBLE.lift + bob : 0), z.z);
+        // An Under-Bed with an ankle in its hands stretches out from its spot toward whoever it has (up to its 2.2 m reach).
+        const held =
+            z.type === ZT.UNDERBED && z.st === ZSTATE.PIN ? this.pinBy.get(z.id) : undefined,
+          hv = held === me.id ? me : held !== undefined ? this.mates.get(held) : undefined;
+        if (hv) {
+          z.chibi.reach = Math.hypot(hv.x - z.x, hv.z - z.z) / ZTYPES[z.type].scale;
+          g.setLocalEulerAngles(0, Math.atan2(z.x - hv.x, z.z - hv.z) * RAD, 0);
+        } else g.setLocalEulerAngles(0, z.ry * RAD, 0);
+      }
+      // Out in the fog, or behind walls: not drawn (fog measured from its middle, so a Brute's head can't poke out).
+      const p = g.getPosition();
+      const fogged = this.inFog(cam, p.x, p.y + 0.75 * ZTYPES[z.type].scale, p.z);
+      const shown = (z.chibi.visible = !fogged && !this.hide(z, p, cam, time));
+      // Pose it only when it can be seen: not fog-hidden, and on screen last frame (just shown again: always).
+      // Asleep far off, a few times a second is plenty. The pose eases toward its target, so a skipped
+      // stretch catches up in a frame or two.
+      const seen = shown && (!z.shown || z.chibi.onScreen);
+      if (seen) {
+        z.idleT += dt;
+        const lazy =
+          z.st === ZSTATE.IDLE &&
+          z.shown &&
+          z.seen &&
+          (p.x - cam.x) ** 2 + (p.z - cam.z) ** 2 > ASLEEP_FAR * ASLEEP_FAR;
+        if (!lazy || z.idleT >= 1 / ASLEEP_HZ) {
+          this.preparePose?.(z, riding, view);
+          z.chibi.animate(zombiePose(z), time, z.idleT, z.aux);
+          z.idleT = 0;
+        }
+      }
+      z.shown = shown;
+      z.seen = seen;
+      if (z.walled && !fogged) walled++;
+      // A Snatcher's scarf, from its hands to whoever it has.
+      if (z.type === ZT.SNATCHER && z.st === ZSTATE.PIN) {
+        const pid = this.pinBy.get(z.id),
+          v = pid === me.id ? me : pid !== undefined ? this.mates.get(pid) : undefined;
+        if (v) {
+          this.scarfStart.x = z.x - Math.sin(z.ry) * 0.4;
+          this.scarfStart.y = z.y + 0.95;
+          this.scarfStart.z = z.z - Math.cos(z.ry) * 0.4;
+          this.scarfEnd.x = v.x;
+          this.scarfEnd.y = v.y + (pid === me.id ? 0.75 : 0.8);
+          this.scarfEnd.z = v.z;
+          fx.rope(this.scarfStart, this.scarfEnd);
+        }
+      }
+      this.firstSight(z);
+      // A ringing Alarm Clock keeps rattling until it is shot (or rings out).
+      if (z.st === ZSTATE.RING) {
+        z.sfxT -= dt;
+        if (z.sfxT <= 0) {
+          z.sfxT = 0.3;
+          sfx.at(z.y).ring(z.x, z.z);
+          if (Math.random() < 0.5)
+            fx.burst(
+              { x: z.x, y: z.y + 1.45 * ZTYPES[z.type].scale, z: z.z },
+              0xffd43b,
+              1,
+              2,
+              0.1,
+              true,
+              0.25,
+              0,
+            );
+        }
+      }
+    }
+    this.frame++;
+    this.walled = walled;
+  }
+
+  private firstSight(z: Infected<T>): void {
     if (this.seenTypes.has(z.type)) return;
     const { me, hud } = this.deps;
     if (
@@ -489,7 +635,7 @@ export abstract class RemoteState<T extends Figure, M extends Companion<T>, D ex
    * constants): only walls hide, a single sight line that gets through shows it, and it stays shown for a grace
    * period after the last one did.
    */
-  protected hide(z: Infected<T>, p: V3, cam: V3, time: number): boolean {
+  private hide(z: Infected<T>, p: V3, cam: V3, time: number): boolean {
     const s = this.sight;
     if (!s || !walls.on || isBoss(z.type)) return (z.walled = false);
     const dx = p.x - cam.x,

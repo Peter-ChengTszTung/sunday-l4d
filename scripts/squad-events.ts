@@ -4,7 +4,18 @@
 import assert from 'node:assert/strict';
 import type { GameEvent } from '../shared/protocol';
 import type { Party } from './party';
-import { ANIM, PSTATE, STOREY, TRAP_ST, ZT, ZTYPES, PLAYER, medIndex } from '../shared/constants';
+import {
+  ANIM,
+  PIGGY,
+  ZSTATE,
+  PSTATE,
+  STOREY,
+  TRAP_ST,
+  ZT,
+  ZTYPES,
+  PLAYER,
+  medIndex,
+} from '../shared/constants';
 import { getLevel } from '../shared/chapters';
 import { TESTROOM_CH, TEST_TRAPS, TEST_BURSTS } from '../shared/testroom';
 
@@ -105,6 +116,21 @@ export async function hazards(g: Party) {
       `g.zeds.get(${pin[2]})?.type===${type}&&(m.id!==${target}||m.pinned&&m.pinBy===${pin[2]})`,
       name + ' assailant',
     );
+    if (type === ZT.PIGGYBACK) {
+      // Local and remote victims have different yaw fields. Both bodies must
+      // match the same offset used for the riding hit volume.
+      await g.wait(
+        `(()=>{
+        const z=g.zeds.get(${pin[2]}), h=m.id===${target}?m:g.mates.get(${target});
+        if (!z||!h||z.st!==${ZSTATE.PIN})return false;
+        const yaw=h===m?h.yaw:h.ry,p=z.chibi.group.getPosition();
+        return Math.hypot(z.x-h.x-${PIGGY.rideBack}*Math.sin(yaw),z.y-h.y,
+          z.z-h.z-${PIGGY.rideBack}*Math.cos(yaw))<.001&&
+          Math.hypot(p.x-z.x,p.y-z.y-${PIGGY.rideLift},p.z-z.z)<.001;
+      })()`,
+        'rider and target anchors',
+      );
+    }
     if (type === ZT.CHARGER) await agree(g, 'slam');
     await g.capture(name);
     await owner.call("await t.clear('zombies')");
