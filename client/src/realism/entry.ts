@@ -19,7 +19,7 @@ import { Hud } from '../hud';
 import { ViewModel, gunMuzzle } from '../viewmodel';
 import { crowding } from './clearance';
 import { Remotes, type RemotesView, type SelfView } from '../remotes';
-import { BossView } from '../bosses';
+import { BossView, prepareBags } from '../bosses';
 import { Ch5View } from '../ch5view';
 import { Ch6View } from '../ch6view';
 import { buildWorld } from '../world';
@@ -42,7 +42,7 @@ import { accept, painting } from './prepare';
 import { prepareActor } from '../chibi';
 import { stageLeaves } from './herbarium';
 export { preparation, painting } from './prepare';
-accept({ actor: prepareActor, leaves: stageLeaves });
+accept({ actor: prepareActor, leaves: stageLeaves, bags: prepareBags });
 if (painting) await painting.before();
 export function survivor(look: number) {
   return new Chibi(survivorLook(look));

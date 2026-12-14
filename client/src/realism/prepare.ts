@@ -1,7 +1,9 @@
 import type { Delivery } from './prepare-worker';
+import type { Infusions } from './infusions';
 import type { Garment } from './garment';
 
 type Handlers = {
+  bags(data: Infusions): void;
   leaves(art?: ImageBitmap): void;
   actor(key: string, data: Garment, stage: boolean): void;
 };
@@ -18,6 +20,7 @@ function route(d: Delivery) {
     return;
   }
   if (d.kind === 'leaves') sink.leaves(d.art);
+  if (d.kind === 'bags') sink.bags(d.data);
   if (d.kind === 'actor') sink.actor(d.key, d.data, !d.extra && preparation.stage);
 }
 
@@ -39,6 +42,7 @@ export const preparation = {
   running: false,
   delivered: 0,
   extras: 0,
+  bags: false,
   extended: false,
   stage: false,
   leaves: false,
@@ -85,9 +89,11 @@ function prepare() {
       if (d.art) setTimeout(() => sink?.leaves(), 10000);
     } else {
       route(d);
-      if (d.extra) preparation.extras++;
+      if (d.kind === 'bags') preparation.bags = true;
+      else if (d.extra) preparation.extras++;
       else preparation.delivered++;
-      for (const a of Object.values(d.data)) preparation.bytes += a?.byteLength ?? 0;
+      for (const a of Object.values(d.data))
+        if (ArrayBuffer.isView(a)) preparation.bytes += a.byteLength;
     }
   };
   // The extra CPU packets replace a synchronous build on first receipt.

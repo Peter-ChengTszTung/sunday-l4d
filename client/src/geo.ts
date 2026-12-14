@@ -631,7 +631,7 @@ export function insideOut(g: Geo): Geo {
 /** `alpha` (optional, one byte per vertex) fills the colour alpha channel, e.g. a part index. */
 export function toMesh(
   device: pc.GraphicsDevice,
-  g: Geo,
+  g: { [P in keyof Geo]: ArrayLike<number> },
   pin = true,
   alpha?: ArrayLike<number>,
   skin?: Float32Array,

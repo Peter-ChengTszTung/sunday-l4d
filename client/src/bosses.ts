@@ -65,7 +65,8 @@ import {
   rgb,
   WORLD,
 } from './gfx';
-import { infusion } from './realism/signatures';
+import { infusions, unbroken, type Infusions } from './realism/infusions';
+import { pinnedView } from './realism/mesh-view';
 import { tube, snorerLayout, BOSS_RIG } from './bossmodels';
 import { Gust } from './realism/draught';
 import type { FX } from './fx';
@@ -386,22 +387,26 @@ const insideMat = lazy(interior);
 
 /** An IV bag's solid (glowing pouch, fill line, label, drip) and halo meshes for the bags still up: `mask` = popped bits. */
 const bagMeshes = new Map<number, [pc.Mesh, pc.Mesh] | null>();
+let preparedBags: Infusions | undefined;
+let intact: (Pick<Infusions, 'idx' | 'ranges'> & { mesh: pc.Mesh }) | undefined;
+export function prepareBags(data: Infusions) {
+  if (!intact) preparedBags = data;
+}
 function bagMesh(mask: number): [pc.Mesh, pc.Mesh] | null {
-  let m = bagMeshes.get(mask);
-  if (m !== undefined) return m;
-  const solid: Geo[] = [],
-    spots: [number, number, number, number, number][] = [];
-  // Every bag is live at aux 0; the rows are in metres at the Nurse's scale, in her frame (model -Z = forward).
-  for (const p of [...bossParts(ZT.NURSE, 0)].map((q) => ({ ...q }))) {
-    if (mask & (1 << (p.part - BPART.BAG0))) continue;
-    const x = p.r,
-      y = p.y,
-      z = -p.f,
-      r = p.rad;
-    solid.push(infusion(x, y, z, r, p.part - BPART.BAG0));
-    spots.push([x, y, z, r * 3.2, HUSH]);
+  const cached = bagMeshes.get(mask);
+  if (cached !== undefined) return cached;
+  if (!intact) {
+    const data = preparedBags ?? infusions();
+    preparedBags = undefined;
+    intact = { idx: data.idx, ranges: data.ranges, mesh: toMesh(device, data) };
   }
-  m = solid.length ? [toMesh(device, merge(solid)), haloMesh(spots)] : null;
+  const indices = unbroken(intact, mask);
+  const spots: [number, number, number, number, number][] = [];
+  for (const { bit, x, y, z, r } of intact.ranges)
+    if (!(mask & bit)) spots.push([x, y, z, r * 3.2, HUSH]);
+  const m: [pc.Mesh, pc.Mesh] | null = indices
+    ? [mask ? pinnedView(intact.mesh, indices) : intact.mesh, haloMesh(spots)]
+    : null;
   bagMeshes.set(mask, m);
   return m;
 }

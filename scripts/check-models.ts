@@ -16,7 +16,10 @@ import { inventoryArt } from '../client/src/realism/carry';
 import { isBossKind } from '../client/src/bossmodels';
 import { slab } from '../client/src/realism/slab';
 import { patient } from '../client/src/realism/patient';
-import { signature } from '../client/src/realism/signatures';
+import { signature, infusion } from '../client/src/realism/signatures';
+import { infusions, ivBuffers, unbroken } from '../client/src/realism/infusions';
+import { ZT } from '../shared/constants';
+import { BPART, bossParts, packAux } from '../shared/bosses';
 // Run the procedural model code without a DOM or graphics device. Report
 // the actual geometry, including LODs and attachments, not proxy boxes.
 import assert from 'node:assert/strict';
@@ -338,6 +341,40 @@ const wardrobe = new Set<number>([
   M.paper,
   M.tape,
 ]);
+// Check both the worker transfer and all live bag combinations. Compare
+// the actual indexed corners against the original separate constructions.
+{
+  const original = infusions(),
+    transfer = ivBuffers(original);
+  const data = structuredClone(original, { transfer });
+  assert(transfer.every((b) => b.byteLength === 0));
+  for (let mask = 0; mask < 8; mask++) {
+    const expected = bossParts(ZT.NURSE, packAux(0, mask)).map((p) => ({ ...p }));
+    const live = data.ranges.filter((p) => !(p.bit & mask));
+    assert.deepEqual(
+      live.map(({ bit, x, y, z, r }) => ({ bit, x, y, z, r })),
+      expected.map((p) => ({ bit: 1 << (p.part - BPART.BAG0), x: p.r, y: p.y, z: -p.f, r: p.rad })),
+    );
+    const actual = unbroken(data, mask);
+    if (!live.length) {
+      assert.equal(actual, undefined);
+      continue;
+    }
+    const check = merge(expected.map((p) => infusion(p.r, p.y, -p.f, p.rad, p.part - BPART.BAG0)));
+    assert.equal(actual?.length, check.idx.length);
+    for (let i = 0; i < check.idx.length; i++) {
+      const a: number = actual![i],
+        b = check.idx[i];
+      for (let k = 0; k < 3; k++) {
+        assert.equal(data.pos[a * 3 + k], Math.fround(check.pos[b * 3 + k]));
+        assert.equal(data.nor[a * 3 + k], Math.fround(check.nor[b * 3 + k]));
+        assert.equal(data.col[a * 3 + k], check.col[b * 3 + k]);
+      }
+      assert.equal(data.finish?.[a], check.finish?.[b]);
+    }
+  }
+  console.log('Nurse transfer, live weak points and eight IV masks match');
+}
 const looks = [
   ...Array.from({ length: 8 }, (_, i) => survivorLook(i)),
   ...Array.from({ length: 6 }, (_, i) => zombieLook(0, i)),

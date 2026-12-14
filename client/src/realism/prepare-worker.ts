@@ -3,11 +3,13 @@
 import { isBossKind, SPECIAL_LOOKS, WALKER_LOOKS } from '../cast';
 import { buffers, type Garment } from './garment';
 import { costume, costumeKey } from './costume';
+import { infusions, ivBuffers, type Infusions } from './infusions';
 import { leafBitmap } from './herbarium';
 export type Delivery =
   | { kind: 'begin' }
   | { kind: 'leaves'; art?: ImageBitmap }
   | { kind: 'actor'; key: string; data: Garment; extra: boolean }
+  | { kind: 'bags'; data: Infusions }
   | { kind: 'done' };
 function deliver(message: Delivery, transfer: Transferable[] = []) {
   globalThis.postMessage(message, { transfer });
@@ -28,6 +30,10 @@ for (const look of WALKER_LOOKS) actor(look, false);
 // This does not extend either load gate. After the six common fits use
 // the same worker for less frequent arrivals where memory permits.
 globalThis.onmessage = ({ data }: MessageEvent<boolean>) => {
-  if (data) for (const look of SPECIAL_LOOKS.slice(1)) actor(look, true);
+  if (data) {
+    for (const look of SPECIAL_LOOKS.slice(1)) actor(look, true);
+    const bags = infusions();
+    deliver({ kind: 'bags', data: bags }, ivBuffers(bags));
+  }
   deliver({ kind: 'done' });
 };

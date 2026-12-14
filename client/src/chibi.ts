@@ -15,6 +15,7 @@ import {
   CHIBI_PARTS,
   SURVIVOR_PARTS,
 } from './gfx';
+import { pinnedView } from './realism/mesh-view';
 import type { Garment } from './realism/garment';
 import { costume, costumeKey } from './realism/costume';
 import { Forge, tau } from './realism/forge';
@@ -125,22 +126,7 @@ function installMesh(key: string, data: Garment, aabb: pc.BoundingBox) {
   cache.set(key, m);
   if (data.middle) {
     fitExtent(m, data);
-    // Both views are pinned together for the lifetime of the model
-    // cache. Only an index buffer and draw range are additional.
-    const indices = data.middle;
-    const rank = new pc.Mesh(device);
-    rank.vertexBuffer = m.vertexBuffer;
-    rank.indexBuffer[0] = new pc.IndexBuffer(
-      device,
-      indices.BYTES_PER_ELEMENT === 2 ? pc.INDEXFORMAT_UINT16 : pc.INDEXFORMAT_UINT32,
-      indices.length,
-      pc.BUFFER_STATIC,
-      indices.buffer,
-    );
-    rank.primitive[0] = { ...m.primitive[0], count: indices.length };
-    rank.aabb = aabb;
-    rank.incRefCount();
-    cache.set(key + '|rank', rank);
+    cache.set(key + '|rank', pinnedView(m, data.middle));
   }
   return m;
 }
