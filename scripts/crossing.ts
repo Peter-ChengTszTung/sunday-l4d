@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { CHAPTERS, getLevel, nextChapter } from '../shared/chapters';
 import { BACT, BFX, SNORER, bossParts } from '../shared/bosses';
-import { ZT, WEAPONS, TILE, PLAYER } from '../shared/constants';
+import { ZT, WEAPONS, TILE, PLAYER, weaponIndex } from '../shared/constants';
 import type { Party } from './party';
 import type { Player } from './cooperative';
 
@@ -72,7 +72,23 @@ export async function walk(
       // tile centre indefinitely at high refresh rates.
       m.yaw=Math.atan2(dx+.045*m.vx,dz+.045*m.vz);
       m.pitch=Math.min(.22,Math.max(-.25,(point.y-m.gy)*.21-.08));
-      g.keys.add('KeyW');
+      // On the approach to Maple Tunnel the live director can fill the
+      // stairwell. Deal with close attackers using ordinary inputs.
+      if (${tunnel}) {
+        let foe,near=3.6;
+        for (const zed of g.zeds.values()) {
+          const d=Math.hypot(m.x-zed.x,m.z-zed.z);
+          if(d<near && Math.abs(m.gy-zed.y)<1.45){foe=zed;near=d;}
+        }
+        g.mouse.left=!!foe;
+        if(foe){
+          m.yaw=Math.atan2(m.x-foe.x,m.z-foe.z);
+          m.pitch=Math.atan2(foe.y+.93-g.camera.getPosition().y,near)-m.recoil;
+          if(near<1.15&&framesTaken%32===0)g.shove();
+          g.keys.delete('KeyW');
+          last=now;stalled=0;
+        } else g.keys.add('KeyW');
+      } else g.keys.add('KeyW');
       await frames(1);
       const elapsed=performance.now()-now;
       framesTaken++;slowest=Math.max(slowest,elapsed);
@@ -86,8 +102,8 @@ export async function walk(
     await frames(12);
     if(inside()){arrived=1; break;}
   }
- }finally{g.keys.delete('KeyW');}
- if(!arrived)throw Error('Stopped outside '+L.def.id+' '+JSON.stringify({start,x:m.x,y:m.gy,z:m.z,area,first,goal,travel,framesTaken,turns,pin:m.pinned,by:m.pinType,kd:m.kdT,mount:m.mount,status:m.status,state:g.state()}));
+ }finally{g.keys.delete('KeyW');if(${tunnel})g.mouse.left=false;}
+ if(!arrived)throw Error('Stopped outside '+L.def.id+' '+JSON.stringify({start,x:m.x,y:m.gy,z:m.z,area,first,goal,travel,framesTaken,turns,near:[...g.zeds.values()].filter(z=>Math.hypot(m.x-z.x,m.z-z.z)<5).map(z=>[z.id,z.type,z.st,z.x,z.z,z.y]),pin:m.pinned,by:m.pinType,kd:m.kdT,mount:m.mount,status:m.status,state:g.state()}));
  return {start,finish:[m.x,m.gy,m.z],distance:travel,frames:framesTaken,slowest,levels:[...levels],closest,turns};
  `);
 }
@@ -104,6 +120,7 @@ async function mapleTunnel(g: Party, ch: number, gate: number) {
     'tunnel sealed',
     22000,
   );
+  await g.all((p) => p.call(`g.give(${weaponIndex('rifle')});await frames(12)`));
   g.log('stairs', await g.all((p, i) => walk(p, i, ch, true)));
   const attempts = g.all((p, i) =>
     p.call(`
@@ -230,12 +247,39 @@ export async function crossing(g: Party, ch: number, legs: number) {
     );
     await g.all((p) => p.call('q.events.length=0'));
     const snore = def.steps[stage].boss === 'snorer';
-    await g.team[0].call((snore ? 'g.cheat({calm:false});' : '') + 'g.jump(' + stage + ')');
+    // Teleporting to Chapter 1's last step would place everyone inside
+    // the rebuilt shuttle. Play its ignition and timed hold from outside.
+    const enter = ch === 0 ? stage - 1 : stage;
+    await g.team[0].call((snore ? 'g.cheat({calm:false});' : '') + 'g.jump(' + enter + ')');
     await g.wait(
-      `g.state().step===${stage}&&q.events.some(e=>e[0]==='tp'&&e[1]===m.id)`,
+      `g.state().step===${enter}&&q.events.some(e=>e[0]==='tp'&&e[1]===m.id)`,
       'final stage ' + def.id,
     );
     await g.frames(30);
+    if (enter !== stage) {
+      const ignition = def.steps[enter];
+      assert(ignition.kind === 'use' && ignition.target !== undefined && ignition.hold);
+      const start = def.pickups[ignition.target],
+        driver = g.team[0],
+        gate = 1 << ignition.opens[0];
+      const approach = await walk(
+        driver,
+        0,
+        ch,
+        false,
+        [Math.floor(start.x / TILE) + 1, Math.floor(start.z / TILE), 0],
+        enter,
+      );
+      g.log('ignition', approach);
+      await driver.call(
+        `m.yaw=Math.atan2(m.x-${start.x},m.z-${start.z});m.pitch=-.34;await frames(12)`,
+      );
+      await driver.key('KeyE');
+      await g.wait(`g.state().holdout>0&&!(g.state().doors&${gate})`, 'ignition');
+      await g.capture('shuttle-hold');
+      await g.wait(`g.state().holdout<${ignition.hold / 2}`, 'shuttle halfway', 110000);
+      await g.wait(`g.state().step===${stage}&&(g.state().doors&${gate})`, 'shuttle door', 110000);
+    }
     if (snore) await mapleTunnel(g, ch, def.steps[stage].bossOpens![0]);
     await g.all((p) => p.call(`g.give(${wi});m.mag[${wi}]-=3;`));
     await g.frames(15);
