@@ -4859,7 +4859,7 @@ app.on('update', (dt: number) => {
     dt,
   );
   traps.update(time, dt, cam.x, cam.y, cam.z);
-  pieces.update(time, dt, step, inGame && holdout >= 0, qx, holdout);
+  pieces.update(time, dt, step, inGame && holdout >= 0, qx, holdout, onRide() ? me : undefined);
   listen(dt);
   fx.update(dt, cam.rot, cam);
   way.update(dt);

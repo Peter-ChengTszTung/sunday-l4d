@@ -1,6 +1,7 @@
-import type { RideDef } from '../../../shared/level';
-import { RIDE, RIDE_ST } from '../../../shared/quests';
-import { tau, clamp } from './forge';
+import type { RideDef } from '../../shared/level';
+import { RIDE, RIDE_ST } from '../../shared/quests';
+import { clamp } from '../../shared/geom';
+const tau = Math.PI * 2;
 type Point = { x: number; y: number; z: number };
 
 /** Progress on the wire is quantised to .01, equivalent to half a metre
@@ -50,6 +51,6 @@ export class WheelClock {
       if (Math.abs(this.phase - phase) < 0.025 && Math.abs(Math.hypot(p, h) - r.r) < 0.32)
         this.phase = phase;
     }
-    return (this.phase = clamp(this.phase));
+    return (this.phase = clamp(this.phase, 0, 1));
   }
 }

@@ -6,9 +6,8 @@
 //   carousel: canopy marquee & ring spin during its cue.
 //   ferris: full Dream Wheel (rims, spokes, 12 level pastel gondolas) rotates synced to `ridePose` / `qx[1]`.
 import * as pc from 'playcanvas';
-import { TILE, CEIL_H, STOREY } from '../../../shared/constants';
-import { type Level, type Step } from '../../../shared/level';
-import { RIDE_ST } from '../../../shared/quests';
+import { TILE, STOREY } from '../../../shared/constants';
+import { type Level, type RideDef } from '../../../shared/level';
 import { box, cylinder, ring, make, merge, trs, toMesh } from '../geo';
 import {
   app,
@@ -25,36 +24,10 @@ import {
 import type { Sfx } from './audio';
 import type { FX } from './fx';
 
-export interface SetPieces {
-  /** `step`: the quest step on now; `hold`: a holdout is running; `qx`: optional SnapMsg.qx state ([st, p] for ride). */
-  update(t: number, dt: number, step: number, hold: boolean, qx?: number[] | null): void;
-  dispose(): void;
-}
-
+import { bindCues, orbit, type SetPieces } from '../step-cues';
+export type { SetPieces };
 const T = TILE;
 const RAD = 180 / Math.PI;
-
-/** Indicator faces: one small texture each (amber digits, a red FAULT). */
-function paintPanel(text: string, color: string): HTMLCanvasElement {
-  const cv = document.createElement('canvas');
-  cv.width = 128;
-  cv.height = 48;
-  const g = cv.getContext('2d')!;
-  g.fillStyle = '#14121e';
-  g.fillRect(0, 0, 128, 48);
-  g.strokeStyle = '#5a5f74';
-  g.lineWidth = 4;
-  g.strokeRect(2, 2, 124, 44);
-  // The panel's front face maps the texture upside down: paint the text flipped so it reads upright.
-  g.translate(0, 48);
-  g.scale(1, -1);
-  g.fillStyle = color;
-  g.font = `bold ${text.length > 2 ? 26 : 34}px monospace`;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText(text, 64, 26);
-  return cv;
-}
 
 export function buildSetPieces(L: Level, sfx: Sfx, fx: FX): SetPieces {
   const def = L.def;
@@ -73,104 +46,14 @@ export function buildSetPieces(L: Level, sfx: Sfx, fx: FX): SetPieces {
     materials.push(m);
     return m;
   };
-  const pieces: ((
-    t: number,
-    dt: number,
-    step: number,
-    hold: boolean,
-    qx?: number[] | null,
-  ) => void)[] = [];
-
-  def.steps.forEach((s, i) => {
-    if (!s.cue) return;
-    const obj = s.target !== undefined ? def.pickups[s.target] : undefined;
-    const ox = obj?.x ?? s.at.x;
-    const oz = obj?.z ?? s.at.z;
-    if (s.cue === 'lift' && obj) pieces.push(liftPiece(i, s, obj.x, obj.z));
-    else if (s.cue === 'tram' && obj) pieces.push(tramPiece(i, s, obj.x, obj.z));
-    else if (s.cue === 'monorail') pieces.push(tramPiece(i, s, ox, oz, 'monorail'));
-    else if (s.cue === 'float') pieces.push(floatPiece(i, ox, oz));
-    else if (s.cue === 'carousel') pieces.push(carouselPiece(i, ox, oz));
-    else if (s.cue === 'ferris') pieces.push(ferrisPiece(i, s, ox, oz));
-  });
-
-  /** Elevator floor indicator over the lift door nearest the call button. */
-  function liftPiece(i: number, s: Step, bx: number, bz: number) {
-    const lifts = def.doors.filter((d) => d.kind === 'lift');
-    const centre = (d: (typeof lifts)[number]) =>
-      [((d.x0 + d.x1 + 1) / 2) * T, ((d.z0 + d.z1 + 1) / 2) * T] as const;
-    const d = lifts.sort(
-      (a, b) =>
-        Math.hypot(centre(a)[0] - bx, centre(a)[1] - bz) -
-        Math.hypot(centre(b)[0] - bx, centre(b)[1] - bz),
-    )[0];
-    if (!d) return () => {};
-    const [cx, cz] = centre(d),
-      base = (d.lv ?? 0) * STOREY;
-    const alongX = d.x1 - d.x0 >= d.z1 - d.z0;
-    const side = alongX ? Math.sign(bz - cz) || 1 : Math.sign(bx - cx) || 1;
-    const px = alongX ? cx : cx + side * 0.24,
-      pz = alongX ? cz + side * 0.24 : cz;
-    const faces: Record<string, pc.Texture> = {};
-    for (const [k, c] of [
-      ['3', '#ffb347'],
-      ['2', '#ffb347'],
-      ['1', '#ffb347'],
-      ['G', '#ffd43b'],
-      ['FAULT', '#ff4d5e'],
-      ['', '#000'],
-    ] as const) {
-      const tex = canvasTexture(() => paintPanel(k, c), false);
-      textures.push(tex);
-      faces[k] = tex;
-    }
-    const panel = meshEntity(
-      boxMesh(trs(0, 0, 0, 0, alongX ? 0 : Math.PI / 2, 0, 2.2, 0.82, 0.04)),
-      unlit(0xffffff, faces['3']),
-    );
-    panel.setPosition(px, base + CEIL_H - 0.9, pz);
-    root.addChild(panel);
-    const show = (k: string) => panel.render!.meshInstances[0].setParameter('uTex', faces[k]);
-    let shown = '3',
-      holdT = -1,
-      faulted = false,
-      seen = -1;
-    return (t: number, dt: number, step: number, hold: boolean) => {
-      let want = '3';
-      if (step === i && hold) {
-        if (holdT < 0) holdT = 0;
-        holdT += dt;
-        const per = (s.hold ?? 60) / 4;
-        want = ['3', '2', '1', 'G'][Math.min(3, Math.floor(holdT / per))];
-      } else if (step > i) {
-        if (!faulted && seen === i) {
-          sfx.at(base).liftFault(cx, cz);
-          for (let k = 0; k < 3; k++)
-            fx.burst(
-              { x: px, y: base + CEIL_H - 0.6 - k * 0.5, z: pz },
-              0xfff1a8,
-              12,
-              5,
-              0.13,
-              true,
-              0.6,
-              9,
-            );
-        }
-        faulted = true;
-        want = Math.sin(t * 5) > -0.2 ? 'FAULT' : '';
-      }
-      if (step === i) seen = i;
-      if (want !== shown) {
-        if (step === i && hold && want !== '3') sfx.at(base).liftDing(cx, cz);
-        show(want);
-        shown = want;
-      }
-    };
-  }
+  const pieces = bindCues(
+    def,
+    { root, textures, canvasTexture, meshEntity, boxMesh, unlit, sfx, fx },
+    { tram: tramPiece, float: floatPiece, carousel: carouselPiece, ferris: ferrisPiece },
+  );
 
   /** Headlamps, cabin lights, pantograph sparks and the bell on the tram or monorail nearest the lever. */
-  function tramPiece(i: number, _s: Step, lx: number, lz: number, look?: 'monorail') {
+  function tramPiece(i: number, lx: number, lz: number, look?: 'monorail') {
     const all = def.props.filter((p) => p.type === 'bus');
     const pool = look ? all.filter((p) => p.look === look) : all;
     const trams = pool.length ? pool : all;
@@ -494,8 +377,7 @@ export function buildSetPieces(L: Level, sfx: Sfx, fx: FX): SetPieces {
    * Dream Wheel Ferris wheel (StepKind 'ride'): rotating twin steel/teal rims, 12 spokes & 12 pastel gondolas
    * hanging level while the wheel spins around (r.cx, r.hubY, r.cz) synced directly to `ridePose` / `qx[1]`.
    */
-  function ferrisPiece(i: number, s: Step, ox: number, oz: number) {
-    const r = s.ride ?? { cx: ox, hubY: 14.5, cz: oz, r: 8.5, yaw: 0 };
+  function ferrisPiece(i: number, r: RideDef) {
     const wheelFrame = new pc.Entity('ferris-frame');
     wheelFrame.setPosition(r.cx, r.hubY, r.cz);
     wheelFrame.setLocalEulerAngles(0, r.yaw * RAD, 0);
@@ -573,32 +455,19 @@ export function buildSetPieces(L: Level, sfx: Sfx, fx: FX): SetPieces {
     for (let k = 0; k < N; k++) {
       // k = 0 sits at bottom (theta = -PI/2, local (0, -r.r, 0)), matching ridePose(r, 0).
       const theta = -Math.PI / 2 + (k / N) * Math.PI * 2;
-      const g = meshEntity(basketMeshes[k % PAL.length], toonMat);
+      const g = meshEntity(basketMeshes[k % PAL.length], toonMat, undefined, 'gondola-' + k);
       g.addChild(meshEntity(frameMesh, toonMat));
       g.setLocalPosition(0, Math.sin(theta) * r.r, -Math.cos(theta) * r.r);
       wheelSpin.addChild(g);
       gondolas.push(g);
     }
 
-    let localP = 0;
-    const base = r.hubY - r.r;
-    return (_t: number, dt: number, step: number, hold: boolean, qx?: number[] | null) => {
-      const hasQx = !!qx && qx.length >= 2 && (qx[0] === RIDE_ST.RUNNING || qx[0] === RIDE_ST.DONE);
-      const running = hasQx ? qx![0] === RIDE_ST.RUNNING : step === i && hold;
-      if (hasQx) localP = qx![1];
-      else if (step === i && hold) localP = Math.min(1, localP + dt / (s.hold ?? 50));
-      else if (step > i) localP = 1;
-      else localP = 0;
-      const deg = localP * 360;
-      wheelSpin.setLocalEulerAngles(deg, 0, 0);
-      for (const g of gondolas) g.setLocalEulerAngles(-deg, 0, 0);
-      sfx.at(base).ferris(running, r.cx, r.cz);
-    };
+    return orbit(i, r, wheelSpin, gondolas, sfx);
   }
 
   return {
-    update(t, dt, step, hold, qx) {
-      for (const f of pieces) f(t, dt, step, hold, qx);
+    update(t, dt, step, hold, qx, remaining, rider) {
+      for (const f of pieces) f(t, dt, step, hold, qx, remaining, rider);
     },
     dispose() {
       root.destroy();

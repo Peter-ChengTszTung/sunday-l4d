@@ -1,13 +1,6 @@
 import '../../realistic.css';
 import { Vec3, type Entity } from 'playcanvas';
-import {
-  PSTATUS,
-  WEAPONS,
-  ZT,
-  zedHitSpheres,
-  isPillow,
-  type WeaponDef,
-} from '../../../shared/constants';
+import { WEAPONS, ZT, zedHitSpheres, isPillow, type WeaponDef } from '../../../shared/constants';
 import type { Level } from '../../../shared/level';
 import { routeEvents, type Wound } from '../view-events';
 import type { V3 } from '../shots';
@@ -71,7 +64,6 @@ export function start(L: Level, camera: Entity) {
   fx.contact = (at, dir, front, back) => world.contact(at, dir, front, back);
   const hud = new Hud(),
     vm = new ViewModel(WEAPONS.map((w) => w.id));
-  let rider: (SelfView & { status?: number }) | undefined;
   let activeMounts: ReturnType<typeof buildMounts>;
   function scenery(next?: Level) {
     if (next) {
@@ -81,9 +73,7 @@ export function start(L: Level, camera: Entity) {
     hud.cargo(L.def.steps.find((step) => step.kind === 'carry')?.group);
     fx.paper.setLevel(L);
     sfx.landmarks = new Landmarks(L, world.areaName);
-    const pieces = buildSetPieces(L, sfx, fx, world, () =>
-        (rider?.status ?? 0) & PSTATUS.RIDE ? rider : undefined,
-      ),
+    const pieces = buildSetPieces(L, sfx, fx, world),
       mounts = buildMounts(L),
       traps = buildTraps(L, sfx);
     activeMounts = mounts;
@@ -93,7 +83,6 @@ export function start(L: Level, camera: Entity) {
     return { world, pieces, mounts, traps, flash };
   }
   function actors(me: SelfView, inRange: () => boolean) {
-    rider = me;
     const remotes: Remotes = new Remotes({
       camera,
       fx,

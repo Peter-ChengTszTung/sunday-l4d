@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { getLevel, CHAPTERS } from '../shared/chapters/index';
 import { RIDE, RIDE_ST, ridePose } from '../shared/quests';
-import { WheelClock } from '../client/src/realism/wheel-clock';
+import { WheelClock } from '../client/src/wheel-clock';
 import { consoleId, showObjectives } from '../client/src/quest-target';
 
 // All chapters, including the pier and the training bay, must expose the
@@ -109,3 +109,5 @@ for (const hz of [24, 30, 60, 90, 144]) {
   clock.advance(0.1, true, false, 27);
   assert.equal(clock.beat, 132);
 }
+
+await import('./wheel-rigs');
