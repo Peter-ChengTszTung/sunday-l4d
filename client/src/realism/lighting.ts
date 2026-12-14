@@ -82,6 +82,10 @@ const brdf = /* glsl */ `
   // Height-correlated Smith visibility and the GGX distribution, with the
   // diffuse 1/pi included in the authoring units for the light intensities.
   vec3 directLight(vec3 n, vec3 v, vec3 l, vec3 base, vec3 f0, float rough){
+    // Both lobes are multiplied by saturate(n·l). Avoid the half-vector
+    // and visibility terms on the unlit side. Skin wrap and bounce are
+    // evaluated separately and still cross the terminator.
+    if(dot(n,l)<=0.)return vec3(0.);
     vec3 h=normalize(v+l);
     float nv=max(0.045,dot(n,v)), nl=sat(dot(n,l)), nh=sat(dot(n,h));
     float a2=sqr(sqr(rough)), d=1.0-nh*nh*(1.0-a2);
