@@ -1,7 +1,7 @@
 // Survey all fixture supports with burst rooms closed, including imitations.
 // Both the visible fitting and any related light source use the same result.
 import { TILE, CEIL_H, STOREY } from '../../shared/constants';
-import { F, isIndoor, type Vec2 } from '../../shared/level';
+import { F, isIndoor, type Deco, type Vec2 } from '../../shared/level';
 import { type Ctx, lampIndoor, storeyOfY, SLAB_T } from './worldkit';
 import { AREA_STYLES, areaMap, wallCaps, ceilingUnder, indoorAtriumMap } from './areas';
 import { closedStoreys } from './closed-storeys';
@@ -217,6 +217,45 @@ export function fixtures(ctx: Pick<Ctx, 'W' | 'H' | 'def' | 'S' | 'floorOf'>) {
                 : 'courtyard';
     return { kind, alleyWall, asphDx, asphDz } as const;
   }
-  return { closedS, areas, caps, areaAt, ceilingAt, location, mount, street };
+  function garland(d: Deco) {
+    // The two carnival streets use the authored hanging elevation. Other
+    // maps specify floor elevation and a separate suspension height.
+    const elevated = def.id === 'ch6b' && d.h === undefined;
+    const lv = storeyOfY(d.y - (elevated ? STOREY : 0), S.levels);
+    const base = elevated ? lv * STOREY : d.y;
+    const top = elevated ? d.y : base + (d.h ?? 4.4);
+    function anchor(x: number, z: number) {
+      for (const [dx, dz] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        const tx = Math.floor((x + dx * 1.15) / T),
+          tz = Math.floor((z + dz * 1.15) / T);
+        if (tx < 0 || tz < 0 || tx >= W || tz >= H) continue;
+        const n = lv * WH + tz * W + tx;
+        if (!closedS.wall[n] || closedS.top[n] < top - 0.16) continue;
+        const distance = Math.max(0, (tx * T - x) * dx + (tz * T - z) * dz - (dx + dz < 0 ? T : 0));
+        return { kind: 'wall', x, z, dx, dz, distance, cap: closedS.top[n] } as const;
+      }
+      const tx = Math.floor(x / T),
+        tz = Math.floor(z / T);
+      const ceiling = location.ceil(tx, tz, lv);
+      if (ceiling > 0)
+        return { kind: 'ceiling', x, z, y: base + Math.min(ceiling, CEIL_H - 0.04) } as const;
+      return {
+        kind: 'post',
+        x,
+        z,
+        y: floorOf(tx, tz, lv) === F.WATER ? location.waterY : base,
+      } as const;
+    }
+    let x1 = d.x1 ?? d.x;
+    // Keep the Midway pole inside the kerb, clear of the awning.
+    if (elevated && x1 === 192) x1 -= 0.235;
+    return { base, top, from: anchor(d.x, d.z), to: anchor(x1, d.z1 ?? d.z) };
+  }
+  return { closedS, areas, caps, areaAt, ceilingAt, location, mount, street, garland };
 }
 export type FixturePlan = ReturnType<typeof fixtures>;

@@ -207,16 +207,19 @@ export const exhibit: Exhibit[] = [
       0.078,
     ),
   ),
-  ...garlands.map((b, i) =>
-    view(
-      b,
-      0xffffff,
-      i === 0 ? 6 : i === 1 ? 3 : 1.12,
-      i === 0 ? 1.99 : i === 1 ? 0.037 : 0.295,
-      0.074,
-      0.107,
-    ),
-  ),
+  ...garlands.map((b) => {
+    const [distance, height] =
+      b.id === 'string-post'
+        ? [6, 1.99]
+        : b.id === 'string-pair'
+          ? [3, 0.037]
+          : b.id === 'string-bracket'
+            ? [1.65, 0.295]
+            : b.id === 'string-tie'
+              ? [1.65, 0.5]
+              : [1.12, 0.295];
+    return view(b, 0xffffff, distance, height, 0.074, 0.107);
+  }),
   ...roosts.map((b) => view(b, 0xffffff, 1.109, 0.19, 0.822, 0.206)),
   ...shippingLane.map((b, i) =>
     view(

@@ -1,4 +1,6 @@
-import { type Deco, hash2 } from '../../../shared/level';
+import type { FixturePlan } from '../fixtures';
+import { beam } from './cargo';
+import { hash2 } from '../../../shared/level';
 import { trs } from '../geo';
 import type { Stock } from '../realism/stock';
 import type { GlowSpot } from '../atmo';
@@ -169,25 +171,87 @@ function globe(i: number) {
   });
 }
 const lanterns = paper.map((_, k) => globe(k));
-export const garlands = [pole, strand, ...lanterns];
+// The wall is on the +X side. A diagonal stay carries the cable
+// tension into the lower pair of masonry anchors.
+const bracket = ornament('string-bracket', 1.12, 0.642, 0.189, 12, (f) => {
+  f.block(steel, [0.476, 0.309, 0], [0.044, 0.618, 0.157], 0.007);
+  beam(f, steel, [-0.482, 0.384, 0], [0.483, 0.524, 0], 0.054, 0.047);
+  beam(f, steel, [-0.354, 0.397, 0], [0.481, 0.083, 0], 0.038, 0.042);
+  f.block(bronze, [-0.471, 0.384, 0], [0.094, 0.115, 0.062], 0.014);
+  if (f.near) {
+    for (const y of [0.046, 0.586])
+      for (const s of [-1, 1]) f.block(bronze, [0.45, y, 0.042 * s], [0.026, 0.031, 0.027], 0.005);
+    f.tube(
+      steel,
+      Array.from(
+        { length: 17 },
+        (_, k) => [-0.214 + 0.079 * cos((PI * k) / 8), 0.371 + 0.079 * sin((PI * k) / 8), 0] as V,
+      ),
+      0.011,
+      6,
+    );
+  }
+});
+const drop = ornament('string-tie', 0.15, 1, 0.15, 10, (f) => {
+  f.lathe(
+    steel,
+    [0, 0, 0],
+    1,
+    [
+      [0, 0.032],
+      [0.041, 0.032],
+      [0.056, 0.015],
+      [0.936, 0.015],
+      [0.941, 0.064],
+      [1, 0.064],
+    ],
+    f.near ? 10 : 5,
+  );
+  if (f.near)
+    for (const s of [-1, 1]) f.block(bronze, [s * 0.043, 0.94, 0], [0.014, 0.036, 0.017], 0.003);
+});
+export const garlands = [pole, strand, ...lanterns, bracket, drop];
 
 export function festivalLights(
   stock: Stock,
-  d: Deco,
+  { from, to, base, top }: ReturnType<FixturePlan['garland']>,
   chapter: string,
   glow: GlowSpot[],
   night: number,
 ) {
-  const carnival = chapter === 'ch6b',
-    water = chapter === 'ch1' && d.z === 24.16;
-  const start = d.y - (carnival ? (d.z > 280 ? 4.1 : 3.9) : 0);
-  const h = carnival ? d.y - start : (d.h ?? 4.4);
-  const a: V = [d.x, start + h, d.z];
-  const b: V = [d.x1 ?? d.x, a[1], d.z1 ?? d.z];
-  if (carnival && b[0] === 192) b[0] -= 0.235;
-  for (const [x, , z] of [a, b]) {
-    const y = start - (water ? 0.423 : 0);
-    stock.place(surfaceModel(pole), trs(x, y, z, 0, 0, 0, 1, (a[1] - y) / 4, 1));
+  const carnival = chapter === 'ch6b';
+  const h = top - base;
+  const a: V = [from.x, top, from.z],
+    b: V = [to.x, top, to.z];
+  for (const anchor of [from, to]) {
+    const { x, z } = anchor;
+    if (anchor.kind === 'wall') {
+      const { dx, dz, distance, cap } = anchor;
+      if (distance < 0.14) {
+        const low = Math.min(top - 0.24, cap - 0.18);
+        stock.place(surfaceModel(drop), trs(x, top, z, Math.PI, 0, 0, 1.35, top - low, 1.35));
+      } else {
+        const span = distance / 0.98;
+        stock.place(
+          surfaceModel(bracket),
+          trs(
+            x + dx * 0.482 * span,
+            top - 0.384,
+            z + dz * 0.482 * span,
+            0,
+            atan2(-dz, dx),
+            0,
+            span,
+            1,
+            1,
+          ),
+        );
+      }
+    } else if (anchor.kind === 'ceiling') {
+      if (anchor.y > top)
+        stock.place(surfaceModel(drop), trs(x, top, z, 0, 0, 0, 1, anchor.y - top, 1));
+    } else
+      stock.place(surfaceModel(pole), trs(x, anchor.y, z, 0, 0, 0, 1, (top - anchor.y) / 4, 1));
   }
   const dx = b[0] - a[0],
     dz = b[2] - a[2];

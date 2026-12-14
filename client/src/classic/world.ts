@@ -2535,75 +2535,54 @@ export function buildWorld(L: Level): World {
       case 'lanterns': {
         // A string of paper lanterns from (x, z) to (x1, z1), `h` above the ground, sagging between wall brackets (when
         // anchored near a wall or indoors) or grounded wrought-iron poles in open outdoor space.
-        const x1 = d.x1 ?? d.x,
-          z1 = d.z1 ?? d.z,
+        const { from, to, top } = plan.garland(d);
+        const x1 = to.x,
+          z1 = to.z,
           len = Math.hypot(x1 - d.x, z1 - d.z),
-          n = Math.max(2, Math.round(len / 3)),
-          top = d.y + (d.h ?? 4.4),
-          dlv = storeyOfY(d.y, S.levels);
+          n = Math.max(2, Math.round(len / 3));
         const at = (k: number): [number, number, number] => [
           d.x + (x1 - d.x) * k,
           top - 0.7 * Math.sin(Math.PI * k),
           d.z + (z1 - d.z) * k,
         ];
-        for (const [x, z] of [
-          [d.x, d.z],
-          [x1, z1],
-        ]) {
+        for (const anchor of [from, to]) {
+          const { x, z } = anchor;
           const eb = batchFor(x, z);
-          let wallHit: [number, number] | null = null;
-          for (const [ox, oz] of [
-            [1, 0],
-            [-1, 0],
-            [0, 1],
-            [0, -1],
-          ]) {
-            if (isWall(Math.floor((x + ox * 1.15) / T), Math.floor((z + oz * 1.15) / T), dlv)) {
-              wallHit = [ox, oz];
-              break;
+          if (anchor.kind === 'wall') {
+            const { dx, dz, distance, cap } = anchor;
+            if (distance < 0.14) {
+              const low = Math.min(top - 0.24, cap - 0.18);
+              strut(eb, 0x2b2840, x, top, z, x, low, z, 0.075);
+              eb.add(cube, 0x2b2840, trs(x, low, z, 0, 0, 0, 0.144, 0.2, 0.144), 'box', 0.012);
+            } else {
+              const run = Math.max(1.1, distance + 0.03);
+              strut(eb, 0x2b2840, x, top, z, x + dx * run, top + 0.14, z + dz * run, 0.06);
+              strut(
+                eb,
+                0x2b2840,
+                x + dx * 0.4,
+                top - 0.35,
+                z + dz * 0.4,
+                x + dx * run,
+                top - 0.1,
+                z + dz * run,
+                0.04,
+              );
             }
-          }
-          const indoorEnd = isIndoor(floorOf(Math.floor(x / T), Math.floor(z / T), dlv));
-          if (wallHit) {
-            // Wrought-iron wall bracket reaching cleanly into the adjacent facade wall (no floor pole!)
-            strut(
-              eb,
-              0x2b2840,
-              x,
-              top,
-              z,
-              x + wallHit[0] * 1.1,
-              top + 0.14,
-              z + wallHit[1] * 1.1,
-              0.06,
-            );
-            strut(
-              eb,
-              0x2b2840,
-              x + wallHit[0] * 0.4,
-              top - 0.35,
-              z + wallHit[1] * 0.4,
-              x + wallHit[0] * 1.1,
-              top - 0.1,
-              z + wallHit[1] * 1.1,
-              0.04,
-            );
-          } else if (indoorEnd) {
-            // Indoor string anchored cleanly up to the ceiling instead of planting a pole in the middle of a room
-            const cy = d.y + CEIL_H - 0.04;
-            if (cy > top + 0.06) strut(eb, 0x2b2840, x, top, z, x, cy, z, 0.035);
+          } else if (anchor.kind === 'ceiling') {
+            if (anchor.y > top + 0.06) strut(eb, 0x2b2840, x, top, z, x, anchor.y, z, 0.035);
           } else {
             eb.add(
               cyl,
               0x2b2840,
-              trs(x, d.y + 0.22, z, 0, 0, 0, 0.13, 0.44, 0.13),
+              trs(x, anchor.y + 0.22, z, 0, 0, 0, 0.13, 0.44, 0.13),
               'smooth',
               0.014,
             );
             eb.add(
               cube,
               0x2b2840,
-              trs(x, (top + d.y) / 2, z, 0, 0, 0, 0.09, top - d.y, 0.09),
+              trs(x, (top + anchor.y) / 2, z, 0, 0, 0, 0.09, top - anchor.y, 0.09),
               'none',
             );
           }

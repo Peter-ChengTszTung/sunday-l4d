@@ -1032,7 +1032,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
         skylight(stock, glass, d, def.id);
         break;
       case 'lanterns':
-        festivalLights(stock, d, def.id, glowSpots, ctx.night);
+        festivalLights(stock, plan.garland(d), def.id, glowSpots, ctx.night);
         break;
       case 'canopy': {
         const roof = canopies(def).get(d);

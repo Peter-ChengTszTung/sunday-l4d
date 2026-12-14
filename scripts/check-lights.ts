@@ -62,12 +62,45 @@ assert(
 let poles = 0,
   lamps = 0,
   roofs = 0;
+const anchors = { post: 0, wall: 0, ceiling: 0 };
 let total = 0,
   n = 0;
 for (let id = 0; id < CHAPTERS.length; id++) {
   const grid = worldGrid(getLevel(id));
   const { def } = grid;
   const support = fixtures(grid);
+  for (const d of def.decos)
+    if (d.kind === 'lanterns') {
+      const { base, top, from, to } = support.garland(d);
+      assert(
+        Math.abs(Math.round(base / STOREY) * STOREY - base) < 0.001 &&
+          top - base >= 3.12 &&
+          top - base <= 4.4,
+        def.id + ' suspended lantern post',
+      );
+      for (const a of [from, to]) {
+        anchors[a.kind]++;
+        if (a.kind === 'ceiling')
+          assert(a.y >= top, def.id + ' overhead rod ends above the ceiling');
+        else if (a.kind === 'wall') {
+          assert(
+            a.distance <= 1.15 && (a.distance < 0.14 ? top - 0.24 : top + 0.14) <= a.cap,
+            def.id + ' bracket above roof',
+          );
+        } else {
+          assert(
+            Math.abs(a.y - base) < 0.001 || a.y === support.location.waterY,
+            def.id + ' ungrounded post',
+          );
+          assert(
+            !isIndoor(
+              grid.floorOf(Math.floor(a.x / 2), Math.floor(a.z / 2), Math.round(base / STOREY)),
+            ),
+            def.id + ' pole in aisle',
+          );
+        }
+      }
+    }
   const planned = new Map<string, number>();
   for (const p of def.lamps) {
     const { lv, tx, tz, ch, topH, glazing, slab } = support.mount(p);
@@ -276,3 +309,6 @@ console.log(
     CHAPTERS.length +
     ' maps.',
 );
+
+assert(anchors.post > 0 && anchors.ceiling > 0 && anchors.wall > 0);
+console.log('Lantern supports', anchors);
