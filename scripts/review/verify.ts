@@ -63,6 +63,24 @@ export async function verifyBook(path: string) {
       return {missing,media};
     })()`);
     assert.deepEqual(targets.missing, []);
+    assert.equal(
+      await page.eval(`(()=>{
+      const selector=document.getElementById('trial-case');
+      if(!selector)return true;
+      const original=selector.value;
+      for(const opt of selector.options){
+        selector.value=opt.value;
+        selector.dispatchEvent(new Event('change'));
+        const visible=document.querySelectorAll('#trial-results [data-trial]:not([hidden])');
+        if(visible.length!==1||visible[0].dataset.trial!==opt.value||
+          !visible[0].querySelector('tbody td'))return false;
+      }
+      selector.value=original;
+      selector.dispatchEvent(new Event('change'));
+      return !!original;
+    })()`),
+      true,
+    );
     for (const item of targets.media) {
       assert(/^[\w-]+(?:\/[\w-]+)*\.\w+$/.test(item), item);
       const file = statSync(resolve(path, '..', item));

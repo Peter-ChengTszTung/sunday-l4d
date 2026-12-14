@@ -6,6 +6,7 @@ import { escapeText as esc, href, raw, table, type TableRow } from './files';
 type Display = { width?: number; height?: number; query?: string };
 type Summary = Display & {
   tag: string;
+  checkedExposures?: number;
   runs: number;
   classic: boolean;
   adaptive: boolean;
@@ -35,6 +36,7 @@ type Summary = Display & {
 };
 type Frames = Display & {
   tag: string;
+  checkedExposures?: number;
   runs: number;
   kind: string;
   rig: string;
@@ -67,7 +69,7 @@ type Frames = Display & {
   }[];
 };
 
-function section(tag: string) {
+function section(tag: string, cases: Map<string, TableRow[]>) {
   const dir = 'runs/performance/' + tag + '/';
   const stats = raw<Summary>(dir + 'summary.json');
   const frames = raw<Frames>(dir + 'frames.json');
@@ -95,6 +97,12 @@ function section(tag: string) {
     : '';
   assert.equal(stats.tag, tag);
   assert.equal(frames.tag, tag);
+  assert.equal(frames.checkedExposures ?? 0, stats.checkedExposures ?? 0, tag + ' optics');
+  const opticalCheck = frames.checkedExposures
+    ? '<p>Verified ' +
+      frames.checkedExposures +
+      ' Realism client setups against the requested SSR plan, High lighting and effects, and both camera targets. Hardware checks include 4× colour and depth samples on each camera.</p>'
+    : '';
   assert.equal(
     frames.kind,
     stats.classic ? 'Classic' : stats.adaptive ? 'Realism adaptive' : 'Realism fixed',
@@ -123,6 +131,29 @@ function section(tag: string) {
     const world = [...sizes].sort((a, b) => parseInt(a) - parseInt(b));
     if (!stats.adaptive) assert.deepEqual(world, [native]);
     const span = world.length === 1 ? world[0] : world[0] + ' – ' + world.at(-1);
+    const query = new URLSearchParams(stats.query);
+    const mode = query.get('ssr');
+    const ssr =
+      mode === 'custom'
+        ? (query.get('march') ?? 23) + ' + ' + (query.get('refine') ?? 5)
+        : (mode ?? (stats.classic ? '—' : 'default'));
+    if (!cases.has(r.label)) cases.set(r.label, []);
+    cases
+      .get(r.label)!
+      .push([
+        esc(tag),
+        esc(frames.kind),
+        native,
+        esc(ssr),
+        r.fps.toFixed(2),
+        r.low1.toFixed(2),
+        r.median,
+        r.p95,
+        r.p99,
+        r.cpu.toFixed(2),
+        esc(span),
+        r.trials,
+      ]);
     intervals.push([
       esc(r.label),
       r.fps.toFixed(2),
@@ -167,6 +198,7 @@ function section(tag: string) {
   return `<details><summary>${esc(tag)} · ${esc(frames.kind)} · ${native} · ${esc(stats.query || (stats.classic ? 'Classic' : 'build defaults'))} · ${stats.runs} run(s) per case</summary>
   <p>${esc(frames.rig)} · bundle ${esc(frames.build.slice(0, 12))} · ${frames.tracedFrames ? frames.tracedFrames.toLocaleString('en-US') + ' checked intervals' : 'archived summary only, no interval trace'}</p>
   ${occupancy}
+  ${opticalCheck}
   ${table(['Case', 'FPS', 'FPS range', '1% low', 'p50 ms', 'p95', 'p99', '>50 ms', 'World pixels'], intervals)}
   ${table(['Case', 'CPU ms', 'CPU p95', 'Draws', 'M tris', 'Live', 'Bodies', 'Heap MiB', 'Backing', 'GPU MiB'], costs)}
   ${sustained.length ? '<h4>Sustained sessions</h4>' + table(['Run', 'Seconds', 'FPS', 'First ⅓', 'Last ⅓', '1% low', 'p95 ms', 'p99', '>50 ms'], sustained) : ''}
@@ -180,8 +212,47 @@ export function trialTables(list: string) {
     tags.every((t) => /^[\w-]+$/.test(t)) && new Set(tags).size === tags.length,
     'Supply unique review:frames tags',
   );
+  const cases = new Map<string, TableRow[]>();
+  const sections = tags.map((tag) => section(tag, cases)).join('');
+  const labels = [...cases.keys()].sort();
+  const defaultCase = labels.includes('ch4/indoor') ? 'ch4/indoor' : labels[0];
+  const select = labels
+    .map(
+      (key) => '<option' + (key === defaultCase ? ' selected' : '') + '>' + esc(key) + '</option>',
+    )
+    .join('');
+  const heads = [
+    'Run',
+    'Mode',
+    'Display',
+    'SSR',
+    'FPS',
+    '1% low',
+    'p50 ms',
+    'p95',
+    'p99',
+    'CPU ms',
+    'World pixels',
+    'Trials',
+  ];
+  const results = labels
+    .map(
+      (key) =>
+        '<div data-trial="' +
+        esc(key) +
+        '"' +
+        (key === defaultCase ? '' : ' hidden') +
+        '>' +
+        table(heads, cases.get(key)!) +
+        '</div>',
+    )
+    .join('');
   return `<h3>Production trials by resolution and settings</h3>
   <p>Each row gives the median across independent trials. FPS range spans all trials. The 1% low uses the average duration of the slowest 1% of frames. World pixels cover all measured resolutions, including brief adaptive changes. The HUD stays native.</p>
   <p>Party and skirmish measure one renderer with four connected players. Stress and Joint run four renderers on this computer. The other cases run one client. CPU combines PlayCanvas update and rendering. GPU MiB estimates the peak texture and buffer footprint. Live counts active infected and Bodies includes additional rendered rigs such as falls. Both counts are medians. In-window GPU utilisation covers the entire machine. Raw GPU query durations in the captures can include driver queueing. Use the paired measurements for individual pass costs.</p>
-  ${tags.map(section).join('')}`;
+  <label for="trial-case">Compare a scenario</label>
+  <select id="trial-case" aria-controls="trial-results">${select}</select>
+  <div id="trial-results">${results}</div>
+  <p>Check the display size, world pixels and graphics profile before comparing results. Select a run below for its settings, GPU activity and individual captures.</p>
+  ${sections}`;
 }

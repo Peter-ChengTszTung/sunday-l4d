@@ -587,6 +587,15 @@ dd {
 #report .wide {
   overflow: auto;
 }
+#trial-case {
+  max-width: 100%;
+  margin-block: 0.5rem 1rem;
+  padding: 0.5rem;
+}
+#trial-results td:nth-child(5) {
+  color: var(--gold);
+  font-weight: 650;
+}
 #report code {
   font-family: var(--mono);
   color: var(--gold);

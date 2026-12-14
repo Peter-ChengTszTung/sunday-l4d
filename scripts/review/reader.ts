@@ -463,4 +463,14 @@ timeline.addEventListener('click', (event) => {
   advance();
 });
 
+const trialCase = byId<HTMLSelectElement>('trial-case');
+if (trialCase) {
+  const tables = document.querySelectorAll<HTMLElement>('#trial-results [data-trial]');
+  const compareTrials = () => {
+    for (const t of tables) t.hidden = t.dataset.trial !== trialCase.value;
+  };
+  trialCase.addEventListener('change', compareTrials);
+  compareTrials();
+}
+
 draw();
