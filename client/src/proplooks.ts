@@ -5,6 +5,7 @@
 // siren on a 'beacon', library stacks on a 'shelf', a wire-topped roadblock on a 'barrier'. Looks only: each keeps inside its type's tile
 // footprint and about its gameplay height (PROP_TOP), and goes into the same per-chunk batch as any other prop.
 import * as pc from 'playcanvas';
+import { basin, spill } from './basin';
 import { TILE, STOREY, CEIL_H } from '../../shared/constants';
 import { hash2, type Deco, type Prop } from '../../shared/level';
 import { type Geo, box, sphere, cylinder, ring, trs, make, merge } from './geo';
@@ -4270,22 +4271,61 @@ export function drawColumn(b: Batch, p: Prop, ph: number) {
   return false;
 }
 
+export function basinFrame(p: Prop) {
+  return trs(
+    (p.x + p.w / 2) * T,
+    (p.lv ?? 0) * STOREY,
+    (p.z + p.d / 2) * T,
+    0,
+    p.rot ?? (p.w > p.d ? Math.PI / 2 : 0),
+    0,
+  );
+}
+
+/** Identical water lights for the original beads and sculpted jets. */
+export function basinCues(p: Prop, kit?: LookKit, spray?: { crown: Geo; impact: Geo }) {
+  if (p.color !== undefined || !kit) return;
+  const at = (m: pc.Mat4) => basinFrame(p).mul(m);
+  kit.glow?.(spray?.crown ?? ball, 0xd8fbff, at(trs(0, 2.56, 0, 0, 0, 0, 0.11, 0.08, 0.11)));
+  for (let k = 0; k < basin.lower.count; k++) {
+    const [x, , z] = spill(false, k, 1);
+    kit.glow?.(spray?.impact ?? cyl, 0xd8fbff, at(trs(x, 0.655, z, 0, 0, 0, 0.15, 0.025, 0.15)));
+  }
+  kit.halo?.(
+    (p.x + p.w / 2) * T,
+    (p.lv ?? 0) * STOREY + 1.9,
+    (p.z + p.d / 2) * T,
+    2.6,
+    0x74e4f8,
+    0.34,
+  );
+}
+
 /** The basin, wet/dry variants, jets and spray share a common centre. */
 export function drawBasin(b: Batch, p: Prop, kit?: LookKit) {
-  const col = p.color,
-    cx = (p.x + p.w / 2) * T,
-    cz = (p.z + p.d / 2) * T;
-  const at = (m: pc.Mat4) =>
-    trs(cx, (p.lv ?? 0) * STOREY, cz, 0, p.rot ?? (p.w > p.d ? Math.PI / 2 : 0), 0).mul(m);
+  const col = p.color;
+  const at = (m: pc.Mat4) => basinFrame(p).mul(m);
   // Multi-tiered carved limestone civic fountain (dry stone variant when `color` is passed).
   const stone = col ?? 0xb8b3cc,
     stoneDk = tone(stone, 0.78),
     stoneLt = lift(stone, 0.24),
     dry = col !== undefined;
   // Stepped outer stone basin plinth + molded coping rim + recessed inner basin
-  b.add(cyl, stoneDk, at(trs(0, 0.09, 0, 0, 0, 0, 1.98, 0.18, 1.98)), 'smooth', 0.024);
+  b.add(
+    cyl,
+    stoneDk,
+    at(trs(0, 0.09, 0, 0, 0, 0, basin.plinth, 0.18, basin.plinth)),
+    'smooth',
+    0.024,
+  );
   b.add(cyl, stone, at(trs(0, 0.38, 0, 0, 0, 0, 1.88, 0.44, 1.88)), 'smooth', 0.026);
-  b.add(cyl, stoneLt, at(trs(0, 0.63, 0, 0, 0, 0, 1.96, 0.12, 1.96)), 'smooth', 0.02);
+  b.add(
+    cyl,
+    stoneLt,
+    at(trs(0, 0.63, 0, 0, 0, 0, basin.coping, 0.12, basin.coping)),
+    'smooth',
+    0.02,
+  );
   // Water pool (or dry recessed basin floor) + central foam ripple ring
   b.add(
     cyl,
@@ -4295,7 +4335,7 @@ export function drawBasin(b: Batch, p: Prop, kit?: LookKit) {
   );
   if (!dry) {
     // Concentric frothy splash ripple rings on the main pool surface where the cascading jets land
-    b.add(cyl, 0x9cecf5, at(trs(0, 0.638, 0, 0, 0, 0, 1.32, 0.02, 1.32)), 'none');
+    b.add(cyl, 0x9cecf5, at(trs(0, basin.pool, 0, 0, 0, 0, 1.32, 0.02, 1.32)), 'none');
     b.add(cyl, 0x52bcd6, at(trs(0, 0.644, 0, 0, 0, 0, 1.18, 0.02, 1.18)), 'none');
     b.add(cyl, 0xbef6ff, at(trs(0, 0.648, 0, 0, 0, 0, 0.86, 0.018, 0.86)), 'none');
     b.add(cyl, 0x52bcd6, at(trs(0, 0.652, 0, 0, 0, 0, 0.74, 0.018, 0.74)), 'none');
@@ -4316,44 +4356,34 @@ export function drawBasin(b: Batch, p: Prop, kit?: LookKit) {
     // Soft tiered misty water crown + graceful multi-bead cascading parabolic arcs (zero stiff neon cylinder sticks!)
     b.add(ball, 0xc8f4ff, at(trs(0, 2.34, 0, 0, 0, 0, 0.09, 0.14, 0.09)), 'none');
     b.add(ball, 0xe4fbff, at(trs(0, 2.52, 0, 0, 0, 0, 0.16, 0.11, 0.16)), 'none');
-    kit?.glow?.(ball, 0xd8fbff, at(trs(0, 2.56, 0, 0, 0, 0, 0.11, 0.08, 0.11)));
     // 4 upper beaded parabolic fountain arcs curving from finial nozzle into mid catch-basin
-    for (let k = 0; k < 4; k++) {
-      const a = (k * Math.PI) / 2;
-      const ca = Math.cos(a),
-        sa = Math.sin(a);
+    for (let k = 0; k < basin.upper.count; k++) {
       for (let s = 0; s < 6; s++) {
         const t = (s + 0.5) / 6;
-        const rad = 0.08 + t * 0.62;
-        const y = 2.48 + 0.3 * t - 1.22 * t * t;
+        const [x, y, z] = spill(true, k, t);
         const rDrop = 0.044 - t * 0.012;
         b.add(
           ball,
           s >= 4 ? 0xd8fbff : 0x8ae2f4,
-          at(trs(ca * rad, y, sa * rad, 0, 0, 0, rDrop, rDrop * 1.45, rDrop)),
+          at(trs(x, y, z, 0, 0, 0, rDrop, rDrop * 1.45, rDrop)),
           'none',
         );
       }
     }
     // 8 curved beaded spill cascades arcing from mid-basin rim down to frothy splash rings in main pool
-    for (let k = 0; k < 8; k++) {
-      const a = (k * Math.PI) / 4 + Math.PI / 8;
-      const ca = Math.cos(a),
-        sa = Math.sin(a);
+    for (let k = 0; k < basin.lower.count; k++) {
       for (let s = 0; s < 7; s++) {
         const t = (s + 0.5) / 7;
-        const rad = 0.88 + t * 0.36;
-        const y = 1.54 - 0.9 * t * t;
+        const [x, y, z] = spill(false, k, t);
         const rDrop = 0.042 - t * 0.01;
         b.add(
           ball,
           s >= 5 ? 0xd8fbff : 0x7cdaf0,
-          at(trs(ca * rad, y, sa * rad, 0, 0, 0, rDrop, rDrop * 1.6, rDrop)),
+          at(trs(x, y, z, 0, 0, 0, rDrop, rDrop * 1.6, rDrop)),
           'none',
         );
       }
-      kit?.glow?.(cyl, 0xd8fbff, at(trs(ca * 1.24, 0.655, sa * 1.24, 0, 0, 0, 0.15, 0.025, 0.15)));
     }
-    kit?.halo?.(cx, (p.lv ?? 0) * STOREY + 1.9, cz, 2.6, 0x74e4f8, 0.34);
+    basinCues(p, kit);
   }
 }

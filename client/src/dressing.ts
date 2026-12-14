@@ -2,6 +2,7 @@ import { buildings } from './realism/buildings';
 import { interiorFinishes } from './realism/venues';
 import { tailors } from './blueprints/dummies';
 import { shopping } from './blueprints/shopfloor';
+import { vending as drinkVendor, cabinetScale } from './blueprints/vending';
 import { boards } from './blueprints/pavement';
 import { care } from './blueprints/rounds';
 import { gurney as medicalBed } from './blueprints/wards';
@@ -582,15 +583,12 @@ export function buildDressing(
     B(PAPER, 0, 0.6, 0.23, 0.26, 0.16, 0.02, 0);
     for (const s of [-1, 1]) B(0x2b2540, s * 0.19, 0.1, 0, 0.07, 0.2, 0.36, 0);
   });
+  const drinksCabinet = drinkVendor();
   const vending = it('vending', 0.72, 1.95, (r) => {
     const c = pick(r, [0xe8413c, 0x3f7cc4, 0x39c5bb, 0xff7ac8]);
-    B(c, 0, 0.98, 0, 0.92, 1.92, 0.7);
-    B(DARK, 0, 0.07, 0, 0.94, 0.14, 0.72, 0);
-    GL(0xd8f6ff, -0.1, 1.25, 0.352, 0.56, 1.0, 0.01);
-    B(DARK, 0.33, 1.2, 0.355, 0.1, 0.5, 0.01, 0);
-    B(DARK, -0.1, 0.36, 0.355, 0.5, 0.16, 0.01, 0);
-    for (let j = 0; j < 3; j++)
-      B(pick(R(j), PASTEL), -0.1, 0.95 + j * 0.3, 0.36, 0.48, 0.14, 0.01, 0);
+    // A narrow non-colliding cabinet, including the power lead.
+    // Keep the original 94 × 72 cm footprint and the same front light.
+    furnishedScaled(drinksCabinet, ...cabinetScale, 0, c);
     glowSpots.push({
       x: ox + sa * 0.5,
       y: oy + 1.3,

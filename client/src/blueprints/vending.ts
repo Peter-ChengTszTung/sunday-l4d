@@ -417,6 +417,10 @@ export function vending() {
   );
 }
 
+// Decorative cabinets fit the narrower 94 × 72 cm wall dressing
+// envelope. Include the cable at the rear in the installed depth.
+export const cabinetScale = [0.756, 1.012, 0.524] as const;
+
 export function vendor(p: Placement) {
   if (p.p.look !== 'vending_kit' && p.p.look !== 'coffee') return false;
   const coffee = p.p.look === 'coffee';

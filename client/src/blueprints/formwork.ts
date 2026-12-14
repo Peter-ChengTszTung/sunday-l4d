@@ -4,7 +4,8 @@
 import type { Mat4 } from 'playcanvas';
 import { STOREY, TILE } from '../../../shared/constants';
 import { trs, type Geo } from '../geo';
-import { drawBasin, drawColumn, drawPropForms, formKind } from '../proplooks';
+import { civicBasin, basinSpray } from './civic-basin';
+import { basinCues, basinFrame, drawColumn, drawPropForms, formKind } from '../proplooks';
 import { M, mixPaint, type V } from '../realism/forge';
 import { Supply } from '../realism/supply';
 import type { Placement } from './surfaces';
@@ -47,12 +48,6 @@ function substrate(id: ID, kind: Kind, c: number, y: number) {
     return kind === 'sphere' ? M.coverlet : M.canvas;
   }
   if (id === 'pillows') return kind === 'bag' ? M.linen : c === 0xe64980 ? M.wrap : M.sawn;
-  if (id === 'fountain')
-    return [
-      0x52bcd6, 0x9cecf5, 0xbef6ff, 0x76dcf0, 0xc8f4ff, 0xe4fbff, 0x7cdaf0, 0xd8fbff,
-    ].includes(c)
-      ? M.wet
-      : M.stone;
   if (id === 'steel_beam' && y < 0.28) return M.stone;
   if (id === 'crimson_post' && c === 0xf2c14e) return M.alloy;
   if (id === 'curtain_glass') {
@@ -86,10 +81,7 @@ const zero: V = [0, 0, 0];
 function finish(f: Supply, id: ID, { kind, size, frame, colour }: Piece) {
   const [w, h, d] = size;
   const type = substrate(id, kind, colour, frame.data[13]);
-  const c =
-    type === M.lamp || type === M.brake || type === M.wet
-      ? colour
-      : mixPaint(colour, 0x575747, 0.16);
+  const c = type === M.lamp || type === M.brake ? colour : mixPaint(colour, 0x575747, 0.16);
   const paint = [c, type] as const;
   if (kind === 'bell' || kind === 'capital') {
     const n = new Supply(f.near);
@@ -175,6 +167,20 @@ export function formwork(a: Placement) {
   const name = p.look ?? p.type;
   if (!Object.hasOwn(foundation, name)) return false;
   const id = name as ID;
+  if (id === 'fountain') {
+    basinCues(p, kit, p.color === undefined && kit?.glow ? basinSpray() : undefined);
+    const colour = p.color;
+    a.stock.place(
+      {
+        key: 'fixture/fountain/' + (colour ?? 'water'),
+        radius: 2.67,
+        detail: 17,
+        build: (near) => civicBasin(colour, near),
+      },
+      basinFrame(p),
+    );
+    return true;
+  }
   const parts: Piece[] = [];
   const lines: NonNullable<Placement['spans']>['lines'] = [];
   let radius = 0;
@@ -212,8 +218,7 @@ export function formwork(a: Placement) {
       parts.push({ kind, size, frame, colour });
     },
   };
-  if (p.type === 'fountain') drawBasin(plan, p, kit);
-  else if (
+  if (
     !(p.type === 'pillar' && drawColumn(plan, p, a.height ?? STOREY)) &&
     !drawPropForms(plan, p, neighbours ?? [], fog, open, kit, a.height, (color, a, b, r) =>
       lines.push({ color, a, b, r }),

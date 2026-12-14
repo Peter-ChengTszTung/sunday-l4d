@@ -3,6 +3,8 @@ import { chapterCount, getLevel } from '../shared/chapters';
 import { PROP_SIZE, type Prop } from '../shared/level';
 import { TESTROOM_CH } from '../shared/testroom';
 import { STOREY, TILE } from '../shared/constants';
+import type { Geo } from '../client/src/geo';
+import { basin, spill } from '../client/src/basin';
 import type { LookKit } from '../client/src/look-kit';
 import type { Model } from '../client/src/realism/stock';
 import { BLUEPRINTS } from '../client/src/blueprints';
@@ -15,7 +17,7 @@ const { Stock } = await import('../client/src/realism/stock');
 const { Batch } = await import('../client/src/classic/gfx');
 const { drawPropLook } = await import('../client/src/classic/proplooks');
 const { drawBasin, drawColumn } = await import('../client/src/proplooks');
-const { arrange } = await import('../client/src/blueprints/surfaces');
+const { arrange, surfaceModel } = await import('../client/src/blueprints/surfaces');
 const { setPiece } = await import('../client/src/blueprints/collection');
 const { foundation } = await import('../client/src/blueprints/formwork');
 const looks = new Set(BLUEPRINTS.keys()),
@@ -31,6 +33,21 @@ class Audit extends Stock {
   }
 }
 
+const { cabinetScale, vending } = await import('../client/src/blueprints/vending');
+const cabinet = surfaceModel(vending());
+for (const near of [true, false]) {
+  const mesh = cabinet.build(near);
+  meshContract(mesh, 'decorative cabinet', true);
+  for (const finish of [M.glass, M.lit, M.steel, M.enamel])
+    assert(mesh.finish!.includes(finish), 'missing vending finish ' + finish);
+  for (const [i, x] of mesh.pos.entries()) {
+    const axis = i % 3;
+    const pos = x * cabinetScale[axis];
+    const bound = [0.47, 1.95, 0.36][axis];
+    assert(pos >= (axis === 1 ? -0.0001 : -bound) && pos <= bound, 'decorative vending clearance');
+  }
+}
+
 function attachments() {
   const events: unknown[] = [];
   const kit: LookKit = {
@@ -41,6 +58,71 @@ function attachments() {
     ceil: () => STOREY,
   };
   return { kit, events };
+}
+
+// Trace from just above the rim. Checking the water mesh alone would
+// miss a solid stone cap drawn over the pool.
+function checkBasin(g: Geo, wet: boolean, label: string) {
+  const finish = g.finish!,
+    { idx, pos } = g;
+  assert.equal(finish.includes(M.surface), wet, label + ' wrong water variant');
+  let radius = 0,
+    top = 0;
+  for (let i = 0; i < pos.length; i += 3) {
+    radius = Math.max(radius, Math.hypot(pos[i], pos[i + 2]));
+    top = Math.max(top, pos[i + 1]);
+  }
+  assert(
+    Math.abs(radius - 1.98) < 0.002 && top < 2.633 && top > (wet ? 2.57 : 2.32),
+    label + ' fountain envelope',
+  );
+  for (const r of [0.6, 1.09, 1.56]) {
+    const x = r * Math.cos(0.075),
+      z = r * Math.sin(0.075);
+    let material = -1,
+      height = -1;
+    for (let i = 0; i < idx.length; i += 3) {
+      const a = idx[i] * 3,
+        b = idx[i + 1] * 3,
+        c = idx[i + 2] * 3;
+      const ax = pos[a],
+        az = pos[a + 2],
+        dx = x - ax,
+        dz = z - az;
+      const bx = pos[b] - ax,
+        bz = pos[b + 2] - az,
+        cx = pos[c] - ax,
+        cz = pos[c + 2] - az;
+      const area = bz * cx - bx * cz;
+      if (area <= 1e-10) continue;
+      const u = (dz * cx - dx * cz) / area,
+        v = (bz * dx - bx * dz) / area;
+      if (u < 0 || v < 0 || u + v > 1) continue;
+      const h = pos[a + 1] * (1 - u - v) + u * pos[b + 1] + v * pos[c + 1];
+      if (h < 0.83 && h > height) {
+        height = h;
+        material = finish[a / 3];
+      }
+    }
+    assert.equal(material, wet ? M.surface : M.stone, label + ' covered or missing pool at ' + r);
+    assert(Math.abs(height - (wet ? 0.638 : 0.39)) < 0.006, label + ' pool height ' + height);
+  }
+  if (!wet) return;
+  for (const upper of [true, false]) {
+    const band = upper ? basin.upper : basin.lower;
+    for (let j = 0; j < band.count; j++)
+      for (const t of [0.6, 1]) {
+        const [x, y, z] = spill(upper, j, t);
+        assert(
+          finish.some(
+            (tag, i) =>
+              tag === M.surface &&
+              Math.hypot(pos[3 * i] - x, pos[3 * i + 1] - y, pos[3 * i + 2] - z) < 0.094,
+          ),
+          label + ' missed spill ' + j,
+        );
+      }
+  }
 }
 
 function compare(p: Prop, props: Prop[], ch: string) {
@@ -79,6 +161,11 @@ function compare(p: Prop, props: Prop[], ch: string) {
     for (const near of [true, false]) {
       const g = model.build(near);
       meshContract(g, location, true);
+      if (id === 'fountain') {
+        const wet = p.color === undefined;
+        assert.equal(old.events.length, wet ? 10 : 0, location + ' fountain light count');
+        checkBasin(g, wet, location);
+      }
       if (id === 'curtain_glass') {
         assert(g.finish!.includes(M.glass), location + ' missing glazing');
         // The shoulder-level opening must have only narrow highlights and

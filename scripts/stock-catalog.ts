@@ -71,7 +71,12 @@ Stock.measure = (key, box, triangles) => {
 for (const i of [...Array.from({ length: chapterCount() }, (_, j) => j), TESTROOM_CH]) {
   const level = getLevel(i);
   chapter = level.def.id;
-  const world = buildWorld(level);
+  const world = buildWorld(level, (detail) => {
+    if (detail.id === 'vending') {
+      assert.deepEqual(detail.models, ['vending_kit'], chapter + ' missing decorative cabinet');
+      assert.equal(detail.batch, 0, chapter + ' duplicate cabinet geometry');
+    }
+  });
   world.dispose();
   console.log(level.def.id, catalogue.size, 'distinct names so far');
 }

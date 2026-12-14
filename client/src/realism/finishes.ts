@@ -722,6 +722,38 @@ export const finishes = (is: FinishTest) => /* glsl */ `
         rough=.65+.23*loss;strength=1.071;dirt*=.58;
       }else if(${is(M.rock)}){
         ${lithology}
+      #ifdef MATERIAL_SCENERY
+      }else if(${is(M.surface)}){
+        // The aquarium uses its own current shader. Here two advected
+        // normal fields cross the pool and run down the curved jets.
+        bool pool=abs(vBindNormal.y)>.72&&vBind.y<1.59;
+        vec2 st=pool?vBind.xz:vec2(vBind.x-vBind.z,vBind.y);
+        vec2 flow=pool?vec2(.075,.044):vec2(.013,1.24);
+        vec4 wave=textureLod(uAggregate,st*vec2(1.74,.87)+flow*uTime,.83);
+        vec4 swell=textureLod(uWeather,st*vec2(.82,.713)+vec2(-.046,flow.y*.78)*uTime,1.);
+        slope=(wave.rg-.5)*.94+(swell.gr-.5)*.67;
+        float crest=smoothstep(.37,.69,.61*wave.a+.39*swell.a);
+        // The four and eight points of entry send counter-propagating
+        // ripples across each bowl. Use the same phase as the mesh.
+        float rim=fifth(1.-abs(dot(n,eye)));
+        if(pool){
+          bool upper=vBind.y>1.;
+          vec2 q=abs(vBind.xz);
+          q=vec2(max(q.x,q.y),min(q.x,q.y));
+          q-=upper?vec2(.70,0.):vec2(1.14561,.474527);
+          float dist=length(q);
+          float ring=sin(116.*dist-9.7*uTime+1.41*wave.g)*exp(-5.5*dist);
+          slope+=ring*q/(.03+dist);
+          dye=raw*(.75+.61*swell.g+.2*ring)+vec3(.15,.18,.19)*crest;
+          emit=.036+.116*crest+.13*max(0.,ring);
+        }else{
+          float streak=smoothstep(.42,.71,wave.r*.68+swell.g*.32);
+          dye=mix(raw*.55,vec3(.82,.95,.98),.066+.52*streak+.32*rim);
+          emit=.061+.31*streak+.58*rim+.135*crest;
+        }
+        ao=1.;rough=.151+.09*crest;strength=pool?.43:.56;
+        film=.79;coat=.81;dirt=0.;scrape=0.;
+      #endif
       }else if(${is(M.leaf)}){
         dye*=1.+age*.54;
         translucent=.47;rough=.51;strength=.31;

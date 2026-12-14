@@ -712,6 +712,9 @@ ${foliage ? plantMask : ''}
     ${localRadiance}
     c=printFilm(c*uGrade);
     float mirror=isGround*min(.92,(puddle*.89+finish.g*(1.-uClimate.z*lm.r)*.33)*(.49+fifth(1.-nv)*.61))*(1.-air(vW));
+    #ifdef MATERIAL_SCENERY
+      if(tag==${M.surface}.&&n.y>.62)mirror=(.32+.48*fifth(1.-nv))*(1.-air(vW));
+    #endif
     gl_FragColor=vec4(fogged(c,vW),${decal ? 'paint.a*(1.-smoothstep(.48,.77,grit.b*.6+patina.r*.4)*.97)' : '1.-mirror'});
   }
 #endif
