@@ -5,6 +5,7 @@
 import { stockBounds } from './stock-bounds';
 import type { Probe } from './contact';
 import { mirrorVolumes } from './reflection';
+import { LookAhead, type PendingMesh } from './look-ahead';
 import { Sight } from './sight';
 import * as pc from 'playcanvas';
 import {
@@ -52,7 +53,7 @@ interface SetOfCopies {
   list: Copy[];
   changed?: boolean;
 }
-interface Stream {
+interface Stream extends PendingMesh {
   passes: pc.MeshInstance[];
   open(): pc.MeshInstance;
   vb?: pc.VertexBuffer;
@@ -75,6 +76,13 @@ export class Stock {
   private variants = 0;
   private grass = new URLSearchParams(location.search).get('grass');
   private clip = new URLSearchParams(location.search).get('frustum') !== '0';
+  private readonly next =
+    this.streaming &&
+    typeof requestIdleCallback === 'function' &&
+    new URLSearchParams(location.search).get('ahead') !== '0'
+      ? new LookAhead(this.streams, this.grass)
+      : undefined;
+  private generation = { ms: 0, peak: 0, count: 0 };
   private sight = new Sight();
   private reflected = false;
   private sunlight = device.scope.resolve('uSunDir');
@@ -135,16 +143,35 @@ export class Stock {
         size.halfExtents.set(cached[3], cached[4], cached[5]);
       }
       for (let l = 0; l < (group.model.detail === Infinity ? 1 : 2); l++) {
+        let shape: pc.Mesh | undefined;
+        const model = group.model;
         const stream: Stream = {
           passes: [],
           count: 0,
           bounds: new pc.BoundingBox(),
           tris: 0,
+          built: false,
+          build: () => {
+            if (shape) return { bytes: 0, ms: 0 };
+            const t = performance.now();
+            const geo = model.build(l === 0);
+            shape = ctx.mesh(geo);
+            stream.built = true;
+            stream.tris = geo.idx.length / 3;
+            const elapsed = performance.now() - t;
+            this.generation.ms += elapsed;
+            this.generation.peak = Math.max(this.generation.peak, elapsed);
+            this.generation.count++;
+            return {
+              bytes: shape.vertexBuffer.numBytes + shape.indexBuffer[0].numBytes,
+              ms: elapsed,
+            };
+          },
           open: () => {
             if (stream.passes.length) return stream.passes[0];
-            const model = group.model;
-            const geo = model.build(l === 0);
-            const mesh = ctx.mesh(geo);
+            if (!shape) stream.build();
+            else this.next?.take(stream);
+            const mesh = shape!;
             const entity = ctx.add(
               meshEntity(
                 mesh,
@@ -168,7 +195,6 @@ export class Stock {
               mi.setInstancing(true, this.optimized);
               mi.visible = false;
             }
-            stream.tris = geo.idx.length / 3;
             this.opened++;
             return main;
           },
@@ -234,6 +260,7 @@ export class Stock {
     }
   }
   update(x: number, y: number, z: number, far: number, regions?: Uint8Array, view?: pc.Entity) {
+    if (view) this.next?.move(x, y, z, regions);
     const switched = this.sight.set(
       this.optimized && this.clip ? view : undefined,
       this.sunlight.getValue(),
@@ -362,11 +389,14 @@ export class Stock {
       draws,
       tris,
       regions: this.lastSet?.length ?? 0,
+      generation: this.generation,
+      lookAhead: this.next?.stats,
       built: this.opened,
       variants: this.variants,
     };
   }
   dispose() {
+    this.next?.dispose();
     this.lastSet = undefined;
     for (const { lod } of this.streams)
       for (const s of lod) {
