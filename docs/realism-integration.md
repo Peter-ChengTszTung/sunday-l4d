@@ -14,6 +14,8 @@ The local `graphics` branch follows `peter/main`. Both remotes advertise `main` 
 | Integrated 810p performance control                   | `f9b4840`                                  |
 | Live handoff and regression driver                    | `d4a000c`, `3219f0f`                       |
 | Native image control with the art repairs             | `3219f0f` (pinned by `2c117f0`)            |
+| Final renderer and shared light filtering             | `687be46`                                  |
+| Client with regenerated visibility tables             | `53a905986e432f3fc2557f3affa3da71a947da52` |
 
 The original worktree was clean. The original tip remains available at `backup/realism-pre-sync-20261214` and in a verified, self-contained local bundle at `docs/reviews/sync/backup/realism-0aeb7bd.bundle`. The replay kept empty commits and disabled automatic branch updates. The 223 original graphics commits and two local integration commits account for the 225 commits from upstream to the end of replay. Further work is committed separately on the same branch.
 
@@ -42,6 +44,27 @@ The settings panel and its Traditional Chinese translation expose Classic and Re
 | Custom                         |  4–32 |    1–8 |
 
 High uses the original sampling sequence. Other nonzero settings adjust the step spacing to preserve reach. Off bypasses traversal and refinement and keeps environmental reflections, material highlights, water and the separate occlusion calculation. Optional adaptive resolution acts on the world image. The HUD, text and first-person composition stay at the selected display scale.
+
+## Verification of the integrated build
+
+The [check logs](reviews/realism/runs/check/) contain 66 successful commands in one run, including typechecking, the smoke and boss contracts, **153 gameplay scenarios**, both sight checks, map and content validation, draw order, localisation and formatting. The production build passed. The compiled entry page has SHA-256 `248fcc27e65bf7b77386396ff0823a7087c5451a8e374da3c291b659ec9678ce`. The bundle check found 421.3 KiB of common compressed JavaScript, 872.4 KiB for the Classic path and 1,511.0 KiB for the Realism path. These are module sizes, separate from runtime graphics allocations.
+
+The unmodified upstream snapshot had seven formatting failures. Formatting passes here. All **326 map warnings** match upstream in order and text, including decorative equipment that resembles an objective and burst doors facing walls. They remain open for map design review.
+
+| Check                                                                                                                                | Observations                                                                                                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Compatibility](reviews/realism/runs/check/check-compatibility.txt)                                                                  | Nine maps including the Testing Room, 70 anchors, 1,946 drops, 30 poses, 54 alarm cars, 33 wall fixtures, 24 infected types, six bosses, eight survivors and 19 equipment entries.                                                          |
+| [Placement](reviews/realism/runs/check/check-placements.txt) and [appearances](reviews/realism/runs/check/check-blueprint-views.txt) | 4,394 placed props, 620 models at both levels of detail, five moving barriers, 630 skin and type variants, 624 matching anchors and 101 dressing items with 282 palettes. Counts cover different registries and include repeated instances. |
+| [Realism](reviews/realism/runs/check/check-sight.txt) and [Classic](reviews/realism/runs/check/classic-sight.txt) sight              | Each tested 155,826 pairs. Each rejected 96,063. No rejection hid a visible target or conflicted with level line of sight. Detailed scene occlusion differs between the views.                                                              |
+| [Control and state tests](reviews/realism/runs/check/check-display.txt)                                                              | Presets, preference migration, denied storage, error recovery, live rollback, five frame budgets and negative controls for active four-player sampling.                                                                                     |
+
+Two failures on the first integrated check pass were in the validation harness. The ray audit missed the dedicated Realism wall material. The Chapter 6 quest test queried a retired scene after switching on a shared application. `28a9a03` includes the missing surfaces and applies the renderer's ownership rules to the fixture. Both tests then passed their original behaviour checks.
+
+### Classic and Realism campaign images
+
+The programmable viewer checked 206 repeatable camera poses across eight maps at 1440 × 810. All 206 Realism views differ from their Classic counterparts. The [natural Classic comparison](reviews/realism/realistic-final/comparison.json) found 188 exact matches to the placement control. The largest difference is visible in the [previous](reviews/realism/before/ch6b-19.png), [Classic](reviews/realism/classic-final/ch6b-19.png) and [Realism](reviews/realism/realistic-final/ch6b-19.png) rail yard views. The pickup by the tanker now depicts the valve wheel required by the quest. With the [reviewed supplies art applied independently](reviews/realism/supplies-reference/comparison.json), 190 images matched exactly and 123 of 240,278,400 pixels changed by more than one channel value. The original control remains available.
+
+A separate pass held the paint clock constant on both clients and compared [the resulting 206 exposures](reviews/realism/paint-sharp/comparison.json). It isolated a residual difference in `ch5b-4`. The other 205 images matched exactly. Of 509 differing pixels, two changed by two levels and the rest by one.
 
 ## Browser evidence during integration
 
@@ -83,3 +106,25 @@ ANGLE's elapsed-time queries sometimes exceeded the wall time of a whole synchro
 - **Knockdowns.** A 69.1 ms boss frame included 33.9 ms of world work. A grazing-angle streaming bound requested unnecessary floor pages as the camera fell. Bound visibility by the actual sheet and preserve the original mip threshold and centred lighting samples. In the controlled 5B sequence this removed 15 uploads totalling 12,195,312 bytes. Peak ground allocation fell by 26.66 MiB. At native resolution 100 of 206 camera frames matched the earlier control byte for byte. Across 427,161,600 pixels only 539 changed by more than one channel level, with a maximum change of three. Full-size views of the pumps and Maple Tunnel retained distant signage, fencing and pavement detail.
 - **Steady GPU cost.** In the earlier fixed-4× Chapter 4 interior, the same draw and triangle counts took about 18.85 ms at 810p and 27.46 ms at 1080p. Removing SSR saved only about 0.23 ms in a controlled interior. A held-frame experiment with 2× instead of 4× saved 2.75 ms there and 3.81 ms at close contact. Disabling MSAA saved 5.96 and 7.99 ms respectively. These diagnostic settings change edge quality. The baseline keeps four samples on both cameras.
 - **Renderer efficiency.** Early depth rejection for opaque scenery, walls, paving, crowds, teammates and hands uses the same transforms and poses as the colour draw. Specialised programs cover verified material sets. Unknown or mixed finishes retain the full path. The renderer resolves colour and depth together, keeps a single-sample composite, skips lighting work only outside its contribution and prewarms chapter-specific layouts. Experiments that altered imagery or produced invalid WebGL calls were rejected.
+
+### What limits native frame rate
+
+The table gives the **time saved per frame in isolated probes**, in milliseconds. A larger saving identifies a more expensive operation in that scene. Each value is the median of six differences from the mean of the two complete frames bracketing each block. None of these exclusions is enabled in the fixed baseline. They cannot be combined into an FPS projection.
+
+| Diagnostic change               | Chapter 4 interior | 96 infected close | Four-player skirmish |
+| ------------------------------- | -----------------: | ----------------: | -------------------: |
+| Use two samples instead of four |               2.75 |              3.81 |                 3.05 |
+| Disable MSAA                    |               5.96 |              7.99 |                 7.20 |
+| Omit the local light grid       |                  — |              5.13 |                 3.01 |
+| Omit flashlight shading         |                  — |              2.48 |                 3.01 |
+| Omit transient heat sources     |                  — |              1.22 |                 1.13 |
+| Omit the direct sun term        |                  — |              2.24 |                 2.14 |
+| Hold the shadow maps fixed      |               2.27 |                 — |                    — |
+| Omit foreground rendering       |               3.34 |                 — |                    — |
+| Disable ambient occlusion       |               0.45 |                 — |                    — |
+| Disable volumetric lighting     |               0.85 |                 — |                    — |
+| Disable bloom                   |               0.31 |                 — |                    — |
+
+The probes used the earlier production builds recorded under `drain-4indoor`, `seal-close96`, `seal-skirmish`, `copper-4indoor`, `copper-close96`, `copper-skirmish` and `lens-4indoor`. The Chapter 4 SSR experiment `isolated-ray-4indoor` measured 28.35 ms with SSR and 28.12 ms without it across the blocks. Comparing within the six blocks instead gives a 0.43 ms median saving. Both results are small relative to the gap to 16.67 ms. Changing to two samples changed 536,836 pixels indoors and 562,131 in the close-up. Omitting the light grid changed 360,369 pixels in the close-up. Those changes would compromise the requested quality.
+
+The evidence points to the cost of processing and resolving visible fragments at 4× MSAA, including local lighting on the infected. It does not establish a hard limit on the M1. There is also a separate CPU cost from coordinating, mixing audio and sending updates for four clients on one host. The next round should test reductions in redundant shading at unchanged visual quality against the same frozen images and live rooms. The shadow caster experiment remains outside the shipped renderer. It reduced submitted geometry on held views, but its live timing and full visibility coverage are unverified.
