@@ -38,6 +38,18 @@ if (paintClock)
       ),
     'Use --paint-clock only on the separate level viewer comparison',
   );
+// Changing a harmless, unreachable branch gives the driver a new pipeline
+// key across otherwise identical launches without clearing any user cache.
+// Cold-compilation diagnostics only, never scored as normal gameplay.
+const coldVariant = Number(opt('cold-variant', '0'));
+if (coldVariant)
+  assert(
+    Number.isSafeInteger(coldVariant) &&
+      coldVariant > 0 &&
+      coldVariant <= 65535 &&
+      args.includes('--play-costs') &&
+      !!opt('bench'),
+  );
 const projection = args.includes('--projection');
 const width = Number(opt('width', projection ? '896' : '1440'));
 const height = Number(opt('height', String(Math.round((width * 9) / 16))));
@@ -208,6 +220,18 @@ try {
  addEventListener('unhandledrejection',e=>report(e.reason?.stack||e.reason));
  const p=WebGL2RenderingContext.prototype,link=p.linkProgram;
  p.linkProgram=function(program){link.call(this,program);programs.push(program)};
+ if(${coldVariant}){
+   const source=p.shaderSource;
+   window.coldSurfaces=0;
+   p.shaderSource=function(shader,code){
+     const main='gl_FragColor=vec4(fogged(c,vW),';
+     if(code.includes(main)){
+       window.coldSurfaces++;
+       code=code.replace(main,'if(uTime < -100000.) c+=vec3(${coldVariant}.);'+main);
+     }
+     source.call(this,shader,code);
+   };
+ }
  const sym=Symbol.for('playcanvas.inspector'), prev=window[sym];
  window[sym]={register(app,info){
  window.engine=app; window.engineInfo=info;
@@ -323,6 +347,12 @@ try {
       },
     );
     await finishProfile?.();
+    if (coldVariant) {
+      const programs = await page.eval<number>('window.coldSurfaces');
+      assert(programs > 4, 'Could not isolate the shader cache');
+      Object.assign(data.startup, { diagnostic: 'cold', coldVariant, programs });
+      console.log('Cold shader trial', coldVariant, programs);
+    }
     writeFileSync(join(dir, 'benchmark.json'), JSON.stringify(data, null, 2) + '\n');
   } else if (args.includes('--live-quality')) {
     const { liveQuality } = await import('./live-quality');

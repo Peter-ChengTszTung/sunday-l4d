@@ -13,6 +13,7 @@ import {
   INST_FLOATS,
   INST_FORMAT,
   meshEntity,
+  warmEffect,
   sceneryMat,
   scenerySurface,
   foliageMat,
@@ -67,6 +68,7 @@ export class Stock {
   /** Offline catalogue generation and complete stand-in renderer audits. */
   static measure?: (key: string, box: pc.BoundingBox, triangles: number) => void;
   static eager = false;
+  private readonly cancelWarmup: (() => void)[] = [];
   private byKey = new Map<string, SetOfCopies>();
   private streams: { group: SetOfCopies; lod: Stream[] }[] = [];
   private lastSet?: Uint8Array;
@@ -132,7 +134,16 @@ export class Stock {
     const bins = new Map<string, { bounds: Float32Array; index: number }>();
     const m = new pc.Mat4();
     const size = new pc.BoundingBox();
+    const shaders = new Set<pc.ShaderMaterial>();
     for (const group of this.byKey.values()) {
+      // Streamed meshes join the layer after loading. Register only the
+      // programs used by the current chapter, without forcing geometry.
+      const { model } = group;
+      const material = model.foliage ? foliageMat : model.current ? oceanMat : sceneryMat;
+      if (!shaders.has(material)) {
+        shaders.add(material);
+        this.cancelWarmup.push(warmEffect(material));
+      }
       const lod: Stream[] = [];
       // Bake and audit against the actual meshes. At runtime a known
       // model can join the same visibility grid with zero geometry.
@@ -144,7 +155,6 @@ export class Stock {
       }
       for (let l = 0; l < (group.model.detail === Infinity ? 1 : 2); l++) {
         let shape: pc.Mesh | undefined;
-        const model = group.model;
         const stream: Stream = {
           passes: [],
           count: 0,
@@ -172,14 +182,7 @@ export class Stock {
             if (!shape) stream.build();
             else this.next?.take(stream);
             const mesh = shape!;
-            const entity = ctx.add(
-              meshEntity(
-                mesh,
-                model.foliage ? foliageMat : model.current ? oceanMat : sceneryMat,
-                undefined,
-                model.key + '-' + l,
-              ),
-            );
+            const entity = ctx.add(meshEntity(mesh, material, undefined, model.key + '-' + l));
             const main = entity.render!.meshInstances[0];
             stream.passes.push(main);
             // Reuse the exact packed transforms, swept bounds and LOD.
@@ -396,6 +399,8 @@ export class Stock {
     };
   }
   dispose() {
+    for (const cancel of this.cancelWarmup) cancel();
+    this.cancelWarmup.length = 0;
     this.next?.dispose();
     this.lastSet = undefined;
     for (const { lod } of this.streams)

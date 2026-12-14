@@ -1170,16 +1170,8 @@ export function setTorch(
 }
 
 // ----------------------------------------------------------------- entities
-/** Entity drawing `mesh` once per material (e.g. toon pass + ink hull). */
 let imprints: pc.Texture | undefined, cutouts: pc.Texture | undefined;
-export function meshEntity(
-  mesh: pc.Mesh | pc.Mesh[],
-  mats: pc.Material | pc.Material[],
-  layer = WORLD,
-  name?: string,
-): pc.Entity {
-  const e = new pc.Entity(name);
-  const ms = Array.isArray(mats) ? mats : [mats];
+function bindSheets(ms: readonly pc.Material[]) {
   if (!cutouts && ms.includes(foliageMat)) {
     cutouts = canvasTexture(herbarium);
     scope.resolve('uHerbarium').setValue(cutouts);
@@ -1196,6 +1188,17 @@ export function meshEntity(
     sceneryMat.setParameter('uImprints', imprints);
     sceneryMat.setParameter('uLedger', canvasTexture(printLedger));
   }
+}
+/** Entity drawing `mesh` once per material (e.g. toon pass + ink hull). */
+export function meshEntity(
+  mesh: pc.Mesh | pc.Mesh[],
+  mats: pc.Material | pc.Material[],
+  layer = WORLD,
+  name?: string,
+): pc.Entity {
+  const e = new pc.Entity(name);
+  const ms = Array.isArray(mats) ? mats : [mats];
+  bindSheets(ms);
   const meshInstances = ms.map((m, i) => draw(Array.isArray(mesh) ? mesh[i] : mesh, m));
   // Keep the colour instance at its original index for hand, kit and
   // gesture updates. Depth follows its exact mesh and node through every
@@ -1458,6 +1461,9 @@ export function prewarmShaders(): void {
     mk(makeOutline(0.02)),
     ...pendingEffects.keys(),
   ];
+  // Streaming has not necessarily opened a single stock mesh yet.
+  // Set the same texture uniforms and leaf-mask define as its first draw.
+  bindSheets(mats);
   const reflections = [...pendingEffects.values()].some(Boolean) && renderer.sceneSamples > 1;
   pendingEffects.clear();
   for (const layer of app.scene.layers.layerList)
