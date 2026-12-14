@@ -68,7 +68,8 @@ const isEnhanced = (p: string) =>
     p,
   );
 const generatedBlueprint = (p: string) =>
-  p.includes('/src/blueprints/') && !/\/(index|schema|props|kits|ch1|ch1_v2|urban|assembly)\.ts$/.test(p);
+  p.includes('/src/blueprints/') &&
+  !/\/(index|schema|props|kits|ch1|ch1_v2|urban|assembly)\.ts$/.test(p);
 assert.deepEqual(
   [...base, ...classicFiles].filter(generatedBlueprint),
   [],
@@ -105,6 +106,7 @@ for (const p of [
   'remote-state',
   'cull',
   'worldkit',
+  'structure',
   'closed-storeys',
   'storeys',
 ])

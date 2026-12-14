@@ -460,3 +460,30 @@ export function facade(
     (g.finish ??= []).push(kind, kind, kind, kind);
   };
 }
+
+/** Project the same rooms onto oblique, curved and grid-aligned facades. */
+export function streetGlass(g: Geo) {
+  return (
+    n: V3,
+    P: (u: number, y: number, o: number) => number[],
+    c: V3,
+    u0: number,
+    u1: number,
+    y0: number,
+    y1: number,
+    offset: number,
+    shop: boolean,
+  ) => {
+    const [x, y, z] = P(u0, y0, offset);
+    facade(g, n, P, -Infinity)(
+      shop ? PRINT.shop : PRINT.apartment,
+      u0,
+      u1,
+      y0,
+      y1,
+      offset,
+      c,
+      hash2(Math.round(x * 41 + y * 17), Math.round(z * 73 + y * 13)),
+    );
+  };
+}
