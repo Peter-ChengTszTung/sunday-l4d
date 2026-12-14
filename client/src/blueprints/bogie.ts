@@ -22,7 +22,7 @@ export const scaleRust: Paint = [0x695241, M.rust],
   blackIron = oxide(0x303130),
   ash = steel(0x4e4a45),
   railYellow = steel(0xc99b43);
-export function wheelset(f: Supply, z: number, r = 0.402) {
+export function wheelset(f: Supply, z: number, r = 0.402, axleHalfLength = 1.126) {
   const n = f.near ? 24 : 10;
   const t = r + 0.041;
   for (let s of sides) {
@@ -110,8 +110,8 @@ export function wheelset(f: Supply, z: number, r = 0.402) {
       [0, t, z],
       0,
       [
-        [-1.126, 0.107],
-        [1.126, 0.107],
+        [-axleHalfLength, 0.107],
+        [axleHalfLength, 0.107],
       ],
       12,
     );

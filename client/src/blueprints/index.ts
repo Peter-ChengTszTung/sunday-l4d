@@ -30,6 +30,7 @@ export interface AABB {
 }
 
 export interface EvalPart {
+  id?: string;
   /** Semantic paint key before palette inheritance and per-skin overrides. */
   slot?: string;
   kind: PrimKind;
@@ -594,6 +595,7 @@ export function evalBlueprint(
           maxTop = Math.max(maxTop, aabb.max[1]);
           parts.push({
             kind: node.kind,
+            id: node.id,
             slot:
               typeof node.color === 'string' && node.color.startsWith('$')
                 ? node.color.slice(1)

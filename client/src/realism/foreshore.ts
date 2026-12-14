@@ -7,9 +7,9 @@ import type { Geo } from '../geo';
 const { abs, hypot, min, max, sin, cos } = Math;
 type At = (x: number, z: number) => number;
 const bare = (f: number) => f === F.DIRT || f === F.GRASS;
-export const WATER_Y = -0.24;
+import { WATER_Y } from '../water-level';
 
-export function inlet(floor: At, x: number, z: number) {
+export function inlet(floor: At, x: number, z: number, tide = WATER_Y) {
   // Length of the fall in the first wet cell. Corner cells sample
   // diagonal dry ground too, so bends are round and chunks meet.
   const points: number[] = [];
@@ -59,7 +59,7 @@ export function inlet(floor: At, x: number, z: number) {
         geo.nor.push(dx * w, 0.06 * w, dz * w);
         tags[ix] = grass ? F.GRASS : F.DIRT;
         geo.uv.push(u, v);
-        water.pos.push(px, WATER_Y, pz);
+        water.pos.push(px, tide, pz);
         water.col.push(max(0, 1 - d), max(0, 1 - d), 0);
         if (i === 0 || j === 0) continue;
         const here = ix - (n + 1) - 1;
@@ -71,7 +71,8 @@ export function inlet(floor: At, x: number, z: number) {
             geo.pos[here * 3 + 1],
             geo.pos[(ix - 1) * 3 + 1],
             geo.pos[(here + 1) * 3 + 1],
-          ) > -0.344
+          ) >
+          tide - 0.104
         )
           geo.idx.push(here, ix - 1, ix, here, ix, here + 1);
         const a = here - top + wet;

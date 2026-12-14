@@ -10,7 +10,9 @@ import { ceilingUnder } from '../areas';
 import { hash2, isIndoor, F } from '../../../shared/level';
 import { TILE, STOREY } from '../../../shared/constants';
 import { BLUEPRINTS, resolveSkin, type PrimPart, type PropBlueprint, type V3 } from './index';
-import { faceOpenYaw } from './render';
+import { faceOpenYaw } from './assembly';
+import type { LookKit } from '../look-kit';
+import type { FogSource } from '../atmo';
 import { trs } from '../geo';
 import { M, tint, type Paint, type V } from '../realism/forge';
 import { Supply, graphite, iron, paper, chalk, rub } from '../realism/supply';
@@ -231,6 +233,9 @@ export function surfaceModel(bp: SurfaceBlueprint, skin?: SkinOverride) {
 }
 
 export type Placement = {
+  open?: (x: number, z: number) => boolean;
+  kit?: LookKit;
+  fog?: FogSource[];
   stock: Stock;
   p: Prop;
   area: string;
@@ -290,6 +295,7 @@ export function arrange(
   return {
     stock,
     p,
+    open,
     area,
     chapter,
     dressing,

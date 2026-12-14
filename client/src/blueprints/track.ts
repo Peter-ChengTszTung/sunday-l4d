@@ -374,6 +374,7 @@ import type { ChapterDef, Prop } from '../../../shared/level';
  * Resolve these visual supports without changing the walk or wire grids. */
 export function onRails(p: Prop, chapter: string) {
   return (
+    (p.look === 'rail_rolling_stock_kit' && p.type !== 'barrier') ||
     p.look === 'loco' ||
     p.look === 'boxcar' ||
     p.look === 'tanker13' ||

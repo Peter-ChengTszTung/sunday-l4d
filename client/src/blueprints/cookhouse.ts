@@ -528,6 +528,98 @@ function warmingLamp(f: Construction) {
   }
 }
 
+// Single-burner variant for the diner and noodle stalls. Keep the stockpot
+// and its handles round, and the lamp in the same local light-grid socket.
+function singleRange(f: Construction) {
+  for (const x of [-0.64, 0.64])
+    for (const z of [-0.54, 0.54])
+      f.lathe(
+        iron,
+        [x, 0, z],
+        1,
+        [
+          [0, 0.065],
+          [0.038, 0.065],
+          [0.046, 0.041],
+          [0.21, 0.041],
+        ],
+        f.n,
+      );
+  f.block(brushed, [0, 0.46, 0], [1.51, 0.61, 1.32], 0.038);
+  f.block(blackIron, [0, 0.41, 0.664], [1.33, 0.414, 0.05], 0.02);
+  f.block(nickel, [0, 0.4, 0.687], [1.27, 0.363, 0.032], 0.012);
+  f.block(glass(0x272e2c), [0, 0.38, 0.709], [1.03, 0.18, 0.016], 0.005);
+  staple(f, [0.42, 0.544, 0.7], [-0.42, 0.544, 0.7], [0, 0, 0.09], iron, 0.025);
+  f.block(pans, [0, 0.69, 0.63], [1.492, 0.17, 0.132], 0.022);
+  for (const x of [-0.53, -0.26, 0.01]) {
+    f.lathe(
+      rub,
+      [x, 0.69, 0.703],
+      2,
+      [
+        [-0.01, 0.063],
+        [0.048, 0.063],
+        [0.059, 0.05],
+      ],
+      f.n,
+    );
+    f.pin(x > 0 ? lit(0xff9c42) : red, x + 0.088, 0.718, 0.699, 0.011);
+  }
+  if (f.near) f.serial(0.43, 0.69, 0.701);
+  f.block(chrome, [0, 0.757, 0], [1.574, 0.071, 1.37], 0.02);
+  f.lathe(
+    blackIron,
+    [0, 0.807, 0],
+    1,
+    [
+      [-0.021, 0.511],
+      [0.027, 0.511],
+    ],
+    f.near ? 36 : 14,
+  );
+  for (let i = 0; i < 4; i++) {
+    const a = (i * PI) / 4,
+      d: V = [0.48 * sin(a), 0, 0.48 * cos(a)],
+      p: V = [0, 0.841, 0];
+    beam(f, blackIron, sub(p, d), add(p, d), 0.041, 0.038);
+  }
+  const pot = new Construction(f.near, {});
+  stockpot(pot, true);
+  f.put(pot.g, [0, kitchenTop, 0], 0.07);
+  const [u, h, v] = lampCentre;
+  f.tube(
+    iron,
+    [
+      [0.69, 0.76, -0.59],
+      [0.69, h + 0.14, -0.59],
+      [u, h + 0.14, v],
+      [u, h, v],
+    ],
+    0.027,
+    f.n,
+  );
+  f.lathe(
+    brass,
+    lampCentre,
+    1,
+    [
+      [0, 0.15],
+      [0.094, 0.073],
+      [0.113, 0.058],
+    ],
+    f.n,
+  );
+  f.oval(lit(0xffe7a1), lampCentre, [0.076, 0.043, 0.076], f.n, 6);
+  f.orient();
+}
+export const smallKitchen = spec(
+  'single-range',
+  ['gen'],
+  {},
+  16,
+  form('stove', [0, 1.167, 0], [1.61, 2.334, 1.69], singleRange),
+);
+
 const rangeZ = -0.96;
 export const fieldKitchen = spec(
   'cookhouse',
@@ -539,8 +631,11 @@ export const fieldKitchen = spec(
 );
 export function cookhouse(a: Placement) {
   if (a.p.type !== 'gen' || a.p.look !== 'souppot') return false;
-  furnish(a, fieldKitchen, 0xbb732c);
+  const compact = a.wid < 4;
+  furnish(a, compact ? smallKitchen : fieldKitchen, 0xbb732c);
   a.fixtures = [[lampCentre, 1.78, 0xf9be71, 0.331]];
-  a.jets = [[[0.85, 1.397, rangeZ + 0.269], [0.86, 2.26, rangeZ + 0.317], 0.944, true]];
+  a.jets = compact
+    ? [[[0.06, 1.397, 0.269], [0.07, 2.26, 0.317], 0.944, true]]
+    : [[[0.85, 1.397, rangeZ + 0.269], [0.86, 2.26, rangeZ + 0.317], 0.944, true]];
   return true;
 }

@@ -1,123 +1,51 @@
-// PlayCanvas Batch + LookKit renderer for evaluated PropBlueprints.
-// Emits directly into the caller's per-chunk static Batch with zero extra draw calls.
-import * as pc from 'playcanvas';
+import { TILE } from '../../../shared/constants';
 import type { Prop } from '../../../shared/level';
-import { type Geo, box, capsule, cylinder, ring, sphere, trs } from '../geo';
 import type { Batch } from '../gfx';
+import type { LookKit } from '../look-kit';
 import type { FogSource } from '../atmo';
-import type { LookKit } from '../proplooks';
-import type { PropBlueprint } from './index';
-import { assemble, attachment, BAG, PRISM, spanMat } from './assembly';
-export { BAG, PRISM, spanMat, faceOpenYaw } from './assembly';
+import { make } from '../geo';
+import { waterLevelOf } from '../water-level';
+import { BLUEPRINTS, type PropBlueprint } from './index';
+import { assemble, attachment } from './assembly';
+import { fabricatedModel, fabricate } from './fabrication';
+import { substrates } from './finishes';
+import { onRails } from './track';
+import { railBase } from './bogie';
+import { boatDraft } from './keels';
+import type { Placement } from './surfaces';
+export { BAG, PRISM, spanMat } from './assembly';
 
-const CUBE = box();
-const CYL = cylinder(14);
-const CONE = cylinder(10, 0, 1);
-const BALL = sphere(10, 7);
-const DOME = sphere(10, 5, Math.PI / 2);
-const CAPS_CACHE = new Map<string, Geo>();
-const RING_CACHE = new Map<string, Geo>();
-
-function getCapsule(r: number, len: number): Geo {
-  const key = `${r.toFixed(3)}:${len.toFixed(3)}`;
-  let g = CAPS_CACHE.get(key);
-  if (!g) {
-    g = capsule(r, len, 10, 4);
-    CAPS_CACHE.set(key, g);
-  }
-  return g;
+/** Bespoke older meshes still take priority for their eight original kits.
+ * Every later authored model uses its precise, evaluated parts and finish. */
+export function placedBlueprint(a: Placement) {
+  const { p, stock, chapter, kit, fog, open } = a;
+  if (!p.look || !Object.hasOwn(substrates, p.look)) return false;
+  const bp = BLUEPRINTS.get(p.look);
+  if (!bp || !bp.types.includes(p.type))
+    throw Error('Unsupported blueprint ' + p.look + ' for ' + p.type);
+  const { root, res, skin } = assemble(bp, p, open, waterLevelOf(chapter));
+  if (onRails(p, chapter)) root.data[13] += railBase;
+  const variant = JSON.stringify([skin, p.color, p.type, Math.max(p.w, p.d) * TILE]);
+  const keel = p.type === 'barge' ? boatDraft - 0.04 : 0;
+  stock.place(fabricatedModel(bp.id, variant, res, keel), root);
+  for (const pt of res.parts) attachment(bp, pt, root, kit, fog);
+  return true;
 }
 
-function getRing(inner: number, outer: number): Geo {
-  const key = `${inner.toFixed(3)}:${outer.toFixed(3)}`;
-  let g = RING_CACHE.get(key);
-  if (!g) {
-    g = ring(inner, outer, 20);
-    RING_CACHE.set(key, g);
-  }
-  return g;
-}
-
+/** Standalone blueprint previews and uninstanced decorative looks. */
 export function drawBlueprint(
   bp: PropBlueprint,
   b: Batch,
   p: Prop,
   fog?: FogSource[],
-  open?: (tx: number, tz: number) => boolean,
+  open?: (x: number, z: number) => boolean,
   kit?: LookKit,
-): boolean {
+) {
   if (!bp.types.includes(p.type)) return false;
-
   const { root, res } = assemble(bp, p, open, kit?.waterY);
-  const at = (m: pc.Mat4) => root.clone().mul(m);
-  for (const pt of res.parts) {
-    const [x, y, z] = pt.pos;
-    const [rx, ry, rz] = pt.rot;
-    const [sx, sy, sz] = pt.size;
-
-    switch (pt.kind) {
-      case 'box':
-        b.add(CUBE, pt.color, at(trs(x, y, z, rx, ry, rz, sx, sy, sz)), pt.outline, pt.outlineTh);
-        break;
-      case 'cyl':
-        b.add(CYL, pt.color, at(trs(x, y, z, rx, ry, rz, sx, sy, sz)), pt.outline, pt.outlineTh);
-        break;
-      case 'cone':
-        b.add(CONE, pt.color, at(trs(x, y, z, rx, ry, rz, sx, sy, sz)), pt.outline, pt.outlineTh);
-        break;
-      case 'sphere':
-        b.add(BALL, pt.color, at(trs(x, y, z, rx, ry, rz, sx, sy, sz)), pt.outline, pt.outlineTh);
-        break;
-      case 'dome':
-        b.add(DOME, pt.color, at(trs(x, y, z, rx, ry, rz, sx, sy, sz)), pt.outline, pt.outlineTh);
-        break;
-      case 'capsule':
-        b.add(
-          getCapsule(sx, sy),
-          pt.color,
-          at(trs(x, y, z, rx, ry, rz, 1, 1, 1)),
-          pt.outline,
-          pt.outlineTh,
-        );
-        break;
-      case 'prism':
-        b.add(PRISM, pt.color, at(trs(x, y, z, rx, ry, rz, sx, sy, sz)), pt.outline, pt.outlineTh);
-        break;
-      case 'bag':
-        b.add(BAG, pt.color, at(trs(x, y, z, rx, ry, rz, sx, sy, sz)), pt.outline, pt.outlineTh);
-        break;
-      case 'ring':
-        b.add(
-          getRing(sx, sz),
-          pt.color,
-          at(trs(x, y, z, rx, ry, rz, 1, 1, 1)),
-          pt.outline,
-          pt.outlineTh,
-        );
-        break;
-      case 'rod':
-        if (pt.from && pt.to)
-          b.add(CYL, pt.color, at(spanMat(pt.from, pt.to, pt.r ?? 0.03)), pt.outline, pt.outlineTh);
-        break;
-      case 'bar':
-        if (pt.from && pt.to)
-          b.add(
-            CUBE,
-            pt.color,
-            at(spanMat(pt.from, pt.to, pt.r ?? 0.04)),
-            pt.outline,
-            pt.outlineTh,
-          );
-        break;
-      case 'glow': {
-        const m = at(trs(x, y, z, rx, ry, rz, sx, sy, sz));
-        if (kit?.glow) kit.glow(CUBE, pt.color, m);
-        else b.add(CUBE, pt.color, m, 'none');
-        break;
-      }
-      default:
-        attachment(bp, pt, root, kit, fog);
-    }
-  }
+  b.raw(
+    make(fabricate(bp.id, res, true, p.type === 'barge' ? boatDraft - 0.04 : 0), undefined, root),
+  );
+  for (const pt of res.parts) attachment(bp, pt, root, kit, fog);
   return true;
 }

@@ -23,7 +23,7 @@ const amber = industrial(0xc58626),
   safety = industrial(0xd15821);
 const rope = weave(0x8a794e),
   rope2 = weave(0x766647);
-import { WATER_Y } from '../realism/foreshore';
+import { WATER_Y, waterLevelOf } from '../water-level';
 // All six hulls share a waterline at rest, below the painted boot stripe.
 export const boatDraft = 0.407;
 const draft = boatDraft - WATER_Y,
@@ -556,6 +556,13 @@ export function moor(a: Placement) {
   const i = wid > 4 ? (len > 20 ? 1 : 0) : len > 16 ? 2 : len > 14 ? 5 : len > 12 ? 4 : 3;
   a.yaw = p.rot ?? (p.w > p.d ? PI / 2 : 0);
   const paint = p.color ?? 0x4d4d4d;
-  furnish(a, shippingLane[i], i === 2 ? 0x284150 : mixPaint(paint, 0x534d47, 0.263), 0, 0, -draft);
+  furnish(
+    a,
+    shippingLane[i],
+    i === 2 ? 0x284150 : mixPaint(paint, 0x534d47, 0.263),
+    0,
+    0,
+    waterLevelOf(a.chapter) - boatDraft,
+  );
   return true;
 }

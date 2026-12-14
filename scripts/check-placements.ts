@@ -28,7 +28,7 @@ const feeds = new Map(looms.map((b) => ['form/' + b.id, b.parts[0].size]));
 let feederRuns = 0;
 const { setPiece } = await import('../client/src/blueprints/collection');
 const { boatDraft } = await import('../client/src/blueprints/keels');
-const { WATER_Y } = await import('../client/src/realism/foreshore');
+const { waterLevelOf } = await import('../client/src/water-level');
 const { railBase } = await import('../client/src/blueprints/bogie');
 const { onRails, railPlan } = await import('../client/src/blueprints/track');
 const { vehicle } = await import('../client/src/realism/vehicles');
@@ -127,10 +127,11 @@ for (const index of [...Array.from({ length: chapterCount() }, (_, k) => k), TES
     assert(!classic.shells.some((s) => s.kind === 'saloon'));
     if (def.id === 'ch6b') assert.equal(built.shells.filter((s) => s.kind === 'saloon').length, 1);
     else {
-      assert.equal(classic.shells.find((s) => s.kind === 'bus')?.route, undefined);
+      assert.equal(classic.shells.find((s) => s.kind === 'bus')?.route, '4');
       assert.equal(built.shells.find((s) => s.kind === 'bus')?.route, '4');
     }
   }
+  const WATER_Y = waterLevelOf(def.id);
   const rails = railPlan(def);
   const floorOf = (x: number, z: number, lv = 0) =>
     x < 0 || z < 0 || x >= W || z >= H ? F.NONE : def.floor[lv * WH + z * W + x];

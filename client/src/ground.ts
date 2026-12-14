@@ -43,7 +43,8 @@ const ATLAS_W = 1024;
 const FONT =
   '"Arial Narrow", "Helvetica Neue", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif';
 import { paper, type Page } from './realism/paper';
-import { inlet, WATER_Y } from './realism/foreshore';
+import { inlet } from './realism/foreshore';
+import { waterLevelOf } from './water-level';
 /** How far (m) water that reaches the map edge carries on past it, out into the fog. */
 const WATER_RUN = 260; // past any chapter's fog: water carved to a map's very edge is open sea to the horizon
 const FLOOR_BASE: Record<number, number> = {
@@ -145,6 +146,7 @@ export function buildGround(
 ): Ground {
   const { def, W, H, theme } = ctx,
     { levels, WH } = ctx.S;
+  const WATER_Y = waterLevelOf(def.id);
   const floorBase = floorColors(theme);
   const schemes = interiorFinishes(def);
   const halls = [...new Set(schemes.values())];
@@ -769,7 +771,7 @@ export function buildGround(
             bx = ax + T,
             bz = az + T;
           if (f === F.WATER) {
-            const beach = inlet(floorOf, x, z);
+            const beach = inlet(floorOf, x, z, WATER_Y);
             if (beach) beach(geo, water, (x + 0.5 - cx0) / cw, (z + 0.5 - cz0) / chh);
             else {
               const b = water.pos.length / 3;

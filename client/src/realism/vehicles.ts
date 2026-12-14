@@ -1,3 +1,4 @@
+import { parkingAngle } from '../blueprints/assembly';
 import { STOREY, TILE } from '../../../shared/constants';
 import { hash2, type Prop } from '../../../shared/level';
 import { BLUEPRINTS, resolveSkin } from '../blueprints';
@@ -47,17 +48,9 @@ const vans: Record<string, Commercial> = {
 // then preserve the small parking angles. The mirrors are the outboard
 // limit, so narrow just the track on skewed vehicles, keeping tyres round.
 function parked(p: Prop) {
-  const { PI, abs, round, min, max } = Math;
-  const axis = p.w > p.d ? PI * 0.5 : 0;
-  let requested = p.rot ?? axis;
-  if (p.w !== p.d && Math.abs(Math.cos(requested - axis)) < Math.SQRT1_2) requested += PI * 0.5;
-  const heading = p.w === p.d ? requested : axis + round((requested - axis) / PI) * PI;
-  const car = p.type === 'car',
-    van = p.type === 'van',
-    wide = min(p.w, p.d) > 2;
-  const cap = car ? 0.074 : van ? 0.028 : wide ? 0.18 : 0.04;
-  const skew = max(-cap, min(cap, requested - heading));
-  const yaw = heading + skew + (p.look === 'car_kit' || p.look === 'van_kit' ? 0 : PI);
+  const { yaw: angle, skew } = parkingAngle(p);
+  const yaw = angle + (p.look === 'car_kit' || p.look === 'van_kit' ? 0 : Math.PI);
+  const wide = Math.min(p.w, p.d) > 2;
   return trs(
     (p.x + p.w * 0.5) * TILE,
     (p.lv ?? 0) * STOREY,
@@ -65,7 +58,7 @@ function parked(p: Prop) {
     0,
     yaw,
     0,
-    1 - abs(skew) * (car ? 0.63 : van ? 1.88 : 0),
+    1 - Math.abs(skew) * (p.type === 'car' ? 0.63 : p.type === 'van' ? 1.88 : 0),
     1,
     wide ? 0.995 : 1,
   );

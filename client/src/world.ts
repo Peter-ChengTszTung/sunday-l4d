@@ -77,6 +77,7 @@ import { placementFor, surfaceModel } from './blueprints/surfaces';
 import { shade } from './blueprints/awning';
 import { mixPaint } from './realism/forge';
 import { setPiece } from './blueprints/collection';
+import { waterLevelOf } from './water-level';
 import {
   deck,
   pivotArm,
@@ -530,7 +531,8 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
   };
   /** What a prop's look may ask for besides its batch (proplooks.ts): a painted plate, a lamp that flashes. */
   const lookKit: LookKit = {
-    sign: (text, m, w, h, fg, bg) => sign(text, m, w, h, fg, bg),
+    sign,
+    waterY: waterLevelOf(def.id),
     blink: (x, y, z, size, color) => blinks.push({ x, y, z, size, color }),
     glow: (g, color, m) => glows.push(make(g, color, m)),
     halo: (x, y, z, size, color, k) =>
@@ -768,6 +770,8 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
     const at = (m: pc.Mat4, rot = ry) => trs(cx, (p.lv ?? 0) * STOREY, cz, 0, rot, 0).mul(m);
     const col = p.color;
     const place = placement(p);
+    place.kit = lookKit;
+    place.fog = fogSources;
     installation.accent(place);
     if (p.look === 'glass') {
       glass.pane(place);
@@ -786,7 +790,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
     const fog0 = fogSources.length;
     const claimed = setPiece(place);
     if (claimed) {
-      if (p.type === 'billboard') {
+      if (p.type === 'billboard' && p.look !== 'rooftop_billboard_kit') {
         const bw = len - 0.4,
           f = (m: pc.Mat4) => at(m, place.yaw);
         if (p.look === 'moonsign') {
