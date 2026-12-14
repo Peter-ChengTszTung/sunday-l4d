@@ -293,10 +293,13 @@ export function buildCull(
   {
     device,
     meshEntity,
+    prepass,
     PVS,
   }: {
     device: Pick<pc.GraphicsDevice, 'supportsMultiDraw'>;
     meshEntity: typeof createMesh;
+    /** Optional matching depth draw. Uses the exact same boxes and ranges. */
+    prepass?: (mat: pc.Material) => pc.Material | undefined;
     PVS: typeof ChapterTables;
   },
 ): WorldCull {
@@ -329,6 +332,7 @@ export function buildCull(
   const batches: Batch[] = [],
     slotMesh: pc.Mesh[] = [],
     slotMi: pc.MeshInstance[] = [],
+    slotDepth: (pc.MeshInstance | undefined)[] = [],
     extra: pc.Mesh[] = [];
   /** Per part: its range of the index buffer (indices), its boxes `pBox[p]..pBox[p + 1]`, its mesh. */
   const pBase: number[] = [],
@@ -366,18 +370,22 @@ export function buildCull(
       extra.push(m);
       ms.push(m);
     }
-    const mis = [
+    const drawSlots = (material: pc.Material) => [
       ...add(
         meshEntity(
           ms,
-          ms.map(() => mat),
+          ms.map(() => material),
         ),
       ).render!.meshInstances,
     ];
+    const mis = drawSlots(mat);
+    const depth = prepass?.(mat);
+    const early = depth && drawSlots(depth);
     for (let j = 0; j < n; j++) {
       slotMesh.push(ms[j]);
       slotMi.push(mis[j]);
-      if (j) mis[j].visible = false;
+      slotDepth.push(early?.[j]);
+      if (j) show(slotMi.length - 1, false);
     }
     return mis;
   }
@@ -1194,7 +1202,13 @@ export function buildCull(
     return dl;
   }
   /** MULTI: per slot, its multi-draw commands (room for one sub-draw per part of its mesh). */
-  let cmds: (pc.DrawCommands | undefined)[] = [];
+  const cmds: (pc.DrawCommands | undefined)[] = [],
+    earlyCmds: (pc.DrawCommands | undefined)[] = [];
+  function show(s: number, on: boolean) {
+    slotMi[s].visible = on;
+    const depth = slotDepth[s];
+    if (depth) depth.visible = on;
+  }
   /** The list in force, and per slot the last change that turned it on. */
   let current: DrawList | null = null,
     turn = 0,
@@ -1215,10 +1229,15 @@ export function buildCull(
       prim.count = cnt[i];
       if (MULTI) {
         const cmd = cmds[s]!,
+          early = earlyCmds[s],
           r0 = dl.runAt[i],
           r1 = dl.runAt[i + 1];
-        for (let r = r0; r < r1; r++) cmd.add(r - r0, dl.rCount[r], 1, dl.rBase[r]);
+        for (let r = r0; r < r1; r++) {
+          cmd.add(r - r0, dl.rCount[r], 1, dl.rBase[r]);
+          early?.add(r - r0, dl.rCount[r], 1, dl.rBase[r]);
+        }
         cmd.update(r1 - r0);
+        early?.update(r1 - r0);
       }
       bb.center.set(
         (box[o] + box[o + 3]) / 2,
@@ -1231,14 +1250,13 @@ export function buildCull(
         (box[o + 5] - box[o + 2]) / 2,
       );
       m.aabb = bb; // (tells its mesh instance the box changed)
-      slotMi[s].visible = true;
+      show(s, true);
     }
     // Off: what the list before had on and this one has not (at first: everything else).
     if (current) {
       const was = current.slot;
-      for (let i = 0; i < was.length; i++)
-        if (onAt[was[i]] !== turn) slotMi[was[i]].visible = false;
-    } else for (let s = 0; s < slotMi.length; s++) if (onAt[s] !== turn) slotMi[s].visible = false;
+      for (let i = 0; i < was.length; i++) if (onAt[was[i]] !== turn) show(was[i], false);
+    } else for (let s = 0; s < slotMi.length; s++) if (onAt[s] !== turn) show(s, false);
     current = dl;
   }
 
@@ -1447,7 +1465,10 @@ export function buildCull(
         }
     }
     if (MULTI)
-      for (const bt of batches) cmds[bt.slot] = slotMi[bt.slot].setMultiDraw(null, bt.p1 - bt.p0);
+      for (const bt of batches) {
+        cmds[bt.slot] = slotMi[bt.slot].setMultiDraw(null, bt.p1 - bt.p0);
+        earlyCmds[bt.slot] = slotDepth[bt.slot]?.setMultiDraw(null, bt.p1 - bt.p0);
+      }
     everything = drawList(vis);
     if (off) return;
     if (occl) {
@@ -1810,7 +1831,8 @@ export function buildCull(
       }
     },
     debugRanges(mi) {
-      const s = slotMi.indexOf(mi);
+      const colour = slotMi.indexOf(mi);
+      const s = colour >= 0 ? colour : slotDepth.indexOf(mi);
       if (s < 0) return null;
       const dl = current ?? everything,
         i = dl.slot.indexOf(s);

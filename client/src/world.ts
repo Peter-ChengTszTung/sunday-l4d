@@ -50,6 +50,7 @@ import {
   makeToon,
   makeUnlit,
   meshEntity,
+  structureDepth,
   canvasTexture,
   freeTexture,
   setTint,
@@ -316,7 +317,12 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
   };
   const { S, WH, floorOf, isWall, chunks } = worldGrid(L);
   const mirrorHouse = house(def, isWall);
-  const cull = buildCull(L, S, theme.fogFar, (e) => add(e), mesh, { device, meshEntity, PVS });
+  const cull = buildCull(L, S, theme.fogFar, (e) => add(e), mesh, {
+    device,
+    meshEntity,
+    prepass: structureDepth,
+    PVS,
+  });
   const ctx: Ctx = {
     L,
     def,

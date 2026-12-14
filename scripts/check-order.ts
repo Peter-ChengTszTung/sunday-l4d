@@ -237,26 +237,59 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     const scenery = new Map(
       now.filter((mi) => mi.material === gfx.sceneryMat).map((mi) => [mi.mesh, mi]),
     );
-    let pairsOfProps = 0;
+    let pairsOfProps = 0,
+      pairsOfShell = 0,
+      pairsOfFloor = 0;
+    const built = new Map(
+      now.filter((mi) => gfx.structureDepth(mi.material)).map((mi) => [mi.mesh, mi]),
+    );
     const hands = new Set(now.filter((mi) => mi.material === gfx.toonVM));
     for (const mi of now) {
       const { material: m, drawBucket } = mi;
+      const structure =
+        m === gfx.shellSurface || m === gfx.floorSurface || drawBucket === DRAW.STRUCTURE_DEPTH;
       const stock = m === gfx.scenerySurface || drawBucket === DRAW.SCENERY_DEPTH;
       const hand = m === gfx.handSurface || drawBucket === DRAW.VM_DEPTH;
-      if (!hand && !stock && m !== gfx.hordeSurface && drawBucket !== DRAW.HORDE_DEPTH) continue;
-      const depth = hand ? gfx.handSurface : stock ? gfx.scenerySurface : gfx.hordeSurface;
-      const colour = hand ? gfx.toonVM : stock ? gfx.sceneryMat : gfx.hordeToonMat;
+      if (
+        !structure &&
+        !hand &&
+        !stock &&
+        m !== gfx.hordeSurface &&
+        drawBucket !== DRAW.HORDE_DEPTH
+      )
+        continue;
+      const shell = m === gfx.shellSurface;
+      const depth = structure
+        ? shell
+          ? gfx.shellSurface
+          : gfx.floorSurface
+        : hand
+          ? gfx.handSurface
+          : stock
+            ? gfx.scenerySurface
+            : gfx.hordeSurface;
+      const colour = structure
+        ? shell
+          ? gfx.toonMat
+          : gfx.toonTexMat
+        : hand
+          ? gfx.toonVM
+          : stock
+            ? gfx.sceneryMat
+            : gfx.hordeToonMat;
       if (
         m !== depth ||
-        (hand
-          ? isWorld || drawBucket !== DRAW.VM_DEPTH || drawBucket <= DRAW.VM_SOLID
-          : stock
-            ? drawBucket !== DRAW.SCENERY_DEPTH ||
-              drawBucket >= DRAW.ITEM ||
-              drawBucket <= DRAW.SOLID
-            : drawBucket !== DRAW.HORDE_DEPTH ||
-              drawBucket <= DRAW.ITEM ||
-              drawBucket <= DRAW.HORDE) ||
+        (structure
+          ? !isWorld || drawBucket !== DRAW.STRUCTURE_DEPTH || drawBucket <= DRAW.HORDE_DEPTH
+          : hand
+            ? isWorld || drawBucket !== DRAW.VM_DEPTH || drawBucket <= DRAW.VM_SOLID
+            : stock
+              ? drawBucket !== DRAW.SCENERY_DEPTH ||
+                drawBucket >= DRAW.ITEM ||
+                drawBucket <= DRAW.SOLID
+              : drawBucket !== DRAW.HORDE_DEPTH ||
+                drawBucket <= DRAW.ITEM ||
+                drawBucket <= DRAW.HORDE) ||
         !m.depthWrite ||
         !m.depthTest ||
         !less(m) ||
@@ -271,6 +304,23 @@ for (let ch = 0; ch < chapterCount(); ch++) {
         shadows.has(mi)
       )
         fail('invalid early depth pass ' + cls(mi));
+      if (structure) {
+        const solid = built.get(mi.mesh);
+        if (
+          !solid ||
+          gfx.structureDepth(solid.material) !== m ||
+          mi.node.parent !== solid.node.parent ||
+          (solid.material as PC.ShaderMaterial).shaderDesc?.vertexGLSL !==
+            depth.shaderDesc?.vertexGLSL ||
+          solid.visible !== mi.visible ||
+          solid.cull !== mi.cull ||
+          solid.drawCommands?.get(null)?.count !== mi.drawCommands?.get(null)?.count
+        )
+          fail('unmatched structure depth pass ' + mi.node.name);
+        if (shell) pairsOfShell++;
+        else pairsOfFloor++;
+        built.delete(mi.mesh);
+      }
       if (hand) {
         const solid = [...hands].find((other) => other.mesh === mi.mesh && other.node === mi.node);
         if (!solid || solid.visible !== mi.visible || solid.cull !== mi.cull || shadows.has(solid))
@@ -294,6 +344,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
         pairsOfProps++;
       }
     }
+    if (isWorld && (!pairsOfFloor || !pairsOfShell)) fail('no depth pairs for walls or pavement');
     if (hands.size) fail('foreground meshes without a depth pair');
     if (isWorld && !pairsOfProps) fail('no scenery depth streams checked');
     // 3. who wins a colour tie, pair by pair
@@ -301,6 +352,8 @@ for (let ch = 0; ch < chapterCount(); ch++) {
       posNow = new Map(now.map((mi, i) => [mi, i]));
     /** Does the winner of a tie between two draws (or between two triangles of one) differ from before? */
     const changed = (a: MI, b: MI): boolean => {
+      if (a.drawBucket === DRAW.STRUCTURE_DEPTH || b.drawBucket === DRAW.STRUCTURE_DEPTH)
+        return false;
       if (a.material === gfx.handSurface || b.material === gfx.handSurface) return false;
       if (a.material === gfx.hordeSurface || b.material === gfx.hordeSurface) return false;
       if (a.material === gfx.scenerySurface || b.material === gfx.scenerySurface) return false;

@@ -15,6 +15,7 @@ import {
   drawAs,
   device,
   meshEntity,
+  structureDepth,
   toonTexMat,
   makeDecal,
   canvasTexture,
@@ -178,6 +179,12 @@ export function buildGround(
   const floorOf = (x: number, z: number) => ctx.floorOf(x, z, 0);
 
   const chunks: Chunk[] = [];
+  function floorMesh(geo: Geo) {
+    const m = ctx.mesh(geo);
+    const depth = structureDepth(toonTexMat);
+    if (depth) ctx.add(meshEntity(m, depth));
+    return ctx.add(meshEntity(m, toonTexMat)).render!.meshInstances[0];
+  }
   const waterBodies: pc.Mesh[] = [];
   ctx.chunks((cx0, cz0, cx1, cz1) => {
     let any = false;
@@ -352,7 +359,7 @@ export function buildGround(
     if (geo.idx.length) {
       const box = { x0: cx0, z0: cz0, x1: cx1, z1: cz1 };
       const rect = trim && hasWater ? paper(geo, box) : box;
-      const mi = ctx.add(meshEntity(ctx.mesh(geo), toonTexMat)).render!.meshInstances[0];
+      const mi = floorMesh(geo);
       mi.setParameter('uTex', whiteTex);
       chunks.push({
         mi,
@@ -447,7 +454,7 @@ export function buildGround(
           })(),
         };
       };
-      const mi = ctx.add(meshEntity(ctx.mesh(geo), toonTexMat)).render!.meshInstances[0];
+      const mi = floorMesh(geo);
       mi.setParameter('uTex', whiteTex);
       chunks.push({
         mi,

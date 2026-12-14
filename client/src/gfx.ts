@@ -90,6 +90,7 @@ export { rgb, type V3 };
  * bucket first, then the newer material, then the newer mesh (check with `npm run check:order`).
  *
  *   bucket      tie  what                                                             material
+ *   STRUCTURE_DEPTH 252 < biased depth of static walls, paving and ceilings          shellSurface / floorSurface
  *   HORDE_DEPTH 251 < crowd cover with a positive depth bias and no colour writes    hordeSurface
  *   ITEM   250  <=   guns in hands, pick-up models, mounted guns (ink in the mesh)    toonInkMat
  *   SCENERY_DEPTH 241 < biased depth of instanced, opaque scenery only                scenerySurface
@@ -137,6 +138,7 @@ export { rgb, type V3 };
  * Blended draws are sorted back to front by the engine and must stay on the default bucket.
  */
 export const DRAW = {
+  STRUCTURE_DEPTH: 252,
   HORDE_DEPTH: 251,
   ITEM: 250,
   SCENERY_DEPTH: 241,
@@ -515,9 +517,7 @@ export function makeToon(o: ToonOpts = {}): pc.ShaderMaterial {
   const m = new pc.ShaderMaterial({
     uniqueName: o.firstPerson ? 'FirstPerson' : o.guide ? 'SlidingLeaf' : uv ? 'ToonTex' : 'Toon',
     attributes: uv ? ATTR_UV : ATTR,
-    vertexGLSL:
-      (o.firstPerson ? 'invariant gl_Position;\n' : '') +
-      toonVS(uv, false, false, false, false, false, o.guide),
+    vertexGLSL: 'invariant gl_Position;\n' + toonVS(uv, false, false, false, false, false, o.guide),
     fragmentGLSL: (o.firstPerson ? '#define MATERIAL_HAND\n' : '') + toonFS(uv),
   });
   m.setParameter('uTint', [1, 1, 1]);
@@ -780,7 +780,7 @@ drawAs(DRAW.HORDE_INK, hordeInkMat);
 export const toonTexMat = new pc.ShaderMaterial({
   uniqueName: 'ToonTex',
   attributes: ATTR_UV,
-  vertexGLSL: toonVS(true),
+  vertexGLSL: 'invariant gl_Position;\n' + toonVS(true),
   fragmentGLSL: toonFS(true),
 });
 toonTexMat.setParameter('uTint', [1, 1, 1]);
@@ -809,7 +809,7 @@ export function makeDecal() {
 export const ceilMat = new pc.ShaderMaterial({
   uniqueName: 'ToonTex',
   attributes: ATTR_UV,
-  vertexGLSL: toonVS(true),
+  vertexGLSL: 'invariant gl_Position;\n' + toonVS(true),
   fragmentGLSL: toonFS(true),
 });
 ceilMat.setParameter('uTint', [1, 1, 1]);
@@ -817,6 +817,28 @@ ceilMat.setParameter('uFogOn', 1);
 ceilMat.setParameter('uCeil', 1);
 ceilMat.update();
 drawAs(DRAW.CEIL, ceilMat);
+
+// Use the original mesh (including all matching PVS sub-draws). World
+// floor and ceiling UVs only affect paint. Never depth-prime openings,
+// moving doors, cutouts, decals, smoke or other transparency.
+export const shellSurface = earlyDepth(
+  DRAW.STRUCTURE_DEPTH,
+  'ShellDepth',
+  ATTR,
+  toonMat.shaderDesc!.vertexGLSL!,
+);
+export const floorSurface = earlyDepth(
+  DRAW.STRUCTURE_DEPTH,
+  'FloorDepth',
+  ATTR_UV,
+  toonTexMat.shaderDesc!.vertexGLSL!,
+);
+const cover = flags.get('structureDepth') !== '0';
+export function structureDepth(mat: pc.Material) {
+  if (!cover) return;
+  if (mat === toonMat) return shellSurface;
+  if (mat === toonTexMat || mat === ceilMat) return floorSurface;
+}
 /** Shared flat (unlit, fogged) vertex-colour material and the double-sided ink used for beam strokes. */
 export const cityMat = drawAs(DRAW.PANE, cityMaterial());
 export const flatMat = drawAs(DRAW.PANE, makeUnlit({}));
