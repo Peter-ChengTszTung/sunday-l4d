@@ -107,6 +107,30 @@ Each label identifies an actual browser run in the local review directory. Local
 | Live changes            | TCCQ exercised 24 changes including down, rescue, treatment, equipment, both switches, the Pillow split and a 96-infected encounter. XYVA covered hazards, LMSX a wipe and restart, JGDB a rescue and T9YZ a chapter change.                                  |
 | Retirement              | `slate-steady` switched 36 times and forced a failed activation. All 37 observed retired scenes were collectable. Repeated late buffer counts stabilised per view. This finite test cannot exclude longer-term leaks.                                         |
 
+### Final squad results
+
+Four independent production browsers joined each room. The alternating room assigned Ivo and Ren to Classic and Mara and Nell to Realism. All participants in all three lineups observed the same 30 HP after revival, 86 HP after treatment, player 4 receiving pickup 13 and the boss splitting into entity IDs 4 and 5. In every case the starting and ending rosters kept one open socket, one WebGL context and one running audio context per client with no safety trip.
+
+| Four-player room                                                                       | Snapshots received per client | Other actions exercised                                                                                                               |
+| -------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| [3DVK · Classic / Realism / Classic / Realism](reviews/realism/squad-check/party.json) | 929–1,146                     | Movement, hits, push, reload, down, revive, treatment, pickup, split switches, boss split, pins, releases, acid, light and burst door |
+| [XSWZ · all Classic](reviews/realism/squad-classic/party.json)                         | 705–861                       | Same exercise                                                                                                                         |
+| [VVCD · all Realism](reviews/realism/squad-realism/party.json)                         | 1,366–1,643                   | Same exercise                                                                                                                         |
+
+[QTVE](reviews/realism/squad-enemies-qa/party.json) exercised all 24 infected types in both views, with 96 active rig checks across four clients. It compared 8,564 decoded entity records, including 4,472 compact ID-only updates and 15 additional entities summoned in play. The sampled streams agreed on IDs, state and changes. [ECHX](reviews/realism/rescue/party.json) covered bleed-out, spectator and rescue. [8HFY](reviews/realism/wipe/party.json) covered a safe room, wipe and restart.
+
+The production convoy in room [WYLS](reviews/realism/convoy/party.json) checked 4,179 vehicle positions. The four players travelled 466.7–474.7 m. Maximum position error stayed below 0.016 mm and the vehicle stopped 0.35 m from the blocking player. [HMKT](reviews/realism/yard/party.json) delivered the same noise and horde trigger to all four players. [7EKF](reviews/realism/ride/party.json) carried the two riders around the wheel while two clients watched. [3CLN](reviews/realism/freight/party.json) checked the manifolds, winch, loading and siding.
+
+[6RLC](reviews/realism/nightfall/party.json) followed 1 → 2 → 3 → 4 → 1, and [PJN8](reviews/realism/sunrise/party.json) followed 5A → 5B → 6A → 6B → 5A. At each boundary all four clients agreed on the destination and the complete reset message, including the new map state. IDs 1–4 stayed in the room. The campaign drivers jump to late objectives, play through the exit and wait for the last survivor. These runs verify the eight transitions. They do not constitute two uninterrupted campaign playthroughs.
+
+### Complete Chapter 1 route
+
+In [UZBW](reviews/realism/last-stop/passage.json) Mara used Classic and Ren used Realism. Both cleared all 24 objectives and reached Chapter 2 after 13 min 5 s. The [two event streams](reviews/realism/last-stop/observations.json) matched in order across 2,660 events, including four fuses, three checkpoints, 19 door events, 2,050 shots and 549 defeats. Both audio contexts remained active. Player IDs 1 and 2 were unchanged in the winning state and in the next map. The [travel log](reviews/realism/last-stop/travel.json) covers 2,335 and 2,353 metres and 32 paired observations. Neither client reported a warning at those stops.
+
+This route uses ordinary movement and interaction controls, with protected health and reduced random traffic between defences. There were no teleports or step jumps. The director ran during the three timed holds. The route checks traversal and agreement. The separate squad tests cover damage, death, rescue and checkpoint recovery.
+
+At the garage gate, [Mara](reviews/realism/last-stop/leg-03-defence-mara.png) and [Ren](reviews/realism/last-stop/leg-03-defence-ren.png) both saw 51 seconds remaining and a nearby refill prompt. Their [Classic](reviews/realism/last-stop/leg-onward-mara.png) and [Realism](reviews/realism/last-stop/leg-onward-ren.png) views after the shuttle show the next chapter.
+
 ### Switching under load
 
 The moving convoy exposed a small camera error. Reconstructing orientation from the world matrix could change the last decimal place of the quaternion. Both camera nodes attach to the same app root, so `9a83e48` transfers the local transform directly. The browser now compares the unrounded local and world positions, rotations, field of view and world matrix. After this change, rooms DPL7 and 9EZE passed eight switches each while escorting vehicles and transferring cargo. In 77J3 all four players changed their view while connected through combat, recovery, equipment changes, a split boss and a group of 96. The four clients completed 6, 8, 6 and 4 changes and returned to their original views.
@@ -137,6 +161,8 @@ All seven rooms entered with Classic, Realism, Classic and Realism in seat order
 | [E8C2 · moving convoy](reviews/realism/switch-convoy/party.json)                                |       8 |         3.35 s |  4.59 s |                                         2,841 |
 
 The measured interval runs from initiating a change to the end of scene replacement. The longest delay, 7.68 s during simultaneous checkpoint changes on one machine, is a reason to switch in cover when possible. The game continues during the loading overlay.
+
+The same 96 infected were present when [Ivo used Classic](reviews/realism/switch-battle/pack-ivo.png) and [Mara used Realism](reviews/realism/switch-battle/pack-mara.png), then when [Ivo used Realism](reviews/realism/switch-battle/pack-after-ivo.png) and [Mara used Classic](reviews/realism/switch-battle/pack-after-mara.png). Ivo retained 86 HP and Mara retained 100. Both kept 14 rounds loaded and 270 in reserve. Each view kept its own objective distance. These captures are a continuity check. Use the timed trials for FPS.
 
 ## M1 performance investigation
 
