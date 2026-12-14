@@ -6,6 +6,7 @@ import { WIDTH, HEIGHT, residue } from './meniscus';
 import { condition, runoff, impairment } from './distress';
 import { sceneSamples, shadows } from '../gfx';
 import { volume, integrate } from './veil';
+import { rayPlan } from '../render-options';
 import { tide } from './tide';
 import type { AdaptiveWorld } from './adaptive';
 
@@ -45,18 +46,20 @@ float rand(vec2 v){return fract(52.982*(fract(dot(v,vec2(.06711,.00583715)))));}
 const indirect = /* glsl */ `
 ${inputs}
 uniform highp sampler2D uWeather;
+uniform highp vec4 uRayPlan;
 ${tide}
 vec3 ssr(vec3 p,vec3 n,float jitter){
   vec3 d=reflect(normalize(p),n);
   float spacing=.095-.035*p.z;
   float low=spacing*.32, high=low;
+  spacing*=uRayPlan.z;
   vec2 at=uv;
   float gap=0.;
   bool hit=false;
-  for(int i=0;i<23;i++){
+  for(int i=0;i<int(uRayPlan.x);i++){
     low=high;
     high+=spacing*(.924+.098*jitter);
-    spacing*=1.145;
+    spacing*=uRayPlan.w;
     vec3 q=p+d*high;
     at=.5-.5*q.xy/(q.z*projection.xy);
     if(q.z>-.09||any(lessThan(at,vec2(.001)))||any(greaterThan(at,vec2(.999))))break;
@@ -67,7 +70,7 @@ vec3 ssr(vec3 p,vec3 n,float jitter){
     }
   }
   if(!hit)return vec3(0.);
-  for(int j=0;j<5;j++){
+  for(int j=0;j<int(uRayPlan.y);j++){
     float t=(low+high)*.5;
     vec3 q=p+d*t;
     at=.5-.5*q.xy/(q.z*projection.xy);
@@ -105,6 +108,10 @@ void main(void){
     rot=mat2(-.737369,.67549,-.67549,-.737369)*rot;
   }
   float ao=clamp(1.-occ*.187,.39,1.);
+  // The colour pass already provides sky, fixture and sun specular,
+  // including the moving tide normal. With SSR off, keep that result
+  // and the exact occlusion channel. Skip mask, ripples and ray work.
+  if(uRayPlan.x==0.){gl_FragColor=vec4(0.,0.,0.,ao);return;}
   float wet=1.-textureLod(scene,uv,0.).a;
   vec3 reflection=vec3(0.);
   vec3 wn=mat3(eyeWorld)*n;
@@ -430,6 +437,7 @@ export function installLens(
     health = d.scope.resolve('uCondition'),
     restraint = d.scope.resolve('uImpaired'),
     focus = d.scope.resolve('uTitle');
+  const ray = d.scope.resolve('uRayPlan');
   const glow = d.scope.resolve('glow'),
     peaks = d.scope.resolve('highlights'),
     ambient = d.scope.resolve('indirectMap');
@@ -471,6 +479,7 @@ export function installLens(
     depth.setValue(frame.depthBuffer);
     view.setValue(entity.getWorldTransform().data);
     if (local) return;
+    ray.setValue(rayPlan);
     reconstruction.setValue(frame.width < d.width || frame.height < d.height ? 1 : 0);
     focus.setValue(title);
     health.setValue(condition);

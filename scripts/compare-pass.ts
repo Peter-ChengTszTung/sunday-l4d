@@ -2,6 +2,7 @@
 // live sample. Hold only this browser's pose and camera, then alternate
 // variants in both directions. No changes to the game or room are saved.
 import assert from 'node:assert/strict';
+import { reflectionTrials, reflectProbe } from './reflect-probe';
 import { localFinishes } from './finish-probe';
 import type { Player } from './cooperative';
 
@@ -39,6 +40,7 @@ const install = `
     while(active.length)active.pop()();
  };
  ${localFinishes}
+ ${reflectProbe}
  const atlas=d.scope.resolve('uHerbarium').getValue();
  const change=trial=>{
     clean();
@@ -235,6 +237,8 @@ const install = `
           active.push(()=>{m.shaderDesc=desc;m.update()});
           m.shaderDesc={...current,uniqueName:current.uniqueName+mode,fragmentGLSL:code};m.update();
         }
+      }else if(mode.startsWith('ssr')){
+        probeSSR(mode);
       }else if(mode.startsWith('local')){
         specialise(mode);
       }else if(['noGrid','noTorch','noShadowReads','noHeat','noFog','noSun','noDirect','noCloud'].includes(mode)){
@@ -510,7 +514,7 @@ const install = `
  const animations=document.getAnimations().filter(a=>a.playState==='running');
  for(const a of animations)a.pause();
  q.experiment={image,trial,inventory,dispose(){
-    clean();reference=null;
+    clean();restoreSSR();reference=null;
     for(const a of animations)if(a.playState==='paused')a.play();
     engine.autoRender=auto;q.frozen=frozen;
     g.net.onMessage=network;
@@ -523,6 +527,7 @@ const install = `
  if(gpu)gpu.enabled=false;
  const value=name=>d.scope.resolve(name).getValue();
  return {lights:lightCameras.map(c=>c.entity.name),msaa:roots.map(r=>[r.width,r.height,r.samples]),materials:[...surfaces.values()].map(({desc})=>desc.uniqueName),
+   reflectionTrials,reflection:value('uRayPlan')?Array.from(value('uRayPlan')):null,
    lampGroups:{primary:value('uTorchOn'),partners:value('uMateCount'),bursts:value('uHeatCount'),grid:value('uLightCount'),day:value('uClimate')?.[0]},
    leafAniso:atlas?.anisotropy,actors:g.horde?.bodies??0,stockDepth:depthPass.length,combinedResolve:roots.every(r=>!r.autoResolve),
    cameraConstant:[...surfaces.values()].some(s=>s.constant),
@@ -542,6 +547,8 @@ export async function comparePass(p: Player, scene: string, options: string) {
           'heldKey',
           'heldPool',
           'heldBeam',
+          ...Object.keys(reflectionTrials),
+          'ssrOriginal',
           'localPartner',
           'localHand',
           'localStock',
@@ -609,6 +616,8 @@ export async function comparePass(p: Player, scene: string, options: string) {
         'return await q.experiment.image(' + JSON.stringify(view) + ')',
       );
       assert(image.lit > 1000, 'Black image or stale framebuffer');
+      if (id === 'ssrOriginal' || id === 'ssrHigh')
+        assert.equal(image.pixels, 0, 'Default SSR changed');
       if (id.startsWith('held')) assert.equal(image.pixels, 0, 'Depth comparison changed ' + id);
       images[id] = image;
       await p.shot(scene + '-' + id.replaceAll('+', '-'));

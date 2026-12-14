@@ -21,6 +21,8 @@ import {
   saveStats,
 } from './gfxsettings';
 import { t } from './i18n';
+import { advancedGraphics } from './graphics-controls';
+import { reflectionSettings } from './render-options';
 
 interface Panel {
   mode: HTMLSelectElement;
@@ -34,6 +36,7 @@ interface Panel {
   leaves: boolean;
   stats: HTMLInputElement;
   camera?: () => void;
+  advance?: () => void;
 }
 
 /**
@@ -120,7 +123,11 @@ export function initGraphicsUi(
             dh: device.height,
           })
         : t('Drawing {w} × {h} pixels', { w: device.width, h: device.height })) +
-      (qualityIsTemporary(mode) || pacing?.temporary ? ' · ' + t('Saved in this tab only.') : '');
+      (qualityIsTemporary(mode) ||
+      pacing?.temporary ||
+      (mode === 'realistic' && reflectionSettings.temporary)
+        ? ' · ' + t('Saved in this tab only.')
+        : '');
     for (const p of panels) {
       let opt = p.scale.querySelector<HTMLOptionElement>('option[data-custom]');
       if (custom) {
@@ -155,6 +162,7 @@ export function initGraphicsUi(
       p.button.textContent = leave ? t('RELOAD AND LEAVE') : t('RELOAD NOW');
       p.stats.checked = !!mini;
       p.camera?.();
+      p.advance?.();
     }
   };
   const pickMode = (value: string): void => {
@@ -282,6 +290,13 @@ export function initGraphicsUi(
       body.append(label);
       adaptive = toggle;
     }
+    const advance =
+      presentation === 'realistic'
+        ? advancedGraphics(body, id, (ok) => {
+            denied = !ok;
+            sync();
+          })
+        : undefined;
     const camera = 'cameraControls' in view ? view.cameraControls(body, sync) : undefined;
     body.append(statsLabel);
     if (aaUnsupported) body.append(el('p', 'gfxnote', t('This browser cannot smooth edges.')));
@@ -302,6 +317,7 @@ export function initGraphicsUi(
       leaves: !!leaves,
       stats: statsBox,
       camera,
+      advance,
     });
   }
 

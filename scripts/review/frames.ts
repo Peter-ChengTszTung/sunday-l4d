@@ -27,6 +27,9 @@ type Manifest = {
   timeline?: Host[];
 };
 type Summary = {
+  width?: number;
+  height?: number;
+  query?: string;
   tag: string;
   runs: number;
   scenes: string[];
@@ -103,6 +106,11 @@ for (const tag of tags) {
   const dir = join(root, 'runs', 'performance', tag);
   const summary = load<Summary>(join(dir, 'summary.json'));
   assert.equal(summary.tag, tag);
+  const { width = 1440, height = 810 } = summary;
+  assert(
+    (width === 1440 && height === 810) || (width === 1920 && height === 1080),
+    tag + ' unsupported dimensions',
+  );
   const builds = new Set<string>();
   const rigs = new Set<string>();
   const complete = new Set<string>();
@@ -136,7 +144,7 @@ for (const tag of tags) {
         summary.classic ? 'classic' : 'realistic',
       );
       for (const [w, h, id] of displays) {
-        assert(w === 1440 && h === 810 && id, name);
+        assert(w === width && h === height && id, name);
         rigs.add(file.initial.cpu + ' · ' + id);
       }
       assert(samples.length > 0, name);
@@ -173,13 +181,15 @@ for (const tag of tags) {
         const sizes = new Map<string, number>();
         if (!s.sizes) {
           assert(!scales && !s.intervalUs, 'Missing resolution history ' + hit);
-          assert.deepEqual(s.effective.minimum, [1440, 810]);
-          assert.deepEqual(s.effective.maximum, [1440, 810]);
-          sizes.set('1440×810', s.frames);
+          assert.deepEqual(s.effective.minimum, [width, height]);
+          assert.deepEqual(s.effective.maximum, [width, height]);
+          sizes.set(width + '×' + height, s.frames);
         }
         for (const [w, h, n] of s.sizes ?? []) {
-          assert(w <= 1440 && h <= 810 && w >= 960 && h >= 540 && n > 0);
-          if (!scales) assert(w === 1440 && h === 810);
+          assert(
+            w <= width && h <= height && w >= (width * 2) / 3 && h >= (height * 2) / 3 && n > 0,
+          );
+          if (!scales) assert(w === width && h === height);
           const size = w + '×' + h;
           sizes.set(size, (sizes.get(size) ?? 0) + n);
         }

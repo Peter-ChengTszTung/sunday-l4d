@@ -24,6 +24,18 @@ For a new item group, start with `Pickup.look` and `Pickup.group`. Two jobs can 
 
 For revives, the room sets `ANIM.REVIVE` and appends the accepted patient ID at `PlayerSnap[17]` only for a helper on that tick. Everyone else keeps the 17-field tuple. Use `RemoteState.patient` for the rig and progress bar, including when this browser is the patient. A host without the optional field uses the nearest downed fallback. Never infer that a player moved or respawned from the visibility of a PlayCanvas entity. Run `npm run check:revival` for competing claims, floors and older snapshots.
 
+### Status displays and boss feedback
+
+When a timer, prompt, feed item, radio cue or ranking changes, implement the decision in `hud-status.ts`. Both adapters use the same DOM IDs for common fields. Provide a callback in each HUD for differences like an SVG check mark or a Classic glyph. Treat incoming arrays as read-only. Sorting a snapshot for display used to reorder the caller's player list.
+
+For a new boss signal, extend the exhaustive dispatch in `boss-cues.ts`. Pass the semantic reaction to both particle and rig implementations. The compatibility suite records calls with and without a live actor. Restore a matching event code to a saved replay when checking a visual change. The HUD cases in `scripts/status-review.ts` stage identical inputs during a live chapter, including the warning boundary, switch progress, results and input immutability. The production settings review compares all twelve states across both skins in both languages.
+
+### Moving objects and timed cues
+
+For a new timed step, use the objective's pickup or position to resolve its host in `cue-anchor.ts`. Match the physical role, floor and door ID where available. For example, a float follows the door the step opens. The closest bus can be a wreck. A ride can come directly from a step in the Testing Room.
+
+`step-cues.ts` owns activation, clocks, resynchronisation and sound triggers. Bind each art style in its own `setpieces.ts`. Mount a moving light under the corresponding piece so that it follows position, rotation and visibility. Use the same seat transform from `wheel-clock.ts` for the player and the window. The Testing Room support in `wheel-stand.ts` leaves the open floor clear. Run `npm run check:wheel` after changing seat spacing or track timing.
+
 ## Adding content
 
 1. Append stable identifiers and rows to the existing shared registries. Keep the chapter index, entity ID and tuple indices stable. Define behaviour once. For a special or boss implement its host contract, state machine, flags, shared auxiliary data and event mapping. For a pickup or weapon use the shared inventory, input and combat path. Record contact IDs on accepted actions. Optional cosmetic tails stay backwards compatible.
@@ -71,6 +83,9 @@ NODE_ENV=production ALLOW_DEBUG=1 ALLOW_TESTROOM=1 PORT=3191 node --import tsx s
 export PORT=3191
 npm run review:realism -- four --party=all --release --width=1024 --dpr=1
 npm run review:realism -- freight --party=freight --release --width=1088 --dpr=1
+npm run review:realism -- convoy --party=convoy --release --width=1008 --dpr=1
+npm run review:realism -- ride --party=ride --release --width=1008 --dpr=1
+npm run review:realism -- yard --party=yard --release --width=1008 --dpr=1
 npm run review:realism -- cast-ai --party=enemies --release --width=944 --dpr=1
 npm run review:realism -- four-c --party=all --lineup=classic --release --width=1024 --dpr=1
 npm run review:realism -- four-r --party=all --lineup=realism --release --width=1024 --dpr=1
@@ -97,17 +112,41 @@ npm run review:realism -- alarms-classic --classic --views=front,0,64.8,1.48,44.
 
 ### Resolution and performance
 
+Both modes call `fitWindow` in `viewport.ts`. PlayCanvas measures the CSS rectangle before the client updates. Reuse that rectangle for waypoint projection and resizing, especially after writing the HUD. A synchronous read of the canvas size during render can force layout once per frame. The device applies the chosen cap and device pixel ratio. The settings group exercises a DPI change at constant window size, a portrait monitor and a return to the original display without reconnecting.
+
 Realism starts at fixed quality. **Adaptive world resolution (60 FPS)** is optional in Graphics. You can toggle it during play. Its local preference (`chibi.realism.adaptive`, `60` or `0`) survives a change of renderer. A browser without durable storage shows the tab-only notice. The settings panel shows the effective world and display dimensions. The existing pixel cap and edge smoothing controls still apply.
 
 - `realism/world-scale.ts` measures intervals in the display loop. It ignores hidden-tab gaps and the worst interval of each window. Repeated misses reduce scale, while sustained recovery permits a one-step increase. A failed probe doubles the next wait up to 32 seconds. Exercise jitter, overload and recovery with `npm run check:adaptive`.
 - `realism/adaptive.ts` binds only to the live world camera. The controller can scale the colour, depth and dependent post-processing targets from full size down to two thirds per axis (960 × 540 on a 1440 × 810 display). Smaller canvases have a floor based on their actual dimensions. Keep the original projection aspect and allow the device to render the first-person layer at the full selected display size. DOM text stays at browser resolution. A scale change never adjusts the field of view, world LOD cutoffs, entity population, inputs, network events or any room clock.
 - The level and model viewers use fixed-size targets. The test-only `?adaptive=60` override selects the controller at startup. Disabling it restores full attachments immediately. Keep fixed and adaptive results in separate folders and read the actual per-frame target sequences. The final resolution alone can hide a resize in the middle of an encounter.
 
+### Reflection quality
+
+The independent Screen-Space Reflections (SSR) control is under Advanced graphics in both Realism settings panels. High preserves the original 23 marching and 5 refinement steps. Off uses the surface shader’s sky, sun and local fixture response, including moving water normals. The contact pass returns after the ambient occlusion calculation. It skips the wet mask, ripple lookup and both ray loops.
+
+| Preset | March | Refine |
+| ------ | ----: | -----: |
+| Off    |     0 |      0 |
+| Low    |     8 |      2 |
+| Medium |    16 |      3 |
+| High   |    23 |      5 |
+| Ultra  |    32 |      8 |
+| Custom |  4–32 |    1–8 |
+
+`reflections.ts` produces a four-float plan. For _N_ intervals, the growth ratio is 1.145 raised to the power 23/_N_. Scale the first interval by the ratio’s increment divided by 0.145. The total march distance and starting offset then match High, even for the jittered rays. Reducing the samples can miss thin objects. Refinement bisects a candidate crossing without changing ray length.
+
+Run `npm run check:reflections` for all step pairs. Use a fixed camera to compare the actual framebuffer, then benchmark moving gameplay independently. The live control test verifies numeric values, descriptions, storage and socket continuity. The original control uses the same shader with the original literal loop bounds. Screenshots include the HUD, while pixel equality is measured on the WebGL canvas.
+
 ### Frame measurements
 
 Use the same production setup as the team suite. Close any other test browsers and let builds, bakes and other GPU work finish first. Give each set a fresh label. Check the true rendering device, recorded attachments, visible counts and incoming snapshots before interpreting FPS.
 
 ```sh
+npm run review:performance -- native --1080p --query=ssr=off --cases=wave,maps,close,party,skirmish --runs=3 --monitor
+npm run review:performance -- reflected --1080p --query=ssr=high --cases=wave,maps,close,party,skirmish --runs=3 --monitor
+npm run review:performance -- twelve --1080p '--query=ssr=custom&march=12&refine=4' --cases=ch1 --runs=3
+npm run review:realism -- diner --release --width=1920 --height=1080 --dpr=1 --bench=0 --explore --hold=indoor --memory --pair-cost=ssrOriginal,ssrHigh,ssrOff,ssrLow,ssrMedium,ssrUltra,ssrCustom
+npm run review:realism -- reflected-controls --release --reflections --lang=zh-hant --width=1440 --height=810 --dpr=1
 npm run review:performance -- landing --cases=wave,maps,close,party,skirmish,stress --runs=3
 npm run review:performance -- paced --adaptive --cases=wave,maps,close,party,skirmish --runs=3
 npm run review:performance -- sharp --classic --cases=wave,maps --runs=3
@@ -116,11 +155,19 @@ npm run review:performance -- endurance --cases=laps,close --seconds=180 --runs=
 npm run review:frames -- landing paced sharp endurance
 npm run review:realism -- cost --bench=5 --release --memory --width=1440 --costs
 npm run review:realism -- play --bench=5 --release --memory --width=1440 --play-costs
-npm run review:realism -- size --bench=0 --release --memory --width=1440 --resize=exercise
+npm run review:realism -- hud --status --lang=en --release --width=1440 --height=810 --dpr=1
+npm run review:realism -- hud-c --status --classic --lang=zh-hant --release --width=1440 --height=810 --dpr=1
+npm run review:realism -- window --viewport --release --width=1440 --height=810 --dpr=1
+npm run review:realism -- window-c --viewport --classic --release --width=1440 --height=810 --dpr=1
+npm run review:realism -- size --bench=5 --release --memory --width=1440 --height=810 --dpr=1 --resize=check
+npm run review:realism -- pressure --bench=5 --release --memory --width=1920 --height=1080 --dpr=1 --resize=exercise
 npm run review:realism -- held --bench=5 --release --memory --width=1440 --isolate
 npm run review:realism -- ranks --encounter=formation --release --width=1440
 npm run review:realism -- cabin --bench=3 --explore --hold=indoor --pair-cost=depth,world,resolve --release --memory
 npm run review:realism -- dense --bench=5 --soak=6 --isolate --release --memory
+npm run review:realism -- cabin-light --bench=3 --explore --hold=indoor --pair-cost=noGrid,noTorch,noShadowReads --release --width=1440 --memory
+npm run review:realism -- fabric --party=skirmish --pair-cost=localAll,localActor,localPartner --release --width=1440 --memory
+npm run review:realism -- peers --party=skirmish --peer-costs --release --width=1440 --dpr=1
 npm run review:realism -- trace-squad --party=skirmish --play-costs --release --memory --dpr=1
 npm run review:realism -- held-boss --party=performance --width=1440 --release --memory --isolate
 npm run review:realism -- held-squad --party=skirmish --width=1440 --release --memory --pair-cost=partners,beam
@@ -130,6 +177,10 @@ npm run review:realism -- tiles --bench=3 --explore --hold=indoor --pair-cost=fu
 - `wave` follows the original 5B arrival, walk, 96-infected surge, contact and crowd. `maps` loads each listed chapter and pans inside and outside. A chapter ID selects just that route. `road` traverses and turns. `laps` revisits both ends twelve times, verifying the resource census after warm-up.
 - `close` follows and replenishes 96 live infected while firing. Report living, visible and nearby counts separately. Drawn bodies include falling actors. A long run resets the start of each leg to stay in the same clear lane.
 - `party` uses four Chromium profiles in one room against a wave and a boss. Peers continue to send input and receive snapshots. Only the monitored browser draws during each measured interval. `skirmish` keeps replenishing a group of twenty opponents for 15 seconds. `stress` keeps all four drawing on one GPU. Its frame rates describe a shared machine.
+- The primary M1 baseline is native 1920 × 1080 with Sharp filtering, 4× MSAA, default lighting, materials, fog, shadows and AO, adaptive off and SSR off. Use `--1080p --query=ssr=off`. The 1440 × 810 series remains the historical comparison. Keep adaptive and software-rendered results separate. The scoring script checks every size bin and the active march plan for configured SSR runs.
+- `--peer-costs=audio` adds Chromium audio trace timings by thread and event. Durations include child events. Compare thread CPU time to elapsed time and avoid adding nested events together.
+- `--peer-costs` records per-client process counters, simulation updates, rendered frames, audio node creation and snapshot cadence. Keep these diagnostic trials separate from scored runs.
+- `--pair-cost=noGrid,noTorch,noShadowReads` bounds lighting costs by rendering incomplete controls. `localAll` measures specialisation for the exact surface tags visible in a frozen frame. Neither diagnostic is suitable for normal gameplay. Recheck each candidate with complete lighting, moving actors, the full material catalogue and no instrumentation.
 - `--costs` instruments uploads, compiles, passes and CPU samples. `--play-costs` starts sampling after the first warm-up. `--isolate` alternates full renders with one omitted draw group on a held pose. Its drained blocks help distinguish GPU costs from queue latency. ANGLE on M1 has reported elapsed queries longer than the entire synchronised block. Check them against wall time and keep suspect readings labelled as raw driver data. Never add marginal differences or pool these diagnostics with normal gameplay.
 - Use `formation` to inspect silhouettes, shading and crowd overlap. `--resize=exercise` tests attachment lifetimes and projection, with repeated fixed and adaptive frames from a single pose. It requires a scene heavy enough to cause an actual resize.
 - A squad diagnostic holds the measured view after combat while the peers keep receiving snapshots. Compare against the matching renderer on the same device. Record the number of nearby teammates in view. `fullPlanes` restores the full material shader. `partners` toggles a teammate depth pass and `beam` toggles skipping the unlit part of a flashlight cone.

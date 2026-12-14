@@ -16,6 +16,7 @@ import {
 import { createHash } from 'node:crypto';
 import { cpus, freemem, loadavg, platform, totalmem } from 'node:os';
 import { join } from 'node:path';
+import { reflections, reflectionPlan } from '../../client/src/reflections';
 import { CHAPTERS } from '../../shared/chapters';
 import type { Sample } from '../live-benchmark';
 import { releasePath, root } from './files';
@@ -28,7 +29,7 @@ const opt = (key: string, alt: string) =>
   flags.find((x) => x.startsWith('--' + key + '='))?.slice(key.length + 3) ?? alt;
 for (const flag of flags)
   assert(
-    /^--(classic|adaptive|resume|read|software|monitor|(?:cases|runs|seconds|query|bundle)=.+)$/.test(
+    /^--(classic|1080p|adaptive|resume|read|software|monitor|(?:cases|runs|seconds|query|bundle)=.+)$/.test(
       flag,
     ),
     flag,
@@ -37,14 +38,25 @@ const classic = flags.includes('--classic'),
   adaptive = flags.includes('--adaptive');
 const runs = Number(opt('runs', '3'));
 const seconds = Number(opt('seconds', '10'));
-const width = 1440,
-  height = 810;
+const hd = flags.includes('--1080p');
+const width = hd ? 1920 : 1440,
+  height = hd ? 1080 : 810;
 assert(Number.isInteger(runs) && runs >= 1 && runs <= 99);
 assert(Number.isInteger(seconds) && seconds >= 6 && seconds <= 3600);
 assert(!(classic && adaptive));
 const query = opt('query', '');
 const params = new URLSearchParams(query);
 if (adaptive) params.set('adaptive', '60');
+const requestedSSR = params.get('ssr');
+const expectedSSR = reflections(
+  requestedSSR,
+  +(params.get('march') ?? 23),
+  +(params.get('refine') ?? 5),
+);
+if (requestedSSR) {
+  assert(!classic);
+  assert.equal(requestedSSR, expectedSSR.preset, 'Invalid reflection preset');
+}
 const output = join(root, 'runs', 'performance', tag);
 mkdirSync(output, { recursive: true });
 const read = flags.includes('--read');
@@ -196,6 +208,9 @@ const aggregate = () => {
   });
   save(join(output, 'summary.json'), {
     tag,
+    width,
+    height,
+    query: params.toString(),
     classic,
     adaptive,
     runs,
@@ -287,7 +302,15 @@ for (let i = 1; i <= runs; i++)
     }
     if (startup.displays) {
       assert.equal(startup.displays.length, displays.length);
-      for (const d of startup.displays) {
+      for (const [i, d] of startup.displays.entries()) {
+        if (requestedSSR || d.ssr?.length) {
+          const style = party ? startup.lineup[i] : startup.presentation;
+          assert.deepEqual(
+            d.ssr,
+            style === 'classic' ? [] : [...reflectionPlan(expectedSSR)],
+            name + ' SSR drift, client ' + (i + 1),
+          );
+        }
         assert.equal(d.cap, 2, name + ' requires Sharp');
         assert.equal(d.dpr, 1, name + ' device scale drift');
         if (!flags.includes('--software')) assert.equal(d.samples, 4, name + ' MSAA drift');
@@ -319,7 +342,9 @@ for (let i = 1; i <= runs; i++)
           s.frames,
         );
         assert(s.effective.maximum[0] <= width && s.effective.maximum[1] <= height);
-        assert(s.effective.minimum[0] >= 960 && s.effective.minimum[1] >= 540);
+        assert(
+          s.effective.minimum[0] >= (width * 2) / 3 && s.effective.minimum[1] >= (height * 2) / 3,
+        );
       }
       const key = scene + '/' + s.name;
       if (!groups.has(key)) groups.set(key, []);

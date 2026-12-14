@@ -1,0 +1,60 @@
+.gfxbody .display-advanced {
+  grid-column: 1 / -1;
+  min-width: 0;
+  border-block: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+}
+.gfxbody .display-advanced > summary {
+  padding-block: 0.82em;
+  cursor: pointer;
+  font-weight: 700;
+}
+.gfxbody .display-advanced > div {
+  display: grid;
+  gap: 1.05em;
+  padding-block: 0.25em 1.2em;
+}
+.gfxbody .display-row {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.32em 0.7em;
+}
+.gfxbody .display-row label {
+  margin: 0;
+  cursor: pointer;
+}
+.gfxbody .display-row small,
+.gfxbody .display-row select,
+.gfxbody .display-row input {
+  grid-column: 1/-1;
+}
+.gfxbody .display-row small {
+  font-size: max(13px, 0.8em);
+  line-height: 1.4;
+  opacity: 0.8;
+}
+.gfxbody .display-range output {
+  min-width: 2.3em;
+  padding-block: 0.08em;
+  text-align: center;
+  border-radius: 0.2em;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold, currentColor);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.gfxbody .display-range input[type='range'] {
+  width: 100%;
+  accent-color: var(--gold, #c15515);
+  min-height: 36px;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.gfxbody .display-range:has(:disabled) {
+  opacity: 0.64;
+}
+.gfxbody .display-advanced :focus-visible {
+  outline: 2px solid var(--gold, currentColor);
+  outline-offset: 2px;
+}

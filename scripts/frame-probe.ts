@@ -2,6 +2,7 @@
 // preset. Read the device and loaded atlas after the first world draw.
 export const displaySettings = `({
    cap:d.maxPixelRatio,dpr:devicePixelRatio,
+   ssr:Array.from(d.scope.resolve('uRayPlan').getValue()??[]),
    samples:g.camera.camera.renderTarget?.samples??d.samples,
    maxAnisotropy:d.maxAnisotropy,
    foliage:d.scope.resolve('uHerbarium').getValue()?.anisotropy??null

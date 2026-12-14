@@ -324,6 +324,10 @@ try {
     );
     await finishProfile?.();
     writeFileSync(join(dir, 'benchmark.json'), JSON.stringify(data, null, 2) + '\n');
+  } else if (args.includes('--reflections')) {
+    const { reflectionUi } = await import('./reflection-ui');
+    const data = await reflectionUi(page, url, capture, opt('lang', 'en'));
+    writeFileSync(join(dir, 'reflections.json'), JSON.stringify(data, null, 2) + '\n');
   } else if (args.includes('--viewport')) {
     const { viewport } = await import('./viewport');
     const data = await viewport(
