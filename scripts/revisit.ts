@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { ZTYPES } from '../shared/constants';
 import type { CdpPage } from './cdp';
 import { Player } from './cooperative';
+import { frameProbe } from './frame-probe';
+import { sample as measure, type Sample } from './live-benchmark';
 import { compareResources, type Resources } from './resource-probe';
 
 export interface Visit {
@@ -25,10 +27,11 @@ export async function revisit(
   url: string,
   capture: ConstructorParameters<typeof Player>[2],
   count: number,
+  query = '',
 ) {
   assert(Number.isInteger(count) && count >= 4 && count <= 12);
   const p = new Player(page, 'Coast', capture);
-  await p.start(url, 'calm&god', '', 5);
+  await p.start(url, 'calm&god&' + query, '', 5);
   await p.until('g.world.culled().mode!=="loading"', 'visibility data');
   await p.call(`
     await frames(24);
@@ -49,16 +52,22 @@ export async function revisit(
     Object.assign(m,{x:412,z:92,gy:0,y:0,jy:0,yaw:-Math.PI/2,pitch:0});
     await frames(36);
   `);
-  const snapshots: Visit[] = [];
-  for (let pass = 1; pass <= count; pass++) {
-    for (const forward of [true, false]) {
-      await p.call("g.keys.add('KeyW')");
-      try {
-        await p.until(forward ? 'm.x>=445' : 'm.x<=412', 'road traversal', 18000);
-      } finally {
-        await p.call("g.keys.delete('KeyW')");
-      }
-      await p.call(`
+  await p.call(frameProbe(false));
+  const startup =
+    await p.call(`const d=engine.graphicsDevice,gl=d.gl,ext=gl.getExtension('WEBGL_debug_renderer_info');
+    return {screen:[d.width,d.height],renderer:ext&&gl.getParameter(ext.UNMASKED_RENDERER_WEBGL),
+     chapter:g.level.def.id,presentation:g.presentation}`);
+  const samples: Sample[] = [];
+  async function drive() {
+    try {
+      for (const forward of [true, false]) {
+        await p.call("g.keys.add('KeyW')");
+        try {
+          await p.until(forward ? 'm.x>=445' : 'm.x<=412', 'road traversal', 18000);
+        } finally {
+          await p.call("g.keys.delete('KeyW')");
+        }
+        await p.call(`
         await frames(5);
         for(let j=1;j<=36;j++){
           m.yaw=${forward ? '-' : ''}Math.PI/2*(1-j/18);
@@ -66,7 +75,17 @@ export async function revisit(
         }
         await frames(18);
      `);
+      }
+    } finally {
+      await p.call('q.inLap=false');
     }
+  }
+  const snapshots: Visit[] = [];
+  for (let pass = 1; pass <= count; pass++) {
+    await p.call('q.inLap=true');
+    const [lap] = await Promise.all([measure(p, 'lap-' + pass, 0, 0, '', '', 0, true), drive()]);
+    assert(lap.frames > 100 && lap.snapshots > 100, 'incomplete return');
+    samples.push(lap);
     const sample = await p.call<Visit>(`
      const a=engine.stats.audio;
      // A live room can introduce a previously unseen enemy look between
@@ -131,4 +150,5 @@ export async function revisit(
   }
   const base = nonActorResources(snapshots[1]);
   for (const item of snapshots.slice(2)) compareResources(base, nonActorResources(item));
+  return { startup, samples };
 }

@@ -24,6 +24,7 @@ export class Party {
   constructor(
     readonly dir: string,
     readonly modes: Style[],
+    readonly caps = quality,
   ) {}
   log(key: string, data: unknown) {
     this.report[key] = data;
@@ -112,8 +113,8 @@ export class Party {
       assert.equal(r.room, this.room);
       assert.equal(r.style, real ? 'realistic' : 'classic');
       assert.equal(r.selection, this.modes[i]);
-      assert.equal(r.cap, +quality[i]);
-      assert.equal(r.quality, quality[i]);
+      assert.equal(r.cap, +this.caps[i]);
+      assert.equal(r.quality, this.caps[i]);
       assert.equal(r.sockets, 1);
       assert.equal(r.gl, 1);
       assert.equal(r.audio, 1, labels[i] + ' duplicate AudioContext');
@@ -177,6 +178,7 @@ export async function party(
   dpr: number,
   legs: number,
   lineup: string,
+  hardware: boolean,
 ) {
   const full = stage === 'capacity';
   const size = full ? MAX_PLAYERS : 4;
@@ -192,14 +194,15 @@ export async function party(
       lineup === 'realism' || (lineup === 'mixed' && (full ? i % 4 === 2 : i % 2 === 1));
     return enhanced ? 'realistic' : 'classic';
   });
-  const group = new Party(dir, modes);
+  const timing = stage === 'performance' || stage === 'stress';
+  const group = new Party(dir, modes, timing ? modes.map(() => '1') : quality);
   group.log('lineup', modes);
   const opened: CdpPage[] = [];
   try {
     const clients = [host];
     // Make sure every successfully opened browser is closed on an assertion.
     for (let i = 1; i < size; i++) {
-      const page = await launchChromium(width, height, true);
+      const page = await launchChromium(width, height, hardware);
       opened.push(page);
       clients.push(page);
     }
@@ -208,13 +211,14 @@ export async function party(
       const capKey = real ? 'chibi.realism.scale' : 'chibi.scale';
       if (i) await page.init(inspect);
       await page.init(`localStorage.setItem('chibi.presentation','${real ? 'realistic' : 'classic'}');
-     ${i === 1 ? "localStorage.removeItem('" + capKey + "')" : "localStorage.setItem('" + capKey + "','" + quality[i] + "')"};
+     ${i === 1 && !timing ? "localStorage.removeItem('" + capKey + "')" : "localStorage.setItem('" + capKey + "','" + group.caps[i] + "')"};
      ${observe}`);
       await page.device(width, height, dpr);
       group.team.push(new Player(page, labels[i], capture));
     }
-    const map =
-      stage === 'checkpoint'
+    const map = timing
+      ? 5
+      : stage === 'checkpoint'
         ? 0
         : stage === 'campaign'
           ? chapter
@@ -244,7 +248,8 @@ export async function party(
         [...group.ids].sort((a, b) => a - b),
         'join order',
       );
-    if (stage === 'checkpoint') await (await import('./crossing')).checkpoint(group);
+    if (timing) await (await import('./squad-benchmark')).measureSquad(group, stage === 'stress');
+    else if (stage === 'checkpoint') await (await import('./crossing')).checkpoint(group);
     else if (stage === 'casualty') await casualty(group);
     else if (stage === 'campaign')
       await (await import('./crossing')).crossing(group, chapter, legs);

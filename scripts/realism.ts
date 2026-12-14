@@ -45,7 +45,10 @@ const original = args.includes('--checkpoint');
 const reference = args.includes('--reference');
 const geometryControl = args.includes('--geometry-control');
 if (geometryControl)
-  assert(reference && !opt('query'), 'Use --geometry-control with --reference only');
+  assert(
+    (reference || (paintClock && args.includes('--classic'))) && !opt('query'),
+    'Use --geometry-control with the archived viewer or the Classic paint control',
+  );
 if (reference)
   assert(
     !args.includes('--release') && !args.includes('--classic') && !original,
@@ -233,6 +236,7 @@ try {
       Number(opt('dpr', '1.5')),
       Number(opt('legs', '1')),
       opt('lineup', 'mixed'),
+      !args.includes('--software'),
     );
   } else if (opt('restore')) {
     const { recover } = await import('./recover');
@@ -246,7 +250,8 @@ try {
     writeFileSync(join(dir, 'restore.json'), JSON.stringify(result, null, 2) + '\n');
   } else if (opt('revisit')) {
     const { revisit } = await import('./revisit');
-    await revisit(page, url, capture, Number(opt('revisit')));
+    const data = await revisit(page, url, capture, Number(opt('revisit')), opt('query'));
+    writeFileSync(join(dir, 'benchmark.json'), JSON.stringify(data, null, 2) + '\n');
   } else if (opt('profile')) {
     const { profileStart } = await import('./profile-start');
     await profileStart(page, url, Number(opt('profile')), dir, opt('query'));
@@ -272,6 +277,7 @@ try {
       costs,
       args.includes('--isolate'),
       args.includes('--explore'),
+      Number(opt('soak', '0')),
     );
     if (cpu && allocations) {
       const { breakdown } = await import('./profile-start');

@@ -57,7 +57,7 @@ export function commands(task: string, only: string[] = []) {
       page('realistic-final', '--compare=before', '--repeat');
       add('compare', 'review:compare');
       page('paint-reference', '--reference', '--geometry-control', '--repeat', '--paint-clock');
-      page('paint-sharp', '--classic', '--repeat', '--paint-clock');
+      page('paint-sharp', '--classic', '--geometry-control', '--repeat', '--paint-clock');
       add(
         'paint-compare',
         'review:compare',

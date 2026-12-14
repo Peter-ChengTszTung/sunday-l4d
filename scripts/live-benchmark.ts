@@ -57,7 +57,26 @@ export interface Sample {
   cull: string;
   voices?: number;
 }
-export async function sample(p: Player, name: string, n: number, skip: number, cmd = '', end = '') {
+export async function sample(
+  p: Player,
+  name: string,
+  n: number,
+  skip: number,
+  cmd = '',
+  end = '',
+  durationMs = 0,
+  lap = false,
+) {
+  assert.equal(
+    Number(n > 0) + Number(durationMs > 0) + Number(lap),
+    1,
+    'Choose frames, duration or a road lap',
+  );
+  const finished = lap
+    ? '!q.inLap'
+    : durationMs > 0
+      ? `now-began>=${durationMs}`
+      : `data.interval.length>=${n}`;
   const v = await p.call<Sample>(`
     const device=g.app.graphicsDevice, gpu=device.gpuProfiler, prev=gpu?.enabled;
     const probe=window.frameProbe;
@@ -114,6 +133,12 @@ export async function sample(p: Player, name: string, n: number, skip: number, c
             emit('closest',min);
             emit('interior',+(min<.227));
           }
+          if(${durationMs > 0}){
+            let close=0;
+            for(const z of g.zeds.values())
+              if((z.x-m.x)**2+(z.z-m.z)**2<100)close++;
+            emit('withinTen',close);
+          }
           emit('population',g.zeds.size);emit('bodies',g.horde?.bodies||0);emit('clipped',g.horde?.clipped??0);
           emit('far',g.horde?.far||0);emit('middle',g.horde?.middle||0);emit('hordeTris',g.horde?.tris);
           emit('casterTris',g.horde?.casters??g.horde?.tris);
@@ -123,7 +148,7 @@ export async function sample(p: Player, name: string, n: number, skip: number, c
             emit('gpu',gpu.frameTime);
             for(const [pass,time] of gpu.passTimings??[])if(pass!=='GpuFrame')emit('pass/'+pass,time);
           }
-          if(data.interval.length>=${n}){g.app.off('frameend',record);ok();}
+          if(${finished}){g.app.off('frameend',record);ok();}
         };
         g.app.on('frameend',record);
       });
@@ -196,6 +221,7 @@ export async function benchmark(
   costs = false,
   isolate = false,
   field = false,
+  pressure = 0,
 ) {
   const p = new Player(page, 'Rain', capture);
   await p.start(url, 'calm&god&' + query, '', chapter);
@@ -258,6 +284,12 @@ export async function benchmark(
   await log(await sample(p, 'arrival', 120, 32));
   const initial = await memory();
   const marginal: Record<string, unknown> = {};
+  if (pressure) {
+    assert(chapter === 5 && !field && !isolate, 'Use --soak=SECONDS on --bench=5 separately');
+    const { closeQuarters } = await import('./crowd-benchmark');
+    await closeQuarters(p, pressure, log);
+    return { startup, initial, final: await memory(), samples };
+  }
   if (isolate) {
     assert(!costs && !field && mode === 'realistic', 'Run --isolate separately');
     const { passCost } = await import('./pass-cost');

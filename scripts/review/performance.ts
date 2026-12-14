@@ -1,0 +1,247 @@
+// Serial production trials. One fresh Chromium profile per run, no parallel
+// builds / comparison work. Keep frame distributions and raw per-run samples
+// alongside medians instead of pooling measurements from different scenes.
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpus, freemem, loadavg, platform, totalmem } from 'node:os';
+import { join } from 'node:path';
+import { CHAPTERS } from '../../shared/chapters';
+import type { Sample } from '../live-benchmark';
+import { root } from './files';
+
+const [tag, ...flags] = process.argv.slice(2);
+assert(tag && /^[\w-]+$/.test(tag), 'Name this set of trials');
+const opt = (key: string, alt: string) =>
+  flags.find((x) => x.startsWith('--' + key + '='))?.slice(key.length + 3) ?? alt;
+for (const flag of flags)
+  assert(
+    /^--(classic|adaptive|resume|read|software|(?:cases|runs|seconds|query)=.+)$/.test(flag),
+    flag,
+  );
+const classic = flags.includes('--classic'),
+  adaptive = flags.includes('--adaptive');
+const runs = Number(opt('runs', '3'));
+const seconds = Number(opt('seconds', '10'));
+const width = 1440,
+  height = 810;
+assert(Number.isInteger(runs) && runs >= 1 && runs <= 99);
+assert(Number.isInteger(seconds) && seconds >= 6 && seconds <= 3600);
+assert(!(classic && adaptive));
+const query = opt('query', '');
+const params = new URLSearchParams(query);
+if (adaptive) params.set('adaptive', '60');
+const output = join(root, 'runs', 'performance', tag);
+mkdirSync(output, { recursive: true });
+const read = flags.includes('--read');
+const options = new Map<string, string[]>([
+  ['wave', ['--bench=5']],
+  ['road', ['--bench=5', '--travel']],
+  ['laps', ['--revisit=12']],
+  ['close', ['--bench=5', '--soak=' + seconds]],
+  ['party', ['--party=performance']],
+  ['stress', ['--party=stress']],
+]);
+for (const { id, index } of CHAPTERS) options.set(id, ['--bench=' + index, '--explore']);
+const scenes = opt('cases', 'wave,maps,close,party,stress')
+  .split(',')
+  .flatMap((k) => (k === 'maps' ? CHAPTERS.map((c) => c.id) : [k]));
+assert.equal(new Set(scenes).size, scenes.length);
+for (const k of scenes) assert(options.has(k), 'Unknown scenario ' + k);
+const build = read
+  ? ''
+  : createHash('sha256').update(readFileSync('dist/index.html')).digest('hex');
+const json = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
+const save = (path: string, value: unknown) =>
+  writeFileSync(path, JSON.stringify(value, null, 2) + '\n');
+const host = () => {
+  const mac = platform() === 'darwin';
+  // Only aggregate counters. Do not save device identifiers or process lists.
+  const gpu = mac
+    ? (spawnSync('ioreg', ['-r', '-d', '1', '-c', 'AGXAccelerator'], { encoding: 'utf8' }).stdout ??
+      '')
+    : '';
+  const snapshot = mac ? (spawnSync('vm_stat', [], { encoding: 'utf8' }).stdout ?? '') : '';
+  const thermal = mac
+    ? (spawnSync('pmset', ['-g', 'therm'], { encoding: 'utf8' }).stdout ?? '')
+    : '';
+  return {
+    utc: new Date().toISOString(),
+    cpu: cpus()[0]?.model,
+    ram: totalmem(),
+    free: freemem(),
+    load: loadavg(),
+    gpu: Object.fromEntries(
+      [
+        ...gpu.matchAll(
+          /"(Device Utilization %|Renderer Utilization %|Tiler Utilization %|In use system memory|Alloc system memory)"=(\d+)/g,
+        ),
+      ].map((m) => [m[1], +m[2]]),
+    ),
+    thermal: thermal.trim(),
+    pressure: Object.fromEntries(
+      [...snapshot.matchAll(/^(Swapins|Swapouts|Pages occupied by compressor):\s+(\d+)/gm)].map(
+        (m) => [m[1], +m[2]],
+      ),
+    ),
+  };
+};
+const commit = read ? '' : execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+type Row = Record<string, number>;
+const groups = new Map<string, Row[]>();
+const metric = (s: Sample): Row => {
+  const d = s.data;
+  const mb = 1024 ** 2;
+  return {
+    fps: s.fps,
+    low1: s.low1,
+    median: d.interval.median,
+    p95: d.interval.p95,
+    p99: d.interval.p99,
+    cpu: d.cpu.mean,
+    cpu95: d.cpu.p95,
+    render: d.render.mean,
+    update: d.update.mean,
+    rawGpu: d.gpu?.mean ?? NaN,
+    draws: d.draws.mean,
+    triangles: d.primitives.mean,
+    materials: d.materials?.mean ?? NaN,
+    shaderChanges: d.shaderChanges?.mean ?? NaN,
+    live: d.population.median,
+    drawn: d.bodies.median,
+    peak: d.bodies.peak,
+    heapMB: s.memory!.usedSize / mb,
+    backingMB: s.memory!.backingStorageSize / mb,
+    vramMB: d.vram.peak / mb,
+    width: d.width.mean,
+    height: d.height.mean,
+    minWidth: s.effective.minimum[0],
+    minHeight: s.effective.minimum[1],
+    maxWidth: s.effective.maximum[0],
+    maxHeight: s.effective.maximum[1],
+    frames: s.frames,
+    seconds: s.ms / 1000,
+    over25: s.over25,
+    over50: s.over50,
+    snapshots: s.snapshots,
+  };
+};
+const median = (values: number[]) => {
+  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b),
+    mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+};
+const aggregate = () => {
+  const rows = [...groups].map(([label, items]) => {
+    const summary = Object.fromEntries(
+      Object.keys(items[0]).map((key) => [key, +median(items.map((row) => row[key])).toFixed(3)]),
+    );
+    return {
+      label,
+      trials: items.length,
+      minFPS: +Math.min(...items.map((i) => i.fps)).toFixed(2),
+      maxFPS: +Math.max(...items.map((i) => i.fps)).toFixed(2),
+      ...summary,
+    };
+  });
+  save(join(output, 'summary.json'), {
+    tag,
+    classic,
+    adaptive,
+    runs,
+    scenes,
+    rows,
+    trials: Object.fromEntries(groups),
+  });
+  writeFileSync(
+    join(output, 'summary.csv'),
+    [Object.keys(rows[0]), ...rows.map((r) => Object.values(r))]
+      .map((row) => row.join(','))
+      .join('\n') + '\n',
+  );
+};
+for (let i = 1; i <= runs; i++)
+  for (const scene of scenes) {
+    const name = tag + '-' + scene + '-' + i;
+    const dir = join(root, name);
+    const file = join(dir, 'benchmark.json');
+    const manifest = join(output, name + '.json');
+    const party = scene === 'party' || scene === 'stress';
+    const flagsForRun = [
+      ...options.get(scene)!,
+      '--release',
+      '--width=' + width,
+      '--height=' + height,
+      '--dpr=1',
+      '--memory',
+      ...(flags.includes('--software') ? ['--software'] : []),
+      ...(classic ? [party ? '--lineup=classic' : '--classic'] : []),
+      ...(params.size ? ['--query=' + params] : []),
+    ];
+    if (
+      read ||
+      (flags.includes('--resume') && existsSync(manifest) && json(manifest).status === 0)
+    ) {
+      const entry = json(manifest);
+      assert.equal(entry.status, 0, name);
+      assert.deepEqual(entry.flags, flagsForRun, name + ' flags differ');
+      if (!read) assert.equal(entry.build, build, 'Resume only on the same build');
+    } else {
+      assert(
+        !existsSync(file) || flags.includes('--resume'),
+        'Choose a new tag or use --read / --resume',
+      );
+      const initial = host();
+      console.log(initial.utc, 'running', name);
+      const fd = openSync(join(output, name + '.log'), 'w');
+      const run = spawnSync(
+        process.execPath,
+        ['--import', 'tsx', 'scripts/realism.ts', name, ...flagsForRun],
+        { stdio: ['ignore', fd, fd] },
+      );
+      closeSync(fd);
+      save(manifest, {
+        flags: flagsForRun,
+        build,
+        commit,
+        initial,
+        final: host(),
+        status: run.status,
+      });
+      assert.equal(run.status, 0, 'Inspect ' + join(output, name + '.log'));
+    }
+    const { startup, samples } = json(file);
+    const displays = party ? startup.screens : [[...startup.screen, startup.renderer]];
+    for (const [w, h, gpu] of displays) {
+      assert(w === width && h === height && gpu, 'Wrong viewport or missing GPU');
+      assert.equal(
+        /swiftshader|llvmpipe|software/i.test(gpu),
+        flags.includes('--software'),
+        'Check renderer ' + gpu,
+      );
+    }
+    const who = party ? startup.lineup[1] : startup.presentation;
+    assert.equal(who, classic ? 'classic' : 'realistic');
+    if (party) assert.equal(startup.concurrentRenderers, scene === 'stress' ? 4 : 1);
+    const scores = [];
+    for (const s of samples as Sample[]) {
+      assert(
+        s.snapshots > 0 && s.cull === 'baked' && s.frames > 0 && Number.isFinite(s.fps),
+        name + ' invalid ' + s.name,
+      );
+      if (!adaptive) {
+        assert.deepEqual(s.effective.minimum, [width, height]);
+        assert.deepEqual(s.effective.maximum, [width, height]);
+      }
+      const key = scene + '/' + s.name;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(metric(s));
+      scores.push(s.name + ' ' + s.fps.toFixed(2));
+    }
+    console.log(name, scores.join(', '));
+    aggregate();
+  }
+for (const [name, list] of groups)
+  assert.equal(list.length, runs, 'Missing measurements for ' + name);
+console.log('Saved', output);

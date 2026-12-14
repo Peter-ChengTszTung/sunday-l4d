@@ -1,0 +1,125 @@
+// Four production clients, each with its own input, update, rig and socket.
+// Keep GPU contention on this machine separate from the single-view score.
+// Both runs drive the same game. The server is never told which to measure.
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { writeFileSync } from 'node:fs';
+import { WEAPONS, ZT } from '../shared/constants';
+import type { Party } from './party';
+import { sample, type Sample } from './live-benchmark';
+import { frameProbe } from './frame-probe';
+
+export async function measureSquad(group: Party, stress: boolean) {
+  assert.equal(group.team.length, 4);
+  const clients = group.team;
+  const monitor = 1; // first Realism client in the alternating lineup
+  const observer = clients[monitor];
+  const samples: Sample[] = [];
+  const setup = {
+    room: group.room,
+    ids: group.ids,
+    lineup: group.modes,
+    monitor: observer.label,
+    concurrentRenderers: stress ? 4 : 1,
+    screens: await group.all((p) =>
+      p.call(`const d=engine.graphicsDevice;
+       const ext=d.gl.getExtension('WEBGL_debug_renderer_info');
+       return [d.width,d.height,ext&&d.gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)]`),
+    ),
+  };
+  group.log('setup', setup);
+  await group.all((p, i) =>
+    stress || i === monitor ? p.call(frameProbe(false)) : Promise.resolve(),
+  );
+  const gun = WEAPONS.findIndex((w) => w.id === 'smg');
+  assert(gun >= 0);
+  const reset = async () => {
+    await group.all((p) => p.call('q.events.length=0;g.mouse.left=false'));
+    await clients[0].call('g.jump(17)');
+    await group.wait("g.state().step===17&&q.events.some(e=>e[0]==='tp'&&e[1]===m.id)", 'apron');
+    await group.frames(8);
+    await group.all((p, i) => {
+      const [x, z] = [
+        [429, 89.5],
+        [425, 92],
+        [430, 93.7],
+        [427.7, 95.1],
+      ][i];
+      return p.call(`Object.assign(m,{x:${x},z:${z},gy:0,y:0,jy:0,yaw:-Math.PI/2,pitch:0,vx:0,vz:0});
+        g.give(${gun}); await frames(30)`);
+    });
+    await group.wait(
+      'g.mates.size===3&&g.zeds.size===0&&g.world.culled().mode==="baked"',
+      'warm road',
+    );
+    await group.frames(48);
+  };
+  for (const scene of ['squad', 'boss']) {
+    await reset();
+    const boss = scene === 'boss';
+    const baseline = await group.all((p) => p.call<number>('q.events.length=0;return q.snaps'));
+    // Suspend just the three extra rasterizers for the one-view trial.
+    // PlayCanvas still advances their controllers and receives game state.
+    if (!stress) await group.all((p, i) => p.call(`engine.autoRender=${i === monitor}`));
+    try {
+      await clients[0].call(
+        boss
+          ? `g.spawn(${ZT.BELL},441,92)`
+          : `for(let row=0;row<5;row++)
+             for(let col=0;col<4;col++)g.spawn(0,441+1.21*row,90.2+col*1.22);`,
+      );
+      await group.wait(
+        boss ? `[...g.zeds.values()].some(z=>z.type===${ZT.BELL})` : 'g.zeds.size>=20',
+        'server wave',
+      );
+      await group.frames(6);
+      await group.all((p, i) =>
+        p.call(`
+        const start=performance.now();
+        q.play=()=>{
+          const sec=(performance.now()-start)*.001;
+          const dx=Math.max(4,441-m.x-sec*1.4);
+          m.yaw=-Math.PI/2+Math.atan2(m.z-92,dx)+Math.sin(2*sec+${i})*.055;
+          m.pitch=${boss ? 0.045 : -0.008};
+          g.mouse.left=(sec+${i}*.31)%1.7 < ${boss ? 0.22 : 0.61};
+          if(sec<1)g.keys.add('KeyW');else g.keys.delete('KeyW');
+        };
+        engine.on('update',q.play);`),
+      );
+      const results = await Promise.all(
+        clients.map((p, i) =>
+          stress || i === monitor ? sample(p, scene, stress ? 120 : 300, 10) : null,
+        ),
+      );
+      const focus = results[monitor]!;
+      samples.push(focus);
+      group.log(scene + '-timing', results);
+      assert(focus.data.population.peak >= (boss ? 1 : 12));
+      assert(focus.events.shot > 0 && focus.snapshots > 0, 'live fire and snapshots');
+      assert.equal(focus.cull, 'baked');
+    } finally {
+      await group.all((p) =>
+        p.call(`if(q.play)engine.off('update',q.play);
+        g.mouse.left=false;g.keys.delete('KeyW');engine.autoRender=true;`),
+      );
+    }
+    const peers = await group.all((p, i) =>
+      p.call<{ shots: number[]; snaps: number; bosses: number[] }>(
+        `return {shots:[...new Set(q.events.filter(e=>e[0]==='shot').map(e=>e[1]))].sort(),
+         snaps:q.snaps-${baseline[i]},bosses:q.events.filter(e=>e[0]==='boss').map(e=>e[2])}`,
+      ),
+    );
+    group.log(scene + '-members', peers);
+    for (const peer of peers) {
+      assert(peer.snaps >= 8);
+      assert.deepEqual(peer.shots, [...group.ids].sort());
+      if (boss) assert(peer.bosses.length > 0);
+    }
+    await group.frames(5);
+    await group.capture(scene);
+    writeFileSync(
+      join(group.dir, 'benchmark.json'),
+      JSON.stringify({ startup: setup, samples }, null, 2) + '\n',
+    );
+  }
+}

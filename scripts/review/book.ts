@@ -66,8 +66,7 @@ for (const { index, id, title, subtitle } of CHAPTERS) {
       assert(diff.rms < 1, 'Large raw comparison difference at ' + key);
       for (const { dir, frames } of controls) {
         const f = frames[key];
-        if (dir === 'paint-reference')
-          assert.equal(f.geometryControl, primary[key].geometryControl);
+        assert.equal(f.geometryControl, primary[key].geometryControl);
         assert(f.paintClock && f.identical, 'Repeat the control at ' + key);
         assert.deepEqual(f.pose, a.pose, dir + '/' + key);
         assert.equal(f.info.width, a.width);
