@@ -265,7 +265,7 @@ export function house(def: ChapterDef, wall: (x: number, z: number, lv: number) 
   const surface = glassMaterial();
   surface.setParameter('uPlate0', whiteTex);
   surface.setParameter('uPlate1', whiteTex);
-  const cancelWarmup = warmEffect(surface);
+  const cancelWarmup = warmEffect(surface, true);
   return {
     get layer() {
       return live?.layer;

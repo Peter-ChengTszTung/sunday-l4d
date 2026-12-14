@@ -1373,10 +1373,39 @@ export function inkBox(
 // ------------------------------------------------------------ shader prewarm
 // Disabled effects have no mesh instances in the live layers during load.
 // Queue their actual materials when the owning factory constructs them.
-const pendingEffects = new Set<pc.ShaderMaterial>();
-export function warmEffect(material: pc.ShaderMaterial) {
-  pendingEffects.add(material);
+const pendingEffects = new Map<pc.ShaderMaterial, boolean>();
+export function warmEffect(material: pc.ShaderMaterial, reflectsWorld = false) {
+  pendingEffects.set(material, reflectsWorld);
   return () => pendingEffects.delete(material);
+}
+
+// The material program can already be linked while the Metal backend
+// still needs a pipeline for the mirror's single-sample colour and depth
+// formats. Exercise that combination with only the degenerate warm-up
+// triangles. Keep both full mirror targets lazy until a pane is visible.
+function primeMirrorPipelines(draws: pc.MeshInstance[]) {
+  const colour = new pc.Texture(device, {
+    name: 'Mirror warm-up',
+    width: 8,
+    height: 8,
+    format: pc.PIXELFORMAT_RGBA8,
+    mipmaps: false,
+  });
+  const target = new pc.RenderTarget({ colorBuffer: colour, depth: true, stencil: false });
+  const layer = new pc.Layer({ name: 'Mirror warm-up' });
+  const layers = app.scene.layers;
+  layers.push(layer);
+  layer.addMeshInstances(draws, true);
+  const e = new pc.Entity('prewarm-reflection');
+  e.addComponent('camera', { priority: -3, layers: [layer.id], renderTarget: target });
+  app.root.addChild(e);
+  return () => {
+    e.destroy();
+    layer.removeMeshInstances(draws, true);
+    layers.remove(layer);
+    target.destroy();
+    colour.destroy();
+  };
 }
 
 /**
@@ -1427,8 +1456,9 @@ export function prewarmShaders(): void {
     mk(makeUnlitInst(1)),
     mk(makeUnlitInst(1, true)),
     mk(makeOutline(0.02)),
-    ...pendingEffects,
+    ...pendingEffects.keys(),
   ];
+  const reflections = [...pendingEffects.values()].some(Boolean) && renderer.sceneSamples > 1;
   pendingEffects.clear();
   for (const layer of app.scene.layers.layerList)
     for (const mi of layer.meshInstances) if (mi.material) mats.push(mi.material);
@@ -1444,13 +1474,16 @@ export function prewarmShaders(): void {
   const vbs = new Map<pc.VertexFormat, pc.VertexBuffer>();
   const parts = new Float32Array(SURVIVOR_PARTS * 12);
   const meshInstances: pc.MeshInstance[] = [];
+  const single: pc.MeshInstance[] = [];
   for (const m of mats) {
     if (!(m instanceof pc.ShaderMaterial) || !m.shaderDesc) continue;
     const attrs = m.shaderDesc.attributes ?? {},
       format = 'aN0' in attrs ? HORDE_FORMAT : 'aI0' in attrs ? INST_FORMAT : null;
     const key = `${m.shaderDesc.uniqueName}|${format ? 'i' : ''}|${m.definesKey}`;
-    if (warmed.has(key)) continue;
+    const mirror = reflections && !warmed.has('mirror/' + key);
+    if (warmed.has(key) && !mirror) continue;
     warmed.add(key);
+    if (mirror) warmed.add('mirror/' + key);
     const mi = new pc.MeshInstance(mesh, m);
     mi.cull = false;
     mi.setParameter('uParts[0]', parts);
@@ -1466,6 +1499,7 @@ export function prewarmShaders(): void {
       mi.instancingCount = 1;
     }
     meshInstances.push(mi);
+    if (mirror) single.push(mi);
   }
   if (!meshInstances.length) {
     mesh.destroy();
@@ -1486,10 +1520,12 @@ export function prewarmShaders(): void {
   const layer = app.scene.layers.getLayerById(CAST)!;
   const casters = meshInstances.filter((mi) => mi.material === hordeToonMat);
   if (casters.length) layer.addMeshInstances(casters, true);
+  const retire = single.length ? primeMirrorPipelines(single) : undefined;
   let frames = 0;
   const done = (): void => {
     if (++frames < 2) return;
     app.off('frameend', done);
+    retire?.();
     if (casters.length) layer.removeMeshInstances(casters, true);
     e.destroy();
     mesh.destroy();
