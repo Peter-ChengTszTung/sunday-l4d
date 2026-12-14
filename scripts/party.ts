@@ -498,12 +498,17 @@ async function boss(g: Party) {
 // Line up the other players in front of a Realistic observer and turn
 // the camera to put the same heads under the opening chapter briefing.
 async function plates(group: Party) {
-  const [host, , observer] = group.team;
+  const [host, observer] = group.team;
+  assert.equal(
+    await observer.call('return g.presentation'),
+    'realistic',
+    'Nameplate test requires Realism',
+  );
   await host.call("await t.clear('all');await t.freeze(true)");
   await group.teleport([
     [29.1, 29, Math.PI],
-    [29.1, 26, Math.PI],
     [29, 33, 0, -0.03],
+    [29.1, 26, Math.PI],
     [29.1, 23, Math.PI],
   ]);
   async function check(key: string, briefing: boolean) {

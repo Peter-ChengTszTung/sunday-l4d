@@ -215,6 +215,8 @@ export function commands(task: string, only: string[] = []) {
         );
       break;
     case 'settings':
+      page('console-classic', '--front=console', '--classic', '--release', '--width=1280');
+      page('console-realism', '--front=console', '--release', '--width=1280');
       page('coast-real', '--revisit=5', '--release', '--width=1280');
       page('coast-sharp', '--revisit=5', '--release', '--width=1280', '--classic');
       page('aftermath', '--encounter=aftermath', '--release', '--width=1152');

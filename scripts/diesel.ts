@@ -188,7 +188,7 @@ export async function diesel(g: Party, record: boolean) {
     await Promise.all([look(ren, 301, 69, -0.037, 819), look(mara, 301, 69, -0.062, 843)]);
     await wait(1234);
   };
-  if (record) await film(g.dir, [mara, ren], perform);
+  if (record) await film(g.dir, [ren, mara], perform);
   else
     await perform(async (name) => {
       console.log('Checkpoint', name);

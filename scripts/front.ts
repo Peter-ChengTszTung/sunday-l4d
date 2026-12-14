@@ -39,12 +39,12 @@ export async function front(
     await capture('title-' + ch, await pose());
   }
 
-  if (mode !== 'panels' && mode !== 'practice') return;
+  if (mode !== 'panels' && mode !== 'practice' && mode !== 'console') return;
   const click = async (selector: string) => {
     await page.click(selector);
     await next(4);
   };
-  if (mode === 'practice') {
+  if (mode === 'practice' || mode === 'console') {
     await page.focus();
     await page.eval(
       `(()=>{const stats=document.querySelector('[name=gfxstats]');if(stats.checked)stats.click()})()`,
@@ -66,44 +66,47 @@ export async function front(
       if(!document.body.classList.contains('touch')&&document.pointerLockElement?.id!=='game')throw Error('No pointer lock');
     })()`);
     };
-    await click('#range');
-    await waitFor('#rangepanel:not([hidden]) [data-stat=score]');
-    await resume();
-    await capture('range', await pose());
-    if (await page.eval("document.body.classList.contains('touch')")) {
-      const p = await page.eval<{ x: number; y: number }>(
-        `(()=>{const b=document.getElementById('tfire').getBoundingClientRect();return {x:b.x+b.width*.5,y:b.y+b.height*.5}})()`,
-      );
-      await page.touch('touchStart', [p]);
-      await next(28);
-      await page.touch('touchEnd');
-    } else {
-      const [x, y] = await page.eval<number[]>('[innerWidth*.5,innerHeight*.5]');
-      await page.press(x, y, true);
-      await next(18);
-      await page.press(x, y, false);
-    }
-    await next(90);
-    await capture('result', await pose());
-    await page.eval('document.exitPointerLock()');
-    await next(10);
-    if (await page.eval("document.getElementById('pause').hidden")) {
-      if (await page.eval("document.body.classList.contains('touch')")) await click('#tpause');
-      else {
-        await page.key('Escape', true);
-        await page.key('Escape', false);
+    if (mode === 'practice') {
+      await click('#range');
+      await waitFor('#rangepanel:not([hidden]) [data-stat=score]');
+      await resume();
+      await capture('range', await pose());
+      if (await page.eval("document.body.classList.contains('touch')")) {
+        const p = await page.eval<{ x: number; y: number }>(
+          `(()=>{const b=document.getElementById('tfire').getBoundingClientRect();return {x:b.x+b.width*.5,y:b.y+b.height*.5}})()`,
+        );
+        await page.touch('touchStart', [p]);
+        await next(28);
+        await page.touch('touchEnd');
+      } else {
+        const [x, y] = await page.eval<number[]>('[innerWidth*.5,innerHeight*.5]');
+        await page.press(x, y, true);
+        await next(18);
+        await page.press(x, y, false);
       }
-    }
-    await waitFor('#pause:not([hidden]) #practice:not([hidden]) [data-stat=score]');
-    await page.eval(`(()=>{
+      await next(90);
+      await capture('result', await pose());
+      await page.eval('document.exitPointerLock()');
+      await next(10);
+      if (await page.eval("document.getElementById('pause').hidden")) {
+        if (await page.eval("document.body.classList.contains('touch')")) await click('#tpause');
+        else {
+          await page.key('Escape', true);
+          await page.key('Escape', false);
+        }
+      }
+      await waitFor('#pause:not([hidden]) #practice:not([hidden]) [data-stat=score]');
+      await page.eval(`(()=>{
       const stats=s=>document.querySelector(s+' [data-stat=score]').textContent;
       if(stats('#practice')!==stats('#rangepanel')||stats('#practice').includes('0/0'))throw Error('Practice breakdown differs '+stats('#practice'));
     })()`);
-    await click('#practice summary');
-    await next(8);
-    await capture('practice', await pose());
-    await click('#leaverange');
-    await next(20);
+      await click('#practice summary');
+      await next(8);
+      await capture('practice', await pose());
+      await click('#leaverange');
+      await next(20);
+    }
+    await waitFor('#testroom:not([hidden])');
     await click('#testroom');
     await waitFor('#testpanel:not([hidden])');
     await resume();
@@ -111,6 +114,7 @@ export async function front(
     await page.eval(`(()=>{
       if(document.querySelector('#banner.on'))throw Error('Stale banner');
     })()`);
+    const collapsible = await page.eval<boolean>('!!document.querySelector("#console-toggle")');
     if (await page.eval('!!document.pointerLockElement')) {
       await page.key('Slash', true);
       await page.key('Slash', false);
@@ -119,16 +123,27 @@ export async function front(
       await page.eval(
         "if(!document.getElementById('pause').hidden)throw Error('Console behind pause')",
       );
-    } else await click('#console-toggle');
+    } else if (collapsible) await click('#console-toggle');
     await click('#testpanel [data-act=god]');
     await waitFor('#testpanel [data-act=god].on');
     await capture('console', await pose());
-    await click('#console-toggle');
+    if (collapsible) await click('#console-toggle');
     await page.key('Slash', true);
     await page.key('Slash', false);
     await next(8);
     await waitFor('#testpanel:not(.minimized) input:focus');
     await capture('command', await pose());
+    await page.eval(`(()=>{
+      const field=document.querySelector('#testpanel input');
+      if(field.value!=='/' || document.pointerLockElement || !document.getElementById('pause').hidden)
+        throw Error('Command input captured by game or pause');
+    })()`);
+    await page.key('Escape', true);
+    await page.key('Escape', false);
+    await next(8);
+    await page.eval(
+      "if (document.querySelector('#testpanel input:focus')) throw Error('Command input did not release focus')",
+    );
     return;
   }
   const expose = async (name: string, folder?: string) => {

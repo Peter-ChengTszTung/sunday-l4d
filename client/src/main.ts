@@ -477,10 +477,10 @@ const testDeps: TestRoomDeps = {
   },
   overlay: (on) => (testOverlay.on = on),
   unlock: () => {
-    // The enhanced console sits inside the HUD. Opening pause would
-    // make it inert and take focus away from the command line.
-    if (presentation === 'realistic') releaseInputs();
-    else if (awaitingPointerLock()) setPaused(true);
+    // Let the Testing Room own keyboard focus while typing. Ignore
+    // any pending capture and clear held buttons in both HUDs.
+    wantsPointerLock = false;
+    releaseInputs();
     document.exitPointerLock();
   },
 };
@@ -757,12 +757,7 @@ document.addEventListener('pointerlockchange', () => {
   }
   locked = captured;
   if (locked) setPaused(false);
-  else if (
-    presentation === 'realistic' &&
-    testUi.active &&
-    $('testpanel').contains(document.activeElement)
-  )
-    releaseInputs();
+  else if (testUi.active && $('testpanel').contains(document.activeElement)) releaseInputs();
   else if (!DEBUG && !touch.enabled) setPaused(true);
   else releaseInputs();
 });
