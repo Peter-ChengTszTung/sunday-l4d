@@ -4,11 +4,8 @@ import * as pc from 'playcanvas';
 import { TILE, CEIL_H, STOREY, WEAPONS, ZT, ZTYPES } from '../../shared/constants';
 import {
   F,
-  RAMP_DX,
-  RAMP_DZ,
   hash2,
   isIndoor,
-  normalizePoly,
   propUnits,
   type Level,
   type Pickup,
@@ -56,7 +53,6 @@ import {
   type Ctx,
   type Storeys,
   CHUNK,
-  SLAB_T,
   lampIndoor,
   nightOf,
   storeysOf,
@@ -64,12 +60,12 @@ import {
 } from './worldkit';
 import { t as tr } from './i18n';
 import { buildStoreys } from './storeys';
-import { buildArchitecture, polyRoofTopY } from './arch';
-import { buildGround, waterLevelOf } from './ground';
+import { buildArchitecture } from './arch';
+import { buildGround } from './ground';
 import { buildAtmosphere, type GlowSpot, type FogSource } from './atmo';
 import { buildDressing, type DressStats } from './dressing';
 import { buildSideDoors, closedStoreys } from './sidedoors';
-import { AREA_STYLES, areaMap, wallCaps, ceilingUnder, buildings, indoorAtriumMap } from './areas';
+import { AREA_STYLES, areaMap, wallCaps, ceilingUnder, buildings } from './areas';
 
 const T = TILE;
 /** `c` with every channel scaled by `k` (clamped). */
@@ -113,7 +109,7 @@ export function lightboxMount(
       const n = k * WH + c;
       if (S.wall[n] && y >= S.base[n] - 0.01 && y < S.top[n]) return true;
     }
-    return L.hasPolyAt(x, y, z);
+    return false;
   };
   const bx = d.x - fx * 0.2,
     bz = d.z - fz * 0.2;
@@ -545,8 +541,6 @@ export function buildWorld(L: Level): World {
     py: number;
     /** A picture of its own instead of a lettered plate (way signs, waysigns.ts): transparent where it paints nothing. */
     paint?: SignPaint;
-    /** True for transparent-background painted decals (e.g. wall spray paint) so they render alpha-blended with zero black edge box. */
-    alpha?: boolean;
   }
   const signSprites = new Map<string, SignSprite>(),
     signQuads: { sp: SignSprite; p: number[]; k: number }[] = [];
@@ -562,7 +556,7 @@ export function buildWorld(L: Level): World {
     bg: number,
     lit = false,
   ): void => {
-    const pw = Math.min(SIGN_W - 6, Math.round(w * SIGN_PX)),
+    const pw = Math.min(SIGN_W - 2, Math.round(w * SIGN_PX)),
       ph = Math.max(8, Math.round((pw * h) / w));
     const key = [text, pw, ph, fg, bg, lit].join('|');
     let sp = signSprites.get(key);
@@ -588,15 +582,14 @@ export function buildWorld(L: Level): World {
     paint: SignPaint,
     k: number,
   ): void => {
-    const pw = Math.min(SIGN_W - 6, Math.round(w * SIGN_PX)),
+    const pw = Math.min(SIGN_W - 2, Math.round(w * SIGN_PX)),
       ph = Math.max(8, Math.round((pw * h) / w));
-    const isAlpha = key.startsWith('spray|');
     key = `art|${key}|${pw}|${ph}`;
     let sp = signSprites.get(key);
     if (!sp)
       signSprites.set(
         key,
-        (sp = { text: '', fg: 0, bg: 0, lit: k >= 1, pw, ph, px: 0, py: 0, paint, alpha: isAlpha }),
+        (sp = { text: '', fg: 0, bg: 0, lit: k >= 1, pw, ph, px: 0, py: 0, paint }),
       );
     const p: number[] = [];
     for (const [x, y] of [
@@ -652,8 +645,7 @@ export function buildWorld(L: Level): World {
   // its look-alikes are the same wall there, so nothing hung or coloured from these can tell them apart.
   const closedS = closedStoreys(ctx).S,
     areas = areaMap(def, closedS),
-    caps = wallCaps(def, closedS),
-    atriums = indoorAtriumMap(def, closedS);
+    caps = wallCaps(def, closedS);
   /** The named area's look at tile (x, z) on storey `lv` (`AREA_STYLES[0]`, all blank, outside any). */
   const areaAt = (x: number, z: number, lv: number) =>
     AREA_STYLES[x < 0 || z < 0 || x >= W || z >= H ? 0 : areas[lv * WH + z * W + x]];
@@ -683,7 +675,7 @@ export function buildWorld(L: Level): World {
   const atria = def.decos.filter((d) => d.kind === 'atrium');
   /** What a prop's look may ask for besides its batch (proplooks.ts): a painted plate, a lamp that flashes. */
   const lookKit: LookKit = {
-    sign: (text, m, w, h, fg, bg, lit) => sign(text, m, w, h, fg, bg, lit),
+    sign: (text, m, w, h, fg, bg) => sign(text, m, w, h, fg, bg),
     blink: (x, y, z, size, color) => blinks.push({ x, y, z, size, color }),
     glow: (g, color, m) => glows.push(make(g, color, m)),
     halo: (x, y, z, size, color, k) =>
@@ -705,7 +697,6 @@ export function buildWorld(L: Level): World {
       return a ? (a.h ?? 8) : 0;
     },
     water: (tx, tz) => tx < 0 || tz < 0 || tx >= W || tz >= H || def.floor[tz * W + tx] === F.WATER,
-    waterY: waterLevelOf(def.id),
   };
   /** Billboards with the `moonsign` look: their tubes are two meshes of their own, lit and dead (built further down). */
   const moonTubes: { off: Geo[]; on: Geo[] }[] = [];
@@ -714,340 +705,6 @@ export function buildWorld(L: Level): World {
   for (const p of def.props)
     if (!built.noses.has(p)) drawProp(batchFor((p.x + p.w / 2) * T, (p.z + p.d / 2) * T), p);
   for (const d of def.decos) drawDeco(batchFor(d.x, d.z), d);
-  // Automatic overhead lateral portal & sway-bracing frames linking paired parallel bridge trusses (e.g. Freight Bridge)
-  {
-    const trsList = def.decos.filter(
-      (d) => d.kind === 'truss' && d.x1 !== undefined && d.z1 !== undefined,
-    );
-    for (let i = 0; i < trsList.length; i++) {
-      const a = trsList[i];
-      const adx = a.x1! - a.x,
-        adz = a.z1! - a.z,
-        aLen = Math.hypot(adx, adz);
-      if (aLen < 4) continue;
-      const aux = adx / aLen,
-        auz = adz / aLen,
-        ah = a.h ?? 4.2;
-      for (let j = i + 1; j < trsList.length; j++) {
-        const b2 = trsList[j];
-        if (Math.abs(a.y - b2.y) > 0.5 || Math.abs(ah - (b2.h ?? 4.2)) > 0.8) continue;
-        const bdx = b2.x1! - b2.x,
-          bdz = b2.z1! - b2.z,
-          bLen = Math.hypot(bdx, bdz);
-        if (bLen < 4) continue;
-        const bux = bdx / bLen,
-          buz = bdz / bLen;
-        if (Math.abs(aux * bux + auz * buz) < 0.98) continue; // not parallel
-        // Perpendicular distance between truss lines
-        const px = -auz,
-          pz = aux;
-        const sep = Math.abs((b2.x - a.x) * px + (b2.z - a.z) * pz);
-        if (sep < 3.2 || sep > 15.5) continue;
-        // Project b2 endpoints onto a's axis to find overlap span
-        const tB0 = (b2.x - a.x) * aux + (b2.z - a.z) * auz;
-        const tB1 = (b2.x1! - a.x) * aux + (b2.z1! - a.z) * auz;
-        const s0 = Math.max(0, Math.min(tB0, tB1));
-        const s1 = Math.min(aLen, Math.max(tB0, tB1));
-        if (s1 - s0 < 3.5) continue;
-        const signP = (b2.x - a.x) * px + (b2.z - a.z) * pz >= 0 ? 1 : -1;
-        const col = a.color ?? 0x454a64;
-        const sideY = a.y + ah;
-        // Raise overhead cross-bracing portals +0.82 m with arched hip struts so Freight Bridge frames Depot Tower cleanly
-        const portalY = sideY + 0.82;
-        const hipIn = Math.min(0.95, sep * 0.18);
-        const portals = Math.max(2, Math.round((s1 - s0) / 6));
-        for (let pi = 0; pi <= portals; pi++) {
-          const s = s0 + ((s1 - s0) * pi) / portals;
-          const xA = a.x + aux * s,
-            zA = a.z + auz * s;
-          const xB = xA + px * signP * sep,
-            zB = zA + pz * signP * sep;
-          const hxA = xA + px * signP * hipIn,
-            hzA = zA + pz * signP * hipIn;
-          const hxB = xB - px * signP * hipIn,
-            hzB = zB - pz * signP * hipIn;
-          const bb = batchFor((xA + xB) / 2, (zA + zB) / 2);
-          // Angled hip risers up from side truss chords + raised overhead portal tie-beam
-          strut(bb, col, xA, sideY, zA, hxA, portalY, hzA, 0.15, 'box');
-          strut(bb, col, xB, sideY, zB, hxB, portalY, hzB, 0.15, 'box');
-          strut(bb, col, hxA, portalY, hzA, hxB, portalY, hzB, 0.15, 'box');
-          // Overhead diagonal X wind-bracing between raised portal beams
-          if (pi < portals) {
-            const sNext = s0 + ((s1 - s0) * (pi + 1)) / portals;
-            const nxA = a.x + aux * sNext + px * signP * hipIn,
-              nzA = a.z + auz * sNext + pz * signP * hipIn;
-            const nxB = a.x + aux * sNext + px * signP * (sep - hipIn),
-              nzB = a.z + auz * sNext + pz * signP * (sep - hipIn);
-            strut(bb, tone(col, 0.9), hxA, portalY, hzA, nxB, portalY, nzB, 0.075);
-            strut(bb, tone(col, 0.9), hxB, portalY, hzB, nxA, portalY, nzA, 0.075);
-          }
-        }
-      }
-    }
-  }
-  // Illuminated rooftop neon crowns & steel-truss signs on PolyBuildings (`pb.rooftopSign`).
-  const hexLuma = (hex: number): number =>
-    (0.299 * ((hex >> 16) & 255) + 0.587 * ((hex >> 8) & 255) + 0.114 * (hex & 255)) / 255;
-  for (const pb of def.polyBuildings ?? []) {
-    const rs = pb.rooftopSign;
-    if (!rs) continue;
-    const norm = normalizePoly(pb.points);
-    if (norm.length < 3) continue;
-    const ptsM: [number, number][] = norm.map(([px, pz]) => [px * T, pz * T]);
-    let cx = 0,
-      cz = 0,
-      minX = Infinity,
-      maxX = -Infinity,
-      minZ = Infinity,
-      maxZ = -Infinity;
-    for (const [px, pz] of ptsM) {
-      cx += px;
-      cz += pz;
-      if (px < minX) minX = px;
-      if (px > maxX) maxX = px;
-      if (pz < minZ) minZ = pz;
-      if (pz > maxZ) maxZ = pz;
-    }
-    cx /= ptsM.length;
-    cz /= ptsM.length;
-    const wM = maxX - minX,
-      dM = maxZ - minZ;
-    const minSide = Math.min(wM, dM);
-    const aspect = Math.max(wM, dM) / Math.max(0.1, minSide);
-    const hasSetback = pb.roofKind === 'art_deco' || pb.roofKind === 'stepped';
-    const inset = pb.roofKind === 'art_deco' ? 0.55 : 0.7;
-
-    type SignDir = 'n' | 's' | 'e' | 'w' | number | undefined;
-    type MountSpec = { edgeIdx: number; sx: number; sz: number; yaw: number; len: number };
-    const findMount = (dir: SignDir): MountSpec | null => {
-      let wantNx = 0,
-        wantNz = 0,
-        hasDir = false;
-      if (typeof dir === 'number') {
-        wantNx = Math.sin(dir);
-        wantNz = Math.cos(dir);
-        hasDir = true;
-      } else if (dir === 'n') {
-        wantNz = -1;
-        hasDir = true;
-      } else if (dir === 's') {
-        wantNz = 1;
-        hasDir = true;
-      } else if (dir === 'e') {
-        wantNx = 1;
-        hasDir = true;
-      } else if (dir === 'w') {
-        wantNx = -1;
-        hasDir = true;
-      }
-      let bestScore = -Infinity;
-      let best: MountSpec | null = null;
-      for (let i = 0; i < ptsM.length; i++) {
-        const [ax, az] = ptsM[i];
-        const [bx, bz] = ptsM[(i + 1) % ptsM.length];
-        const dx = bx - ax,
-          dz = bz - az;
-        const len = Math.hypot(dx, dz);
-        if (len < 2.2) continue;
-        const nx = dz / len,
-          nz = -dx / len;
-        const dot = hasDir ? nx * wantNx + nz * wantNz : 1;
-        if (hasDir && dot < 0.55) continue;
-        const score = hasDir ? dot * 20 + len : len;
-        if (score > bestScore) {
-          bestScore = score;
-          best = {
-            edgeIdx: i,
-            sx: (ax + bx) * 0.5 - nx * inset,
-            sz: (az + bz) * 0.5 - nz * inset,
-            yaw: Math.atan2(nx, nz),
-            len,
-          };
-        }
-      }
-      return best;
-    };
-
-    const wantDirs: SignDir[] = [];
-    if (rs.faces && rs.faces.length) {
-      for (const f of rs.faces) wantDirs.push(f);
-    } else if (rs.doubleSided) {
-      const isTower = aspect <= 1.65 && minSide >= 8.0;
-      if (isTower) {
-        wantDirs.push('n', 's', 'e', 'w');
-      } else {
-        let prim: 'n' | 's' | 'e' | 'w' = 's';
-        if (rs.face === 'n' || rs.face === 's' || rs.face === 'e' || rs.face === 'w') {
-          prim = rs.face;
-        } else {
-          const m0 = findMount(rs.face);
-          if (m0) {
-            const nx = Math.sin(m0.yaw),
-              nz = Math.cos(m0.yaw);
-            prim = Math.abs(nx) > Math.abs(nz) ? (nx > 0 ? 'e' : 'w') : nz > 0 ? 's' : 'n';
-          }
-        }
-        const opp: Record<'n' | 's' | 'e' | 'w', 'n' | 's' | 'e' | 'w'> = {
-          n: 's',
-          s: 'n',
-          e: 'w',
-          w: 'e',
-        };
-        wantDirs.push(prim, opp[prim]);
-      }
-    } else {
-      wantDirs.push(rs.face);
-    }
-
-    const mounts: MountSpec[] = [];
-    const usedEdges = new Set<number>();
-    for (const dir of wantDirs) {
-      const m = findMount(dir);
-      if (m && !usedEdges.has(m.edgeIdx)) {
-        usedEdges.add(m.edgeIdx);
-        mounts.push(m);
-      }
-    }
-    if (!mounts.length) {
-      mounts.push({
-        edgeIdx: -1,
-        sx: cx,
-        sz: cz,
-        yaw: typeof rs.face === 'number' ? rs.face : 0,
-        len: 8,
-      });
-    }
-
-    const baseY =
-      (pb.roofKind === 'art_deco' ? (pb.lv ?? 0) * STOREY + pb.height : polyRoofTopY(pb)) + 0.02;
-    const sh = rs.height ?? (rs.text ? 2.1 : 1.5);
-    const legH = 1.05;
-    const rawCol = rs.color ?? 0x5ff0e0;
-    const rawAcc = rs.accent;
-    // Guarantee razor-sharp neon contrast: if `accent` is a bright neon color (luma > 0.24),
-    // keep deep midnight-navy backing behind glowing lettering and use `accent` for the outer neon frame!
-    const brightAccent = rawAcc !== undefined && hexLuma(rawAcc) > 0.24;
-    const bg = rawAcc !== undefined && !brightAccent ? rawAcc : 0x16122c;
-    const fg = hexLuma(rawCol) < 0.35 ? 0xfff4d8 : rawCol;
-    const rimCol = brightAccent ? rawAcc! : fg;
-    const STEEL = 0x3b3852;
-    const multiMount = mounts.length > 1;
-    const spanFrac = mounts.length > 2 ? 0.66 : 0.76;
-    const braceBack = hasSetback
-      ? Math.min(1.15, Math.max(0.42, (pb.stepInset ?? 0.7) * T - inset - 0.18))
-      : 1.25;
-
-    for (const mSpec of mounts) {
-      const { sx, sz, yaw } = mSpec;
-      const span = Math.min(14, Math.max(3.6, mSpec.len * spanFrac));
-      const rb = batchFor(sx, sz);
-      const rf = (m: pc.Mat4) => trs(sx, baseY, sz, 0, yaw, 0).mul(m);
-      const rpt = (lx: number, ly: number, lz: number): [number, number, number] => {
-        const v = rf(trs(lx, ly, lz)).getTranslation();
-        return [v.x, v.y, v.z];
-      };
-      const postCount = span > 8 ? 3 : 2;
-      const halfW = span * 0.5;
-      for (let i = 0; i < postCount; i++) {
-        const px = -halfW + 0.45 + ((span - 0.9) * i) / (postCount - 1);
-        rb.add(
-          cube,
-          STEEL,
-          rf(trs(px, (legH + sh) * 0.5, -0.18, 0, 0, 0, 0.16, legH + sh, 0.16)),
-          'box',
-          0.015,
-        );
-        rb.add(cube, 0x2b2540, rf(trs(px, 0.05, -0.18, 0, 0, 0, 0.42, 0.1, 0.42)), 'none');
-        // Rear raking A-frame brace grounded cleanly on the roof/terrace deck
-        strut(rb, STEEL, ...rpt(px, legH + sh * 0.72, -0.22), ...rpt(px, 0.05, -braceBack), 0.1);
-      }
-      // Cross-bracing lattice struts between truss posts
-      for (let i = 0; i < postCount - 1; i++) {
-        const x0 = -halfW + 0.45 + ((span - 0.9) * i) / (postCount - 1);
-        const x1 = -halfW + 0.45 + ((span - 0.9) * (i + 1)) / (postCount - 1);
-        strut(rb, STEEL, ...rpt(x0, 0.2, -0.18), ...rpt(x1, legH + 0.1, -0.18), 0.07);
-        strut(rb, STEEL, ...rpt(x1, 0.2, -0.18), ...rpt(x0, legH + 0.1, -0.18), 0.07);
-      }
-      if (rs.text) {
-        // Opaque slate-steel cabinet housing + high-contrast illuminated sign face(s) + front-anchored neon rim.
-        // Keep neon border bars strictly on lit side(s) so single-sided signs never look like hollow cyan frames from behind!
-        const drawBack = !hasSetback || !multiMount;
-        rb.add(
-          cube,
-          0x2c2842,
-          rf(trs(0, legH + sh * 0.5, 0, 0, 0, 0, span + 0.24, sh + 0.24, 0.22)),
-          'box',
-          0.025,
-        );
-        sign(rs.text, rf(trs(0, legH + sh * 0.5, 0.125)), span, sh, fg, bg, true);
-        if (drawBack) {
-          sign(rs.text, rf(trs(0, legH + sh * 0.5, -0.125, 0, Math.PI, 0)), span, sh, fg, bg, true);
-        } else {
-          // Ribbed industrial steel back bracing on single-sided rooftop sign cabinets
-          for (const fy of [0.24, 0.76])
-            rb.add(
-              cube,
-              STEEL,
-              rf(trs(0, legH + sh * fy, -0.13, 0, 0, 0, span + 0.1, 0.1, 0.06)),
-              'none',
-            );
-        }
-        // Neon border tubes placed strictly on the lit face(s), never protruding out an unlit back!
-        const neonZs = drawBack ? [0.1, -0.1] : [0.1];
-        for (const nz of neonZs) {
-          for (const sy of [legH - 0.13, legH + sh + 0.13])
-            glows.push(make(cube, rimCol, rf(trs(0, sy, nz, 0, 0, 0, span + 0.3, 0.09, 0.08))));
-          for (const sx2 of [-halfW - 0.14, halfW + 0.14])
-            glows.push(
-              make(cube, rimCol, rf(trs(sx2, legH + sh * 0.5, nz, 0, 0, 0, 0.09, sh + 0.16, 0.07))),
-            );
-        }
-        const haloSides = multiMount ? [1] : [-1, 1];
-        for (const sd of haloSides) {
-          const [gx, gy, gz] = rpt(0, legH + sh * 0.5, sd * 0.85);
-          glowSpots.push({
-            x: gx,
-            y: gy,
-            z: gz,
-            size: Math.min(6.0, Math.max(2.6, span * 0.55)),
-            color: fg,
-            k: 0.62 * (0.35 + 0.65 * ctx.night),
-          });
-        }
-      } else {
-        // Illuminated Art-Deco neon crown frame (opaque dark steel fascia backing + front-mounted horizontal neon bars + finials)
-        rb.add(
-          cube,
-          0x2c2842,
-          rf(trs(0, legH + sh * 0.5, -0.02, 0, 0, 0, span + 0.14, sh * 0.88, 0.18)),
-          'box',
-          0.02,
-        );
-        const barYs = [legH + 0.16, legH + sh * 0.52, legH + sh - 0.12];
-        for (let bi = 0; bi < barYs.length; bi++) {
-          const bc = bi === 1 ? rimCol : fg;
-          glows.push(make(cube, bc, rf(trs(0, barYs[bi], 0.1, 0, 0, 0, span + 0.18, 0.11, 0.07))));
-        }
-        for (const sx2 of [-halfW, 0, halfW])
-          glows.push(
-            make(
-              cube,
-              0xffe2a0,
-              rf(trs(sx2, legH + sh + 0.18, 0.1, 0, 0, Math.PI / 4, 0.26, 0.26, 0.08)),
-            ),
-          );
-        const [gx, gy, gz] = rpt(0, legH + sh * 0.5, 0.6);
-        glowSpots.push({
-          x: gx,
-          y: gy,
-          z: gz,
-          size: Math.min(4.8, Math.max(2.2, span * 0.45)),
-          color: fg,
-          k: 0.55 * (0.35 + 0.65 * ctx.night),
-        });
-      }
-    }
-  }
   // Wall blocks that are vehicles and machines (areas.ts `Shell`: Shuttle No. 4, Bertha's cab), dressed on their own faces.
   for (const sh of built.shells)
     drawShell(
@@ -1063,76 +720,14 @@ export function buildWorld(L: Level): World {
       at = (m: pc.Mat4) => trs(l.x, ly, l.z).mul(m);
     const llv = storeyOfY(ly, S.levels);
     // The ceiling it hangs from: lower in a hut, a cab, a bus. None in a room open to the sky (a flatcar, a pen):
-    // such a lamp stands on a post like one in the street. Indoor lamps directly beneath a double-height atrium/chasm
-    // void hang from the upper atrium ceiling rather than spawning a streetlamp post indoors!
+    // such a lamp stands on a post like one in the street.
     const ch = lampIndoor(ctx, l) ? ceilingAt(l.x, l.z, llv) : 0,
       low = ch < CEIL_H - 0.01;
-    const ltx0 = Math.floor(l.x / T),
-      ltz0 = Math.floor(l.z / T);
-    const underAtrium =
-      ch === 0 &&
-      lampIndoor(ctx, l) &&
-      llv + 1 < S.levels &&
-      ltx0 >= 0 &&
-      ltz0 >= 0 &&
-      ltx0 < W &&
-      ltz0 < H &&
-      atriums[(llv + 1) * WH + ltz0 * W + ltx0] === 1;
-    if (underAtrium) {
-      let topLv = llv + 1;
-      while (topLv + 1 < S.levels && atriums[(topLv + 1) * WH + ltz0 * W + ltx0] === 1) topLv++;
-      const topH = (topLv - llv + 1) * STOREY - 0.04;
-      if (floorOf(ltx0, ltz0, llv) === F.WOOD) {
-        // Grand double-height brass library pendant suspended from the skylight ceiling
-        const hangY = 4.65;
-        b.add(
-          cyl,
-          0x2b2840,
-          at(trs(0, (topH + hangY) / 2, 0, 0, 0, 0, 0.025, topH - hangY, 0.025)),
-          'none',
-        );
-        b.add(
-          cyl,
-          0xc9a04a,
-          at(trs(0, hangY + 0.12, 0, 0, 0, 0, 0.46, 0.14, 0.46)),
-          'smooth',
-          0.02,
-        );
-        b.add(
-          shade,
-          0xe8a44f,
-          at(trs(0, hangY - 0.08, 0, 0, 0, 0, 0.56, 0.28, 0.56)),
-          'smooth',
-          0.02,
-        );
-        glows.push(make(ball, 0xffe9b0, trs(l.x, ly + hangY - 0.26, l.z, 0, 0, 0, 0.2)));
-        glowSpots.push({
-          x: l.x,
-          y: ly + hangY - 0.26,
-          z: l.z,
-          size: 1.9,
-          color: 0xffd9a0,
-          k: 0.62,
-        });
-      } else {
-        // High-bay industrial fluorescent fixture mounted flush under the upper chasm deck ceiling
-        const ry = hash2(Math.round(l.x * 3) + 7, Math.round(l.z * 3) + 13) < 0.5 ? 0 : Math.PI / 2;
-        b.add(cube, 0x3a3654, at(trs(0, topH - 0.06, 0, 0, ry, 0, 1.56, 0.09, 0.56)), 'box', 0.018);
-        glows.push(make(cube, 0xf2fbff, trs(l.x, ly + topH - 0.12, l.z, 0, ry, 0, 1.4, 0.04, 0.4)));
-        glowSpots.push({ x: l.x, y: ly + topH - 0.3, z: l.z, size: 1.6, color: 0xcfeaff, k: 0.42 });
-      }
-    } else if (ch > 0) {
-      // Ceiling fixtures indoors: warm brass/amber pendants in wood-floored, timber-beamed & diner rooms; fluorescent panels elsewhere.
-      const ltxC = Math.floor(l.x / T),
-        ltzC = Math.floor(l.z / T);
-      const lampArea = areaAt(ltxC, ltzC, llv);
-      const warmPendant =
-        floorOf(ltxC, ltzC, llv) === F.WOOD ||
-        lampArea.ceil === 'timber' ||
-        lampArea.name === 'diner';
-      if (warmPendant) {
-        // Under a low ceiling or on an upper mezzanine gallery (e.g. Library 2F), shorten the flex so shades stay clear of railings.
-        const rod = low ? Math.max(0.15, Math.min(0.8, ch - 2.75)) : llv > 0 ? 0.34 : 0.72;
+    if (ch > 0) {
+      // Ceiling fixtures indoors: a pendant in wooden rooms, a fluorescent panel elsewhere.
+      if (floorOf(Math.floor(l.x / T), Math.floor(l.z / T), llv) === F.WOOD) {
+        // (Under a low ceiling the flex is shorter, so the shade stays above head height.)
+        const rod = low ? Math.max(0.15, Math.min(0.8, ch - 2.75)) : 0.8;
         b.add(cyl, 0x2b2840, at(trs(0, ch - rod / 2, 0, 0, 0, 0, 0.02, rod, 0.02)), 'none');
         b.add(
           shade,
@@ -1198,204 +793,13 @@ export function buildWorld(L: Level): World {
       glows.push(make(ball, 0xffe9b0, trs(l.x, ly + 2.92, l.z, 0, 0, 0, 0.24)));
       glowSpots.push({ x: l.x, y: ly + 2.95, z: l.z, size: 1.8, color: 0xffd9a0, k: 0.6 });
     } else {
-      const ltx = Math.floor(l.x / T),
-        ltz = Math.floor(l.z / T);
-      // Never plant a 3.7 m streetlamp post stabbing into an overhanging bridge/deck slab or rock underpass ceiling directly above!
-      const aboveNode =
-        S.levels > llv + 1 && ltx >= 0 && ltz >= 0 && ltx < W && ltz < H
-          ? (llv + 1) * WH + ltz * W + ltx
-          : -1;
-      const underDeck =
-        aboveNode >= 0 && (def.floor[aboveNode] !== F.NONE || closedS.wall[aboveNode] === 1);
-      if (underDeck) {
-        // Under-bridge / underpass tunnel warm industrial cage bulkhead mounted flush beneath the overhead slab or rock arch
-        const sy = STOREY - (def.floor[aboveNode] !== F.NONE ? SLAB_T : 0.02) - 0.08;
-        b.add(cube, 0x2f3246, at(trs(0, sy, 0, 0, 0, 0, 0.56, 0.12, 0.56)), 'box', 0.016);
-        b.add(cube, 0x1e2030, at(trs(0, sy - 0.09, 0, 0, 0, 0, 0.48, 0.04, 0.48)), 'none');
-        glows.push(make(cube, 0xffe4a8, trs(l.x, ly + sy - 0.1, l.z, 0, 0, 0, 0.4, 0.08, 0.4)));
-        glowSpots.push({ x: l.x, y: ly + sy - 0.18, z: l.z, size: 1.75, color: 0xffc46b, k: 0.6 });
-      } else if (def.id === 'ch1') {
-        // Zone-aware Ch1 downtown lamps: truss-hung bridge pendant, wall-bracket narrow-alley sconce, rooftop bulkhead bollard,
-        // rail yard flood, canal/plaza globe, or avenue gooseneck.
-        // Strictly require flanking bridge truss bars on BOTH sides of the lamp with ZERO end-overshoot
-        // so passing-bay or rooftop lamps NEVER emit sky-floating pendant rods (`a4_16`, `a2_37`, `39`, `43`)!
-        let trussLo = false,
-          trussHi = false;
-        for (const d of def.decos) {
-          if (d.kind !== 'truss' || Math.abs(d.y - ly) > 1.0) continue;
-          const x1 = d.x1 ?? d.x,
-            z1 = d.z1 ?? d.z;
-          const spanX = Math.abs(x1 - d.x),
-            spanZ = Math.abs(z1 - d.z);
-          if (spanX >= spanZ) {
-            const loX = Math.min(d.x, x1) + 0.35,
-              hiX = Math.max(d.x, x1) - 0.35;
-            if (l.x < loX || l.x > hiX) continue;
-            const dz = l.z - (d.z + z1) * 0.5;
-            if (dz >= 0.3 && dz <= 4.4) trussLo = true;
-            if (dz <= -0.3 && dz >= -4.4) trussHi = true;
-          } else {
-            const loZ = Math.min(d.z, z1) + 0.35,
-              hiZ = Math.max(d.z, z1) - 0.35;
-            if (l.z < loZ || l.z > hiZ) continue;
-            const dx = l.x - (d.x + x1) * 0.5;
-            if (dx >= 0.3 && dx <= 4.4) trussLo = true;
-            if (dx <= -0.3 && dx >= -4.4) trussHi = true;
-          }
-        }
-        const inTruss = trussLo && trussHi;
-        // Detect narrow alleys (wall within 1-2 tiles on one side AND opposite wall within <= 3 tiles) so alley lamps mount on walls!
-        const wallAtTile = (tx: number, tz: number) =>
-          tx >= 0 && tz >= 0 && tx < W && tz < H && closedS.wall[llv * WH + tz * W + tx] === 1;
-        let alleyWall: [number, number, number] | null = null; // [dx, dz, wallDistM] pointing FROM wall INTO alley
-        const lFloor = floorOf(ltx, ltz, llv);
-        if (!inTruss && (lFloor === F.CONCRETE || lFloor === F.SIDEWALK || lFloor === F.ASPHALT)) {
-          const checkAxis = (ax: number, az: number): [number, number, number] | null => {
-            let neg = 0,
-              pos = 0;
-            for (let d = 1; d <= 4; d++) {
-              if (!neg && wallAtTile(ltx - ax * d, ltz - az * d)) neg = d;
-              if (!pos && wallAtTile(ltx + ax * d, ltz + az * d)) pos = d;
-            }
-            if (neg > 0 && pos > 0 && neg + pos - 1 <= 4) {
-              const useNeg = neg <= pos;
-              const dist = useNeg ? neg : pos;
-              if (dist <= 2) {
-                const faceWorld = useNeg
-                  ? ax
-                    ? (ltx - dist + 1) * T
-                    : (ltz - dist + 1) * T
-                  : ax
-                    ? (ltx + dist) * T
-                    : (ltz + dist) * T;
-                const curWorld = ax ? l.x : l.z;
-                const dM = Math.abs(curWorld - faceWorld);
-                if (dM <= 2.4) return [useNeg ? ax : -ax, useNeg ? az : -az, dM];
-              }
-            }
-            return null;
-          };
-          alleyWall = checkAxis(1, 0) ?? checkAxis(0, 1);
-        }
-        let nearWater = false,
-          nearGrass = false,
-          asphDx = 0,
-          asphDz = 0,
-          hasAsph = false;
-        for (const [ox, oz] of [
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1],
-          [2, 0],
-          [-2, 0],
-          [0, 2],
-          [0, -2],
-        ]) {
-          const nf = floorOf(ltx + ox, ltz + oz, llv);
-          if (nf === F.WATER) nearWater = true;
-          if (nf === F.GRASS) nearGrass = true;
-          if (nf === F.ASPHALT) {
-            hasAsph = true;
-            asphDx += ox;
-            asphDz += oz;
-          }
-        }
-        const stName = areaAt(ltx, ltz, llv).name;
-        const nearRail = def.decos.some(
-          (d) =>
-            d.kind === 'rail' &&
-            Math.abs(d.y - ly) < 1.2 &&
-            Math.hypot(l.x - (d.x + (d.x1 ?? d.x)) / 2, l.z - (d.z + (d.z1 ?? d.z)) / 2) <
-              Math.hypot((d.x1 ?? d.x) - d.x, (d.z1 ?? d.z) - d.z) * 0.6 + 6,
-        );
-        if (inTruss) {
-          // Truss-hung overhead caged industrial bridge pendant (never plants a tall pole inside bridge trusses!)
-          b.add(cyl, 0x2b2840, at(trs(0, 4.18, 0, 0, 0, 0, 0.03, 0.72, 0.03)), 'none');
-          b.add(cone, 0x35394d, at(trs(0, 3.74, 0, 0, 0, 0, 0.32, 0.24, 0.32)), 'smooth', 0.015);
-          glows.push(make(ball, 0xffe9b0, trs(l.x, ly + 3.58, l.z, 0, 0, 0, 0.16)));
-          glowSpots.push({ x: l.x, y: ly + 3.55, z: l.z, size: 2.2, color: 0xffcf7a, k: 0.65 });
-        } else if (alleyWall) {
-          // Wall-bracket alley sconce lantern mounted onto the nearest alley facade (zero center-lane poles!)
-          const [wdx, wdz, dM] = alleyWall;
-          const wx = l.x - wdx * dM;
-          const wz = l.z - wdz * dM;
-          const yaw = Math.atan2(wdx, wdz);
-          const wat = (m: pc.Mat4) => trs(wx, ly, wz, 0, yaw, 0).mul(m);
-          b.add(cube, 0x242138, wat(trs(0, 2.95, 0.04, 0, 0, 0, 0.24, 0.42, 0.08)), 'box', 0.014);
-          b.add(cube, 0x2b2840, wat(trs(0, 3.06, 0.26, 0, 0, 0, 0.06, 0.06, 0.48)), 'none');
-          b.add(cube, 0x2b2840, wat(trs(0, 2.9, 0.18, -0.58, 0, 0, 0.045, 0.045, 0.36)), 'none');
-          b.add(
-            cone,
-            0x242138,
-            wat(trs(0, 2.98, 0.46, 0, 0, 0, 0.24, 0.16, 0.24)),
-            'smooth',
-            0.014,
-          );
-          const gx = wx + wdx * 0.46,
-            gz = wz + wdz * 0.46;
-          glows.push(make(ball, 0xffe4a0, trs(gx, ly + 2.82, gz, 0, 0, 0, 0.14)));
-          glowSpots.push({ x: gx, y: ly + 2.8, z: gz, size: 1.9, color: 0xffc068, k: 0.62 });
-        } else if (llv >= 1 && lFloor !== F.ASPHALT && stName !== 'depot_bay') {
-          // Grounded rooftop / balcony / open bridge passing-bay bulkhead bollard light (NEVER floats in sky or plants tall highway masts!)
-          b.add(cube, 0x2f3246, at(trs(0, 0.12, 0, 0, 0, 0, 0.34, 0.24, 0.34)), 'box', 0.016);
-          b.add(cyl, 0x3b3e54, at(trs(0, 0.68, 0, 0, 0, 0, 0.12, 0.92, 0.12)), 'smooth', 0.014);
-          b.add(cyl, 0x242138, at(trs(0, 1.32, 0, 0, 0, 0, 0.17, 0.08, 0.17)), 'smooth', 0.012);
-          glows.push(make(cyl, 0xffe8b0, trs(l.x, ly + 1.18, l.z, 0, 0, 0, 0.11, 0.22, 0.11)));
-          glowSpots.push({ x: l.x, y: ly + 1.24, z: l.z, size: 2.0, color: 0xffcb78, k: 0.62 });
-        } else if (nearRail || stName === 'depot_bay' || stName === 'industrial') {
-          // Industrial steel yard floodlight mast
-          b.add(cube, 0x3b3e52, at(trs(0, 0.22, 0, 0, 0, 0, 0.34, 0.44, 0.34)), 'box', 0.016);
-          b.add(cyl, 0x62687e, at(trs(0, 2.15, 0, 0, 0, 0, 0.06, 3.8, 0.06)), 'smooth', 0.014);
-          b.add(cube, 0x3b3e52, at(trs(0, 4.1, 0, 0, 0, 0, 0.72, 0.16, 0.44)), 'box', 0.018);
-          glows.push(make(cube, 0xfff0c4, trs(l.x, ly + 3.98, l.z, 0, 0, 0, 0.6, 0.08, 0.32)));
-          glowSpots.push({ x: l.x, y: ly + 3.94, z: l.z, size: 2.2, color: 0xffd27a, k: 0.65 });
-        } else if (nearWater || nearGrass) {
-          // Ornate cast-iron canal / plaza frosted globe streetlamp
-          b.add(cyl, 0x242138, at(trs(0, 0.28, 0, 0, 0, 0, 0.18, 0.56, 0.18)), 'smooth', 0.018);
-          b.add(cyl, 0x2b2840, at(trs(0, 1.82, 0, 0, 0, 0, 0.06, 2.75, 0.06)), 'smooth', 0.014);
-          b.add(cyl, 0xc9a04a, at(trs(0, 3.16, 0, 0, 0, 0, 0.12, 0.1, 0.12)), 'none');
-          glows.push(make(ball, 0xfff2cc, trs(l.x, ly + 3.44, l.z, 0, 0, 0, 0.24)));
-          b.add(cone, 0x242138, at(trs(0, 3.74, 0, 0, 0, 0, 0.22, 0.22, 0.22)), 'smooth', 0.014);
-          glowSpots.push({ x: l.x, y: ly + 3.44, z: l.z, size: 2.0, color: 0xffd180, k: 0.64 });
-        } else if (hasAsph) {
-          // Tall curved gooseneck urban avenue sodium streetlamp reaching gently toward the roadway
-          const dirLen = Math.hypot(asphDx, asphDz) || 1;
-          const yaw = Math.atan2(asphDx / dirLen, asphDz / dirLen);
-          const arm = (m: pc.Mat4) => at(trs(0, 0, 0, 0, yaw, 0).mul(m));
-          b.add(cyl, 0x2b2840, arm(trs(0, 0.26, 0, 0, 0, 0, 0.16, 0.52, 0.16)), 'smooth', 0.018);
-          b.add(cyl, 0x35324c, arm(trs(0, 2.25, 0, 0, 0, 0, 0.058, 3.9, 0.058)), 'smooth', 0.014);
-          // Graceful gooseneck arm + scrolled brace + teardrop cobra luminaire
-          b.add(
-            cube,
-            0x35324c,
-            arm(trs(0, 4.18, 0.38, -0.22, 0, 0, 0.07, 0.07, 0.82)),
-            'box',
-            0.014,
-          );
-          b.add(cube, 0x2b2840, arm(trs(0, 4.28, 0.78, 0, 0, 0, 0.34, 0.12, 0.48)), 'box', 0.016);
-          const lx = l.x + (asphDx / dirLen) * 0.78;
-          const lz = l.z + (asphDz / dirLen) * 0.78;
-          glows.push(make(cube, 0xffe4a0, trs(lx, ly + 4.18, lz, 0, yaw, 0, 0.26, 0.07, 0.38)));
-          glowSpots.push({ x: lx, y: ly + 4.1, z: lz, size: 2.2, color: 0xffbe5c, k: 0.64 });
-        } else {
-          // Alley / courtyard heritage bracket lantern
-          b.add(cyl, 0x2b2840, at(trs(0, 0.22, 0, 0, 0, 0, 0.15, 0.44, 0.15)), 'smooth', 0.018);
-          b.add(cyl, 0x2b2840, at(trs(0, 1.75, 0, 0, 0, 0, 0.055, 3.1, 0.055)), 'smooth', 0.014);
-          b.add(cube, 0x2b2840, at(trs(0, 3.24, 0, 0, 0, 0, 0.34, 0.07, 0.34)), 'none');
-          b.add(cone, 0x2b2840, at(trs(0, 3.74, 0, 0, 0, 0, 0.42, 0.24, 0.42)), 'smooth', 0.016);
-          glows.push(make(cube, 0xffe9b0, trs(l.x, ly + 3.44, l.z, 0, 0, 0, 0.38, 0.34, 0.38)));
-          glowSpots.push({ x: l.x, y: ly + 3.44, z: l.z, size: 1.9, color: 0xffc46b, k: 0.6 });
-        }
-      } else {
-        // Street lamp: footing, post, a lantern under a flat cap.
-        b.add(cyl, 0x2b2840, at(trs(0, 0.22, 0, 0, 0, 0, 0.15, 0.44, 0.15)), 'smooth', 0.018);
-        b.add(cyl, 0x2b2840, at(trs(0, 1.75, 0, 0, 0, 0, 0.055, 3.1, 0.055)), 'smooth', 0.014);
-        b.add(cube, 0x2b2840, at(trs(0, 3.24, 0, 0, 0, 0, 0.34, 0.07, 0.34)), 'none');
-        b.add(cube, 0x2b2840, at(trs(0, 3.66, 0, 0, 0, 0, 0.62, 0.09, 0.62)), 'box', 0.018);
-        glows.push(make(cube, 0xffe9b0, trs(l.x, ly + 3.44, l.z, 0, 0, 0, 0.42, 0.34, 0.42)));
-        glowSpots.push({ x: l.x, y: ly + 3.44, z: l.z, size: 1.9, color: 0xffc46b, k: 0.6 });
-      }
+      // Street lamp: footing, post, a lantern under a flat cap.
+      b.add(cyl, 0x2b2840, at(trs(0, 0.22, 0, 0, 0, 0, 0.15, 0.44, 0.15)), 'smooth', 0.018);
+      b.add(cyl, 0x2b2840, at(trs(0, 1.75, 0, 0, 0, 0, 0.055, 3.1, 0.055)), 'smooth', 0.014);
+      b.add(cube, 0x2b2840, at(trs(0, 3.24, 0, 0, 0, 0, 0.34, 0.07, 0.34)), 'none');
+      b.add(cube, 0x2b2840, at(trs(0, 3.66, 0, 0, 0, 0, 0.62, 0.09, 0.62)), 'box', 0.018);
+      glows.push(make(cube, 0xffe9b0, trs(l.x, ly + 3.44, l.z, 0, 0, 0, 0.42, 0.34, 0.42)));
+      glowSpots.push({ x: l.x, y: ly + 3.44, z: l.z, size: 1.9, color: 0xffc46b, k: 0.6 });
     }
   }
   // Decorative clutter goes into the same per-chunk batches (no extra draw calls).
@@ -1406,79 +810,38 @@ export function buildWorld(L: Level): World {
     if (solids.length) cull.put(merge(solids), toonMat);
     if (hulls.length) cull.put({ ...merge(hulls), nor: [] }, inkBack, true);
   }
-  if (glows.length) cull.put(merge(glows), mat(drawAs(DRAW.GLOW, makeUnlit({ fog: true }))), true);
-  // Crisp double-sided black-on-yellow `MAX 2.1M` clearance text on procedural `garage_ramp` overhead bars (`storeys.ts`).
-  for (const r of def.ramps) {
-    if (r.ladder || r.style !== 'garage_ramp') continue;
-    const dx = RAMP_DX[r.dir],
-      dz = RAMP_DZ[r.dir],
-      alongX = dx !== 0,
-      sgn = alongX ? dx : dz,
-      yb = r.lv * STOREY;
-    const low = (sgn > 0 ? (alongX ? r.x0 : r.z0) : (alongX ? r.x1 : r.z1) + 1) * T;
-    const w0 = (alongX ? r.z0 : r.x0) * T,
-      w1 = ((alongX ? r.z1 : r.x1) + 1) * T;
-    const width = w1 - w0,
-      wm = (w0 + w1) * 0.5;
-    const gA = low + sgn * 0.4;
-    const sw = Math.min(width - 0.6, 2.2),
-      sh = 0.16;
-    if (alongX) {
-      sign(
-        'MAX 2.1M',
-        trs(gA + 0.075, yb + 2.55, wm, 0, Math.PI / 2, 0),
-        sw,
-        sh,
-        0x1a1726,
-        0xf2c14e,
-      );
-      sign(
-        'MAX 2.1M',
-        trs(gA - 0.075, yb + 2.55, wm, 0, -Math.PI / 2, 0),
-        sw,
-        sh,
-        0x1a1726,
-        0xf2c14e,
-      );
-    } else {
-      sign('MAX 2.1M', trs(wm, yb + 2.55, gA + 0.075, 0, 0, 0), sw, sh, 0x1a1726, 0xf2c14e);
-      sign('MAX 2.1M', trs(wm, yb + 2.55, gA - 0.075, 0, Math.PI, 0), sw, sh, 0x1a1726, 0xf2c14e);
-    }
-  }
+  if (glows.length)
+    add(meshEntity(mesh(merge(glows)), mat(drawAs(DRAW.GLOW, makeUnlit({ fog: false })))));
   if (signQuads.length) {
-    // Pack the plates in rows (tallest first) with generous 6 px padding so mipmaps never bleed opaque
-    // neighbors into transparent-background spray sprites.
-    const PAD = 3;
+    // Pack the plates in rows (tallest first), then one mesh and one texture for them all.
     const list = [...signSprites.values()].sort((a, b) => b.ph - a.ph);
     let x = 0,
       y = 0,
       row = 0;
     for (const sp of list) {
-      if (x + sp.pw + PAD * 2 > SIGN_W) {
+      if (x + sp.pw + 2 > SIGN_W) {
         x = 0;
         y += row;
         row = 0;
       }
-      sp.px = x + PAD;
-      sp.py = y + PAD;
-      x += sp.pw + PAD * 2;
-      row = Math.max(row, sp.ph + PAD * 2);
+      sp.px = x + 1;
+      sp.py = y + 1;
+      x += sp.pw + 2;
+      row = Math.max(row, sp.ph + 2);
     }
     const ah = y + row,
-      gOpaque: Geo = { pos: [], nor: [], col: [], uv: [], idx: [] },
-      gAlpha: Geo = { pos: [], nor: [], col: [], uv: [], idx: [] };
+      g: Geo = { pos: [], nor: [], col: [], uv: [], idx: [] };
     for (const q of signQuads) {
-      const target = q.sp.alpha ? gAlpha : gOpaque;
-      const b = target.pos.length / 3,
+      const b = g.pos.length / 3,
         { sp } = q,
         u0 = sp.px / SIGN_W,
         u1 = (sp.px + sp.pw) / SIGN_W,
         v0 = sp.py / ah,
         v1 = (sp.py + sp.ph) / ah;
-      for (const v of q.p) target.pos.push(v);
-      for (let i = 0; i < 4; i++) target.col.push(q.k, q.k, q.k);
-      target.uv.push(u0, v1, u1, v1, u1, v0, u0, v0);
-      target.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      for (const v of q.p) g.pos.push(v);
+      for (let i = 0; i < 4; i++) g.col.push(q.k, q.k, q.k);
+      g.uv.push(u0, v1, u1, v1, u1, v0, u0, v0);
+      g.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
     }
     const tex = canvasTexture(() => {
       const cv = document.createElement('canvas');
@@ -1503,36 +866,24 @@ export function buildWorld(L: Level): World {
         c.strokeStyle = sp.lit ? 'rgba(255,255,255,0.55)' : 'rgba(26,18,38,0.7)';
         c.lineWidth = e;
         c.strokeRect(e * 1.5, e * 1.5, sp.pw - e * 3, sp.ph - e * 3);
-        let size = sp.ph * 0.56;
+        let size = sp.ph * 0.62;
         c.font = `900 ${size}px ${SIGN_FONT}`;
         c.textAlign = 'center';
         c.textBaseline = 'middle';
-        const room = Math.min(sp.pw * 0.74, Math.max(sp.pw * 0.6, sp.pw - e * 16));
-        const measureW = () => {
-          const m = c.measureText(sp.text);
-          const bbox = (m.actualBoundingBoxLeft ?? 0) + (m.actualBoundingBoxRight ?? 0);
-          return Math.max(m.width, bbox);
-        };
-        const tw = measureW();
+        const tw = c.measureText(sp.text).width,
+          room = sp.pw - e * 7;
         if (tw > room) {
-          size *= (room / tw) * 0.94;
+          size *= room / tw;
           c.font = `900 ${size}px ${SIGN_FONT}`;
-          const tw2 = measureW();
-          if (tw2 > room) {
-            size *= (room / tw2) * 0.88;
-            c.font = `900 ${size}px ${SIGN_FONT}`;
-          }
         }
         c.fillStyle = hex(sp.fg);
-        c.fillText(sp.text, sp.pw / 2, sp.ph / 2 + size * 0.04, room);
+        c.fillText(sp.text, sp.pw / 2, sp.ph / 2 + size * 0.04);
         c.restore();
       }
       return cv;
     });
     textures.push(tex);
-    if (gOpaque.idx.length) cull.put(gOpaque, mat(drawAs(DRAW.PIECE, makeUnlit({ tex }))), true);
-    if (gAlpha.idx.length)
-      cull.put(gAlpha, mat(makeUnlit({ tex, blend: 'normal', depthWrite: false })), true);
+    cull.put(g, mat(drawAs(DRAW.PIECE, makeUnlit({ tex }))), true);
   }
 
   function drawProp(b: Batch, p: Prop): void {
@@ -1879,146 +1230,24 @@ export function buildWorld(L: Level): World {
             'none',
           ); // 1.5 cm proud of the stripe (5 mm flickered)
         break;
-      case 'pallet': {
-        // Slatted wooden shipping pallet (runners + deck boards) loaded with strapped freight crates, cartons & cargo sacks
-        // (eliminates the untextured beige/pink placeholder cube on an orange slab!)
-        const pw = wid * 0.88,
-          pl = len * 0.88;
-        const woodDk = 0x8a5e32,
-          woodLt = 0xb5854b;
-        // 3 bottom stringer runners + 4 spaced top deck slats
-        for (const sx of [-pw * 0.42, 0, pw * 0.42])
-          b.add(cube, woodDk, at(trs(sx, 0.06, 0, 0, 0, 0, 0.1, 0.12, pl)), 'none');
-        for (let si = 0; si < 4; si++) {
-          const sz = -pl * 0.39 + (pl * 0.78 * si) / 3;
-          b.add(cube, woodLt, at(trs(0, 0.145, sz, 0, 0, 0, pw, 0.05, pl * 0.18)), 'box', 0.014);
-        }
-        const cargoA = col ?? [0x9c6e44, 0x4b6a82, 0x7a5c4a, 0x5c7258][Math.floor(r * 4)];
-        const cargoB = [0xc9a46c, 0x7f8fa6, 0xb8744a, 0x8e7c64][
-          Math.floor(hash2(p.x + 5, p.z + 9) * 4)
-        ];
-        const cw1 = pw * 0.48,
-          ch1 = 0.56 + (r % 0.25),
-          cl1 = pl * 0.44;
-        // Primary strapped freight crate + corner cleats + shipping stencil label
+      case 'pallet':
+        b.add(cube, 0xb5894f, at(trs(0, 0.15, 0, 0, 0, 0, wid * 0.85, 0.3, len * 0.85)));
+        b.add(cube, 0xd9c08a, at(trs(0, 0.65, 0, 0, r, 0, wid * 0.6, 0.7, len * 0.55)));
+        break;
+      case 'barrel':
         b.add(
-          cube,
-          cargoA,
-          at(trs(-pw * 0.16, 0.17 + ch1 / 2, -pl * 0.14, 0, (r - 0.5) * 0.14, 0, cw1, ch1, cl1)),
-          'box',
-          0.018,
-        );
-        b.add(
-          cube,
-          0x2d2a3d,
-          at(
-            trs(
-              -pw * 0.16,
-              0.17 + ch1 / 2,
-              -pl * 0.14,
-              0,
-              (r - 0.5) * 0.14,
-              0,
-              cw1 + 0.02,
-              0.05,
-              cl1 + 0.02,
-            ),
-          ),
-          'none',
-        );
-        b.add(
-          cube,
-          0xf2ead8,
-          at(
-            trs(
-              -pw * 0.16,
-              0.17 + ch1 * 0.68,
-              -pl * 0.14 - cl1 * 0.505,
-              0,
-              (r - 0.5) * 0.14,
-              0,
-              cw1 * 0.44,
-              ch1 * 0.28,
-              0.015,
-            ),
-          ),
-          'none',
-        );
-        // Secondary stacked carton + tucked burlap sack / cargo keg
-        const ch2 = 0.42;
-        b.add(
-          cube,
-          cargoB,
-          at(
-            trs(
-              pw * 0.19,
-              0.17 + ch2 / 2,
-              pl * 0.16,
-              0,
-              -0.18 + r * 0.3,
-              0,
-              pw * 0.38,
-              ch2,
-              pl * 0.36,
-            ),
-          ),
-          'box',
-          0.016,
-        );
-        b.add(
-          cube,
-          tone(cargoB, 0.78),
-          at(
-            trs(
-              pw * 0.19,
-              0.17 + ch2 + 0.01,
-              pl * 0.16,
-              0,
-              -0.18 + r * 0.3,
-              0,
-              pw * 0.39,
-              0.02,
-              0.05,
-            ),
-          ),
-          'none',
+          cyl,
+          col ?? (r < 0.5 ? 0x3f7cc4 : 0xd9534f),
+          at(trs(-0.35, 0.6, -0.3, 0, 0, 0, 0.45, 1.2, 0.45)),
+          'smooth',
         );
         b.add(
           cyl,
-          0x3c526b,
-          at(trs(pw * 0.22, 0.42, -pl * 0.2, 0, 0, 0, 0.2, 0.5, 0.2)),
+          col ?? (r < 0.5 ? 0xd9534f : 0x3f7cc4),
+          at(trs(0.4, 0.6, 0.35, 0, 0, 0, 0.45, 1.2, 0.45)),
           'smooth',
-          0.014,
         );
         break;
-      }
-      case 'barrel': {
-        // Pair of ribbed 55-gallon steel drums with rolled top/bottom chimes, twin rolling hoops, stripe & bung cap
-        const drumAt = (dx: number, dz: number, dc: number, stripeC: number) => {
-          b.add(cyl, dc, at(trs(dx, 0.58, dz, 0, 0, 0, 0.42, 1.14, 0.42)), 'smooth', 0.018);
-          for (const hy of [0.04, 0.38, 0.78, 1.14]) {
-            b.add(
-              cyl,
-              tone(dc, hy > 0.2 && hy < 1 ? 0.76 : 0.65),
-              at(trs(dx, hy, dz, 0, 0, 0, 0.445, 0.055, 0.445)),
-              'none',
-            );
-          }
-          b.add(cyl, stripeC, at(trs(dx, 0.58, dz, 0, 0, 0, 0.432, 0.24, 0.432)), 'none');
-          b.add(cyl, 0x262436, at(trs(dx, 1.16, dz, 0, 0, 0, 0.36, 0.02, 0.36)), 'none');
-          b.add(
-            cyl,
-            0xcfd6e4,
-            at(trs(dx + 0.14, 1.18, dz + 0.08, 0, 0, 0, 0.055, 0.04, 0.055)),
-            'none',
-          );
-        };
-        const c1 = col ?? (r < 0.5 ? 0x3568a8 : 0xc44842);
-        const c2 = col ? tone(col, 0.82) : r < 0.5 ? 0xc44842 : 0x3568a8;
-        drumAt(-0.35, -0.3, c1, 0xf2c14e);
-        drumAt(0.4, 0.35, c2, 0xeae4d6);
-        break;
-      }
       case 'crate': {
         // (`color` paints the boards of both crates; rails, posts and battens are shades of it.)
         const rail = col !== undefined ? tone(col, 0.84) : 0xa9763a;
@@ -2060,14 +1289,7 @@ export function buildWorld(L: Level): World {
         b.add(cube, 0x2f7a5e, at(trs(0, 1.78, 0.1, 0.12, 0, 0, 1.9, 0.14, 1.85)));
         b.add(cube, 0xffe7a3, at(trs(0, 1.0, -0.86, 0, 0, 0, 0.9, 0.3, 0.03)), 'none');
         break;
-      case 'tree': {
-        // On paved urban streets/plazas/promenades, seat every tree in a dressed granite planter curb + dark soil grate!
-        const tf = floorOf(Math.floor(cx / T), Math.floor(cz / T), p.lv ?? 0);
-        if (tf === F.CONCRETE || tf === F.SIDEWALK || tf === F.ASPHALT || tf === F.TILES) {
-          b.add(cyl, 0x8f8ca4, at(trs(0, 0.14, 0, 0, 0, 0, 0.78, 0.28, 0.78)), 'smooth', 0.02);
-          b.add(cyl, 0xb8b4cc, at(trs(0, 0.29, 0, 0, 0, 0, 0.84, 0.06, 0.84)), 'smooth', 0.016);
-          b.add(cyl, 0x352b26, at(trs(0, 0.24, 0, 0, 0, 0, 0.64, 0.08, 0.64)), 'none');
-        }
+      case 'tree':
         b.add(cyl, 0x8a5a3c, at(trs(0, 1.0, 0, 0, 0, 0, 0.3, 2.0, 0.3)), 'smooth');
         b.add(ball, 0x4fae6a, at(trs(0, 3.0, 0, 0, r * 6, 0, 1.45, 1.3, 1.45)), 'smooth', 0.06);
         b.add(ball, 0x6cc67a, at(trs(0.55, 3.95, 0.25, 0, r * 3, 0, 0.95), r * 6), 'smooth', 0.06);
@@ -2083,7 +1305,6 @@ export function buildWorld(L: Level): World {
         );
         b.add(ball, 0x8fdc92, at(trs(-0.35, 4.05, 0.55, 0, 0, 0, 0.5, 0.36, 0.5), r * 6), 'none');
         break;
-      }
       case 'pine':
         b.add(cyl, 0x7a4f35, at(trs(0, 0.8, 0, 0, 0, 0, 0.25, 1.6, 0.25)), 'smooth');
         for (let i = 0; i < 3; i++)
@@ -2095,52 +1316,9 @@ export function buildWorld(L: Level): World {
             0.05,
           );
         break;
-      case 'bush': {
-        // Multi-cluster stylized botanical shrub; auto-seated inside a stone planter curb on paved urban floors!
-        const bf = floorOf(Math.floor(cx / T), Math.floor(cz / T), p.lv ?? 0);
-        const onPaving =
-          bf === F.CONCRETE || bf === F.SIDEWALK || bf === F.ASPHALT || bf === F.TILES;
-        const gA = 0x3f8f54,
-          gB = 0x52a666,
-          gC = 0x67ba78;
-        if (onPaving) {
-          b.add(cyl, 0x86839b, at(trs(0, 0.11, 0, 0, 0, 0, 0.72, 0.22, 0.72)), 'smooth', 0.018);
-          b.add(cyl, 0xb2aec6, at(trs(0, 0.23, 0, 0, 0, 0, 0.77, 0.05, 0.77)), 'smooth', 0.014);
-          b.add(cyl, 0x3b2d26, at(trs(0, 0.19, 0, 0, 0, 0, 0.6, 0.08, 0.6)), 'none');
-        } else {
-          b.add(cyl, 0x3b2d26, at(trs(0, 0.06, 0, 0, 0, 0, 0.62, 0.12, 0.62)), 'none');
-        }
-        const by = onPaving ? 0.14 : 0;
-        b.add(ball, gA, at(trs(0, 0.44 + by, 0, 0, r * 6, 0, 0.68, 0.5, 0.68)), 'smooth', 0.036);
-        b.add(
-          ball,
-          gB,
-          at(trs(-0.36, 0.36 + by, 0.26, 0, r * 3, 0, 0.46, 0.38, 0.46)),
-          'smooth',
-          0.03,
-        );
-        b.add(
-          ball,
-          gB,
-          at(trs(0.38, 0.34 + by, -0.22, 0, r * 4, 0, 0.44, 0.36, 0.44)),
-          'smooth',
-          0.03,
-        );
-        b.add(
-          ball,
-          gC,
-          at(trs(0.14, 0.68 + by, 0.12, 0, r * 5, 0, 0.42, 0.34, 0.42)),
-          'smooth',
-          0.028,
-        );
-        if (r < 0.42) {
-          const fl = r < 0.21 ? 0xffe4a0 : 0xffa6cb;
-          b.add(ball, fl, at(trs(-0.22, 0.62 + by, 0.32, 0, 0, 0, 0.08)), 'none');
-          b.add(ball, fl, at(trs(0.28, 0.58 + by, -0.14, 0, 0, 0, 0.075)), 'none');
-          b.add(ball, fl, at(trs(0.06, 0.88 + by, 0.16, 0, 0, 0, 0.07)), 'none');
-        }
+      case 'bush':
+        b.add(ball, 0x4f9f62, at(trs(0, 0.5, 0, 0, r * 6, 0, 0.95, 0.65, 0.95)), 'smooth', 0.05);
         break;
-      }
       case 'rock':
         b.add(
           ball,
@@ -2150,126 +1328,23 @@ export function buildWorld(L: Level): World {
           0.05,
         );
         break;
-      case 'fountain': {
-        // Multi-tiered carved limestone civic fountain (dry stone variant when `color` is passed).
-        const stone = col ?? 0xb8b3cc,
-          stoneDk = tone(stone, 0.78),
-          stoneLt = lift(stone, 0.24),
-          dry = col !== undefined;
-        // Stepped outer stone basin plinth + molded coping rim + recessed inner basin
-        b.add(cyl, stoneDk, at(trs(0, 0.09, 0, 0, 0, 0, 1.98, 0.18, 1.98)), 'smooth', 0.024);
-        b.add(cyl, stone, at(trs(0, 0.38, 0, 0, 0, 0, 1.88, 0.44, 1.88)), 'smooth', 0.026);
-        b.add(cyl, stoneLt, at(trs(0, 0.63, 0, 0, 0, 0, 1.96, 0.12, 1.96)), 'smooth', 0.02);
-        // Water pool (or dry recessed basin floor) + central foam ripple ring
+      case 'fountain':
+        // (With a `color` it is dry: the basin and column in that colour, a darker floor in place of the water, no jet.)
+        b.add(cyl, col ?? 0xa8a4c4, at(trs(0, 0.3, 0, 0, 0, 0, 1.9, 0.6, 1.9)), 'smooth');
         b.add(
           cyl,
-          dry ? tone(stone, 0.68) : 0x52bcd6,
-          at(trs(0, dry ? 0.34 : 0.58, 0, 0, 0, 0, 1.66, 0.1, 1.66)),
+          col !== undefined ? tone(col, 0.8) : 0x6ad1e3,
+          at(trs(0, col !== undefined ? 0.27 : 0.33, 0, 0, 0, 0, 1.6, 0.6, 1.6)),
           'none',
         );
-        if (!dry) {
-          // Concentric frothy splash ripple rings on the main pool surface where the cascading jets land
-          b.add(cyl, 0x9cecf5, at(trs(0, 0.638, 0, 0, 0, 0, 1.32, 0.02, 1.32)), 'none');
-          b.add(cyl, 0x52bcd6, at(trs(0, 0.644, 0, 0, 0, 0, 1.18, 0.02, 1.18)), 'none');
-          b.add(cyl, 0xbef6ff, at(trs(0, 0.648, 0, 0, 0, 0, 0.86, 0.018, 0.86)), 'none');
-          b.add(cyl, 0x52bcd6, at(trs(0, 0.652, 0, 0, 0, 0, 0.74, 0.018, 0.74)), 'none');
-        }
-        // Stepped central pedestal + fluted shaft + wide mid-tier scalloped catch-basin bowl
-        b.add(cube, stoneDk, at(trs(0, 0.72, 0, 0, Math.PI / 4, 0, 0.74, 0.34, 0.74)), 'box', 0.02);
-        b.add(cyl, stone, at(trs(0, 1.1, 0, 0, 0, 0, 0.3, 0.68, 0.3)), 'smooth', 0.02);
-        b.add(cyl, stoneLt, at(trs(0, 1.46, 0, 0, 0, 0, 0.96, 0.2, 0.96)), 'smooth', 0.024);
-        b.add(cyl, stoneDk, at(trs(0, 1.35, 0, 0, 0, 0, 0.76, 0.12, 0.76)), 'none');
-        if (!dry) {
-          b.add(cyl, 0x76dcf0, at(trs(0, 1.56, 0, 0, 0, 0, 0.82, 0.05, 0.82)), 'none');
-        }
-        // Upper sculpted finial urn + multi-segment curved parabolic cascading water arcs & frothy mist crown
-        b.add(cyl, stone, at(trs(0, 1.78, 0, 0, 0, 0, 0.22, 0.42, 0.22)), 'smooth', 0.018);
-        b.add(cyl, stoneLt, at(trs(0, 2.02, 0, 0, 0, 0, 0.44, 0.14, 0.44)), 'smooth', 0.018);
-        b.add(ball, stoneLt, at(trs(0, 2.16, 0, 0, 0, 0, 0.16, 0.2, 0.16)), 'smooth', 0.014);
-        if (!dry) {
-          // Soft tiered misty water crown + graceful multi-bead cascading parabolic arcs (zero stiff neon cylinder sticks!)
-          b.add(ball, 0xc8f4ff, at(trs(0, 2.34, 0, 0, 0, 0, 0.09, 0.14, 0.09)), 'none');
-          b.add(ball, 0xe4fbff, at(trs(0, 2.52, 0, 0, 0, 0, 0.16, 0.11, 0.16)), 'none');
-          glows.push(make(ball, 0xd8fbff, at(trs(0, 2.56, 0, 0, 0, 0, 0.11, 0.08, 0.11))));
-          // 4 upper beaded parabolic fountain arcs curving from finial nozzle into mid catch-basin
-          for (let k = 0; k < 4; k++) {
-            const a = (k * Math.PI) / 2;
-            const ca = Math.cos(a),
-              sa = Math.sin(a);
-            for (let s = 0; s < 6; s++) {
-              const t = (s + 0.5) / 6;
-              const rad = 0.08 + t * 0.62;
-              const y = 2.48 + 0.3 * t - 1.22 * t * t;
-              const rDrop = 0.044 - t * 0.012;
-              b.add(
-                ball,
-                s >= 4 ? 0xd8fbff : 0x8ae2f4,
-                at(trs(ca * rad, y, sa * rad, 0, 0, 0, rDrop, rDrop * 1.45, rDrop)),
-                'none',
-              );
-            }
-          }
-          // 8 curved beaded spill cascades arcing from mid-basin rim down to frothy splash rings in main pool
-          for (let k = 0; k < 8; k++) {
-            const a = (k * Math.PI) / 4 + Math.PI / 8;
-            const ca = Math.cos(a),
-              sa = Math.sin(a);
-            for (let s = 0; s < 7; s++) {
-              const t = (s + 0.5) / 7;
-              const rad = 0.88 + t * 0.36;
-              const y = 1.54 - 0.9 * t * t;
-              const rDrop = 0.042 - t * 0.01;
-              b.add(
-                ball,
-                s >= 5 ? 0xd8fbff : 0x7cdaf0,
-                at(trs(ca * rad, y, sa * rad, 0, 0, 0, rDrop, rDrop * 1.6, rDrop)),
-                'none',
-              );
-            }
-            glows.push(
-              make(cyl, 0xd8fbff, at(trs(ca * 1.24, 0.655, sa * 1.24, 0, 0, 0, 0.15, 0.025, 0.15))),
-            );
-          }
-          glowSpots.push({
-            x: cx,
-            y: (p.lv ?? 0) * STOREY + 1.9,
-            z: cz,
-            size: 2.6,
-            color: 0x74e4f8,
-            k: 0.34 * (0.35 + 0.65 * ctx.night),
-          });
-        }
+        b.add(cyl, col ?? 0xa8a4c4, at(trs(0, 1.1, 0, 0, 0, 0, 0.28, 1.6, 0.28)), 'smooth');
+        if (col === undefined) b.add(ball, 0x8fe3f0, at(trs(0, 2.1, 0, 0, 0, 0, 0.5)), 'smooth');
+        else b.add(cyl, col, at(trs(0, 1.94, 0, 0, 0, 0, 0.5, 0.1, 0.5)), 'smooth', 0.02);
         break;
-      }
-      case 'bench': {
-        const wood = col ?? 0xb5894f,
-          slat = tone(wood, 0.8),
-          iron = 0x2f2b42,
-          seatL = Math.max(0.8, len - 0.36);
-        // Seat & backrest planks
-        b.add(cube, wood, at(trs(0, 0.45, 0, 0, 0, 0, 0.68, 0.1, seatL)));
-        b.add(cube, wood, at(trs(0.28, 0.8, 0, 0, 0, 0, 0.09, 0.44, seatL)));
-        // Subtle slat grooves (strictly proud by 8 mm, zero coplanar overlap)
-        for (const sx of [-0.15, 0.15])
-          b.add(cube, slat, at(trs(sx, 0.506, 0, 0, 0, 0, 0.03, 0.014, seatL - 0.06)), 'none');
-        for (const by of [0.72, 0.88])
-          b.add(cube, slat, at(trs(0.23, by, 0, 0, 0, 0, 0.014, 0.03, seatL - 0.06)), 'none');
-        // Grounded cast-iron leg frames all the way to y = 0 + backrest stanchions & end armrests
-        const legs = seatL > 2.6 ? [-seatL * 0.42, 0, seatL * 0.42] : [-seatL * 0.42, seatL * 0.42];
-        for (const lz of legs) {
-          b.add(cube, iron, at(trs(-0.24, 0.2, lz, 0, 0, 0, 0.07, 0.4, 0.07)), 'box', 0.014);
-          b.add(cube, iron, at(trs(0.24, 0.2, lz, 0, 0, 0, 0.07, 0.4, 0.07)), 'box', 0.014);
-          b.add(cube, iron, at(trs(0, 0.035, lz, 0, 0, 0, 0.58, 0.07, 0.09)), 'none');
-          b.add(cube, iron, at(trs(0, 0.37, lz, 0, 0, 0, 0.54, 0.06, 0.06)), 'none');
-          // Backrest support bracket behind the backrest (x = 0.355 > 0.28 + 0.045)
-          b.add(cube, iron, at(trs(0.355, 0.66, lz, 0, 0, 0, 0.055, 0.56, 0.06)), 'none');
-          if (lz !== 0) {
-            b.add(cube, iron, at(trs(0.02, 0.6, lz, 0, 0, 0, 0.56, 0.055, 0.065)), 'none');
-            b.add(cube, iron, at(trs(-0.24, 0.545, lz, 0, 0, 0, 0.06, 0.08, 0.06)), 'none');
-          }
-        }
+      case 'bench':
+        b.add(cube, col ?? 0xb5894f, at(trs(0, 0.45, 0, 0, 0, 0, 0.7, 0.12, len - 0.4)));
+        b.add(cube, col ?? 0xb5894f, at(trs(0.3, 0.8, 0, 0, 0, 0, 0.1, 0.5, len - 0.4)));
         break;
-      }
       case 'shelf': {
         // (`color` paints the carcass, its boards a paler and its end panels a darker shade; the products keep their own.)
         b.add(cube, col ?? 0x8f7aa8, at(trs(0, 1.1, 0, 0, 0, 0, wid * 0.7, 2.2, len - 0.15)));
@@ -2428,180 +1503,16 @@ export function buildWorld(L: Level): World {
             : lv + 1 < def.levels && floorOf(p.x, p.z, lv + 1) !== F.NONE
               ? CEIL_H - 0.015
               : CEIL_H;
-        const st = areaAt(pcx, pcz, lv);
-        if (p.look === 'stone_column') {
-          // Classical fluted stone column with stepped plinth, torus base, necking collar & carved abacus capital
-          const c = col ?? 0xe6dfd0,
-            trim = tone(c, 0.86),
-            rCol = Math.min(wid, len) * 0.34;
-          b.add(
-            cube,
-            trim,
-            at(trs(0, 0.17, 0, 0, 0, 0, rCol * 2.55, 0.34, rCol * 2.55)),
-            'box',
-            0.02,
-          );
-          b.add(cube, c, at(trs(0, 0.41, 0, 0, 0, 0, rCol * 2.2, 0.14, rCol * 2.2)), 'none');
-          b.add(
-            cyl,
-            trim,
-            at(trs(0, 0.54, 0, 0, 0, 0, rCol * 1.14, 0.12, rCol * 1.14)),
-            'smooth',
-            0.015,
-          );
-          const shY0 = 0.6,
-            shY1 = Math.max(1.2, ph - 0.44);
-          b.add(
-            cyl,
-            c,
-            at(trs(0, (shY0 + shY1) * 0.5, 0, 0, 0, 0, rCol, shY1 - shY0, rCol)),
-            'smooth',
-            0.025,
-          );
-          for (let f = 0; f < 4; f++) {
-            const a = (f * Math.PI) / 4;
-            b.add(
-              cube,
-              tone(c, 0.92),
-              at(trs(0, (shY0 + shY1) * 0.5, 0, 0, a, 0, rCol * 2.03, shY1 - shY0 - 0.1, 0.06)),
-              'none',
-            );
-          }
-          b.add(cyl, trim, at(trs(0, ph - 0.4, 0, 0, 0, 0, rCol * 1.12, 0.1, rCol * 1.12)), 'none');
-          b.add(
-            cylinder(14, 1.24, 0.96),
-            c,
-            at(trs(0, ph - 0.27, 0, 0, 0, 0, rCol, 0.18, rCol)),
-            'smooth',
-            0.018,
-          );
-          b.add(
-            cube,
-            trim,
-            at(trs(0, ph - 0.09, 0, 0, 0, 0, rCol * 2.55, 0.18, rCol * 2.55)),
-            'box',
-            0.02,
-          );
-          break;
-        }
-        if (p.look === 'crimson_post') {
-          // Ornate crimson lacquered column with dark stone pedestal, gilded brass collars & timber bracket capital
-          const c = col ?? 0xc8324b,
-            stone = 0x565268,
-            gold = 0xf2c14e,
-            dk = 0x2b2540,
-            rCol = Math.min(wid, len) * 0.27;
-          b.add(
-            cube,
-            stone,
-            at(trs(0, 0.23, 0, 0, 0, 0, wid * 0.68, 0.46, len * 0.68)),
-            'box',
-            0.02,
-          );
-          b.add(
-            cube,
-            tone(stone, 0.8),
-            at(trs(0, 0.51, 0, 0, 0, 0, wid * 0.56, 0.1, len * 0.56)),
-            'none',
-          );
-          const shY0 = 0.56,
-            shY1 = Math.max(1.2, ph - 0.36);
-          b.add(
-            cyl,
-            c,
-            at(trs(0, (shY0 + shY1) * 0.5, 0, 0, 0, 0, rCol, shY1 - shY0, rCol)),
-            'smooth',
-            0.024,
-          );
-          for (const gy of [0.68, 1.65, ph - 0.5]) {
-            if (gy > shY0 && gy < shY1)
-              b.add(cyl, gold, at(trs(0, gy, 0, 0, 0, 0, rCol + 0.03, 0.09, rCol + 0.03)), 'none');
-          }
-          b.add(cube, dk, at(trs(0, ph - 0.26, 0, 0, 0, 0, wid * 0.72, 0.14, 0.22)), 'box', 0.018);
-          b.add(cube, dk, at(trs(0, ph - 0.26, 0, 0, 0, 0, 0.22, 0.14, len * 0.72)), 'box', 0.018);
-          b.add(
-            cube,
-            gold,
-            at(trs(0, ph - 0.16, 0, 0, 0, 0, wid * 0.62, 0.06, len * 0.62)),
-            'none',
-          );
-          b.add(
-            cube,
-            dk,
-            at(trs(0, ph - 0.065, 0, 0, 0, 0, wid * 0.74, 0.13, len * 0.74)),
-            'box',
-            0.018,
-          );
-          break;
-        }
-        if (p.look === 'steel_beam') {
-          // Structural industrial steel H-beam column on concrete footing pad + bolted steel baseplate
-          const c = col ?? 0x4a5064,
-            flange = tone(c, 0.84),
-            pad = 0x7c7b8e,
-            dk = 0x2b2540;
-          b.add(cube, pad, at(trs(0, 0.14, 0, 0, 0, 0, wid * 0.72, 0.28, len * 0.72)), 'box', 0.02);
-          b.add(cube, dk, at(trs(0, 0.31, 0, 0, 0, 0, wid * 0.56, 0.06, len * 0.56)), 'none');
-          const shY0 = 0.34,
-            shY1 = Math.max(1.0, ph - 0.14),
-            shH = shY1 - shY0,
-            shMid = (shY0 + shY1) * 0.5;
-          b.add(cube, c, at(trs(0, shMid, 0, 0, 0, 0, wid * 0.16, shH, len * 0.42)), 'box', 0.018);
-          for (const sz of [-1, 1])
-            b.add(
-              cube,
-              flange,
-              at(trs(0, shMid, sz * len * 0.21, 0, 0, 0, wid * 0.48, shH, 0.11)),
-              'box',
-              0.018,
-            );
-          if (shH > 2.2)
-            b.add(cube, dk, at(trs(0, shMid, 0, 0, 0, 0, wid * 0.51, 0.22, len * 0.51)), 'none');
-          b.add(
-            cube,
-            dk,
-            at(trs(0, ph - 0.07, 0, 0, 0, 0, wid * 0.64, 0.14, len * 0.64)),
-            'box',
-            0.018,
-          );
-          break;
-        }
-        if (p.look === 'brick_pier') {
-          // Masonry brick pier / chimney stack with limestone plinth, stringcourses & coping cap
-          const c = col ?? 0x9c4f44,
-            cap = 0xc9c2b8;
-          b.add(cube, cap, at(trs(0, 0.19, 0, 0, 0, 0, wid * 0.72, 0.38, len * 0.72)), 'box', 0.02);
-          const shY0 = 0.38,
-            shY1 = Math.max(1.0, ph - 0.22);
-          b.add(
-            cube,
-            c,
-            at(trs(0, (shY0 + shY1) * 0.5, 0, 0, 0, 0, wid * 0.6, shY1 - shY0, len * 0.6)),
-          );
-          for (const sy of [1.5, 2.8]) {
-            if (sy < shY1 - 0.25)
-              b.add(cube, cap, at(trs(0, sy, 0, 0, 0, 0, wid * 0.64, 0.1, len * 0.64)), 'none');
-          }
-          b.add(
-            cube,
-            cap,
-            at(trs(0, ph - 0.11, 0, 0, 0, 0, wid * 0.74, 0.22, len * 0.74)),
-            'box',
-            0.02,
-          );
-          break;
-        }
         // A named area paints its own pillars (a parking garage's lilac concrete: areas.ts `pillar`), plinth and capital a shade darker.
-        const ac = col === undefined ? st.pillar : undefined,
-          shaft = col ?? ac ?? 0xbdb5cc,
-          trim = col !== undefined ? tone(col, 0.82) : ac !== undefined ? tone(ac, 0.8) : 0x8f88a6;
+        const ac = col === undefined ? areaAt(pcx, pcz, lv).pillar : undefined,
+          trim = ac !== undefined ? tone(ac, 0.8) : 0x8f88a6;
         // (The shaft stops a hair under the capital's top, or the two tops fight.)
         b.add(
           cube,
-          shaft,
+          col ?? ac ?? 0xbdb5cc,
           at(trs(0, (ph - 0.02) / 2, 0, 0, 0, 0, wid * 0.6, ph - 0.02, len * 0.6)),
         );
-        // Plinth & capital
+        // Plinth, capital and a painted safety band.
         b.add(cube, trim, at(trs(0, 0.2, 0, 0, 0, 0, wid * 0.72, 0.4, len * 0.72)), 'box', 0.02);
         b.add(
           cube,
@@ -2610,20 +1521,8 @@ export function buildWorld(L: Level): World {
           'box',
           0.02,
         );
-        // Yellow-black hazard safety band ONLY in parking garages & chemical plants (never on civic colonnades or shops!)
-        if (st.parking || st.hazard) {
-          b.add(cube, 0xffd43b, at(trs(0, 1.25, 0, 0, 0, 0, wid * 0.61, 0.3, len * 0.61)), 'none');
-          b.add(
-            cube,
-            0x2b2540,
-            at(trs(0, 1.25, 0, 0, 0, 0, wid * 0.615, 0.08, len * 0.615)),
-            'none',
-          );
-        } else {
-          // Clean subtle architectural stone collar
-          b.add(cube, trim, at(trs(0, 0.46, 0, 0, 0, 0, wid * 0.64, 0.1, len * 0.64)), 'none');
-          b.add(cube, trim, at(trs(0, ph - 0.42, 0, 0, 0, 0, wid * 0.64, 0.1, len * 0.64)), 'none');
-        }
+        b.add(cube, 0xffd43b, at(trs(0, 1.25, 0, 0, 0, 0, wid * 0.61, 0.3, len * 0.61)), 'none');
+        b.add(cube, 0x2b2540, at(trs(0, 1.25, 0, 0, 0, 0, wid * 0.615, 0.08, len * 0.615)), 'none');
         break;
       }
       case 'gen':
@@ -2639,10 +1538,8 @@ export function buildWorld(L: Level): World {
         break;
       case 'lever':
         b.add(cube, 0x6f7f9a, at(trs(0, 0.7, 0, 0, 0, 0, 0.9, 1.4, 0.6)));
-        b.add(cube, 0x3b3e52, at(trs(0, 1.43, -0.04, 0, 0, 0, 0.46, 0.08, 0.36)), 'none');
-        b.add(cyl, 0xff6b6b, at(trs(0, 1.6, -0.1, -0.5, 0, 0, 0.07, 0.8, 0.07)), 'smooth', 0.014);
-        b.add(ball, 0x2b2540, at(trs(0, 1.95, -0.292, 0, 0, 0, 0.14)), 'smooth', 0.016);
-        b.add(cube, 0x5ff2a0, at(trs(0.24, 1.24, -0.31, 0, 0, 0, 0.14, 0.09, 0.03)), 'none');
+        b.add(cyl, 0xff6b6b, at(trs(0, 1.6, -0.1, 0.5, 0, 0, 0.07, 0.8, 0.07)), 'none');
+        b.add(ball, 0x2b2540, at(trs(0, 1.95, -0.3, 0, 0, 0, 0.14)), 'none');
         break;
       case 'terminal':
         // (`color` paints the casing; the screen stays dark with its green glow.)
@@ -2784,89 +1681,19 @@ export function buildWorld(L: Level): World {
         break;
       }
       case 'tent': {
-        // Rib-framed emergency/evac shelter tent: heavy ground tarp skirt, ribbed roof seams, rolled-open entrance flaps,
-        // medical/evac cross emblem, corner stakes with guy-line struts, and warm interior lantern glow!
+        // A ridge tent: canvas down to the ground, a darker door flap in one gable, a ridge pole poking out.
         const c = col ?? 0x7fb7d9,
           tw = wid - 0.3,
-          tl = len - 0.3,
-          wallH = 1.15,
-          ridgeH = 2.48;
-        // Vertical lower canvas walls + pitched roof canopy + dark ground mud-skirt
-        b.add(cube, tone(c, 0.9), at(trs(0, wallH / 2, 0, 0, 0, 0, tw, wallH, tl)), 'box', 0.03);
-        b.add(
-          prism,
-          c,
-          at(
-            trs(0, wallH + (ridgeH - wallH) / 2, 0, 0, 0, 0, tw + 0.18, ridgeH - wallH, tl + 0.16),
-          ),
-          'box',
-          0.035,
-        );
-        b.add(cube, 0x343248, at(trs(0, 0.07, 0, 0, 0, 0, tw + 0.12, 0.14, tl + 0.08)), 'none');
-        // External aluminum pole ridge & transverse canvas frame ribs
-        b.add(cube, 0x5c6078, at(trs(0, ridgeH + 0.02, 0, 0, 0, 0, 0.09, 0.09, tl + 0.38)), 'none');
-        for (const sz of [-tl * 0.48, 0, tl * 0.48]) {
-          b.add(
-            cube,
-            tone(c, 0.74),
-            at(trs(0, wallH * 0.5, sz, 0, 0, 0, tw + 0.05, wallH, 0.07)),
-            'none',
-          );
-        }
-        // Dark interior entrance portal + rolled-back canvas tie flaps + glowing warm lantern inside entry
-        const doorW = Math.min(1.15, tw * 0.42);
+          tl = len - 0.3;
+        b.add(prism, c, at(trs(0, 1.2, 0, 0, 0, 0, tw, 2.4, tl)), 'box', 0.035);
         b.add(
           cube,
-          0x1e1c2e,
-          at(trs(0, 0.85, -tl / 2 - 0.015, 0, 0, 0, doorW, 1.66, 0.04)),
+          tone(c, 0.62),
+          at(trs(0, 0.75, -tl / 2, 0, 0, 0, Math.min(0.8, tw * 0.3), 1.5, 0.03)),
           'none',
         );
-        for (const sx of [-1, 1]) {
-          b.add(
-            cyl,
-            tone(c, 0.72),
-            at(trs(sx * (doorW / 2 + 0.09), 0.85, -tl / 2 - 0.04, 0, 0, 0, 0.09, 1.62, 0.09)),
-            'smooth',
-            0.014,
-          );
-          // Corner tent stakes & angled guy lines
-          for (const sz of [-1, 1]) {
-            const px = sx * (tw / 2 + 0.32),
-              pz = sz * (tl / 2 - 0.18);
-            b.add(cyl, 0x454258, at(trs(px, 0.12, pz, 0, 0, 0, 0.04, 0.24, 0.04)), 'none');
-            b.add(
-              cube,
-              0xc9c4b8,
-              at(trs(sx * (tw / 2 + 0.16), 0.62, pz, 0, 0, sx * 0.3, 0.025, 1.08, 0.025)),
-              'none',
-            );
-          }
-        }
-        // Medical/Evac white badge + red cross on side flanks & front gable
-        for (const sx of [-1, 1]) {
-          b.add(
-            cube,
-            0xf2efe8,
-            at(trs(sx * (tw / 2 + 0.018), 0.68, 0, 0, 0, 0, 0.02, 0.54, 0.54)),
-            'none',
-          );
-          b.add(
-            cube,
-            0xd9383a,
-            at(trs(sx * (tw / 2 + 0.032), 0.68, 0, 0, 0, 0, 0.015, 0.36, 0.12)),
-            'none',
-          );
-          b.add(
-            cube,
-            0xd9383a,
-            at(trs(sx * (tw / 2 + 0.032), 0.68, 0, 0, 0, 0, 0.015, 0.12, 0.36)),
-            'none',
-          );
-        }
-        // Warm interior hanging lantern visible at entrance mouth
-        const lPos = at(trs(0, 1.48, -tl / 2 - 0.05)).getTranslation();
-        glows.push(make(ball, 0xffe4a0, trs(lPos.x, lPos.y, lPos.z, 0, 0, 0, 0.11)));
-        glowSpots.push({ x: lPos.x, y: lPos.y, z: lPos.z, size: 1.8, color: 0xffcf7a, k: 0.42 });
+        b.add(cube, tone(c, 0.8), at(trs(0, 0.06, 0, 0, 0, 0, tw + 0.06, 0.12, tl - 0.06)), 'none');
+        b.add(cube, 0x8a5a3c, at(trs(0, 2.38, 0, 0, 0, 0, 0.07, 0.07, tl + 0.3)), 'none');
         break;
       }
       case 'cabin': {
@@ -2935,24 +1762,20 @@ export function buildWorld(L: Level): World {
           );
         for (let i = 0, n = Math.max(1, Math.round(hl / 1.7)); i < n; i++) {
           const k = hash2(p.x * 3 + i, p.z * 5 + 7);
-          const rx = Math.min(hw * 0.36, 0.72);
-          const rz = Math.min(0.68, (hl / n) * 0.42);
-          const zSpan = Math.max(0.1, hl - Math.max(0.76, rz * 2 + 0.16));
-          const pz = n === 1 ? 0 : -zSpan / 2 + (i * zSpan) / (n - 1);
           b.add(
             ball,
             0x1e1c24,
             at(
               trs(
-                (k - 0.5) * Math.max(0, hw - rx * 2 - 0.24) * 0.5,
-                2.18,
-                pz,
+                (k - 0.5) * hw * 0.2,
+                2.2,
+                -hl / 2 + ((i + 0.5) * hl) / n,
                 0,
+                k * 6,
                 0,
-                0,
-                rx,
-                0.26 + k * 0.12,
-                rz,
+                hw * 0.42,
+                0.28 + k * 0.14,
+                Math.min(1.1, (hl / n) * 0.62),
               ),
             ),
             'none',
@@ -2985,15 +1808,12 @@ export function buildWorld(L: Level): World {
       case 'barge': {
         // A moored barge: a low dark hull with a rust rub rail and a waterline stripe, hatch covers and deck cargo
         // along it and a wheelhouse aft, so it is a boat against the sky and not a slab.
-        const bargePal = [0x3a3040, 0x5c3038, 0x2c3c52, 0x454e3c, 0x2b4b54];
-        const bVar = Math.floor(hash2(p.x * 13 + 7, p.z * 17 + 3) * bargePal.length);
-        const c = col ?? bargePal[bVar],
-          rubCol = [0xa8503c, 0xc98a3a, 0x9c4840, 0x7c8a56, 0x3a7a88][bVar],
+        const c = col ?? 0x3a3040,
           bw = wid - 0.3,
           bl = len - 0.2;
-        b.add(cube, c, at(trs(0, 0.38, 0, 0, 0, 0, bw, 1.86, bl)));
-        b.add(cube, rubCol, at(trs(0, 1.15, 0, 0, 0, 0, bw + 0.12, 0.3, bl + 0.12)), 'box', 0.02);
-        b.add(cube, 0x6a2f38, at(trs(0, -0.26, 0, 0, 0, 0, bw + 0.05, 0.44, bl + 0.05)), 'none');
+        b.add(cube, c, at(trs(0, 0.5, 0, 0, 0, 0, bw, 1.6, bl)));
+        b.add(cube, 0xa8503c, at(trs(0, 1.15, 0, 0, 0, 0, bw + 0.12, 0.3, bl + 0.12)), 'box', 0.02);
+        b.add(cube, 0x6a2f38, at(trs(0, -0.08, 0, 0, 0, 0, bw + 0.05, 0.26, bl + 0.05)), 'none');
         b.add(cube, tone(c, 1.25), at(trs(0, 1.33, 0, 0, 0, 0, bw - 0.5, 0.06, bl - 0.5)), 'none');
         // Wheelhouse at the stern (local +z), with a lit window band and a funnel.
         const wl = Math.min(3, bl * 0.2),
@@ -3335,7 +2155,7 @@ export function buildWorld(L: Level): World {
         break;
       }
       case 'lightbox': {
-        // A lit box sign standing 0.3 m off the surface with a solid opaque steel rear cabinet.
+        // A lit box sign standing 0.3 m off the surface.
         const bg = d.color2 ?? 0xe03131;
         b.add(
           cube,
@@ -3348,11 +2168,7 @@ export function buildWorld(L: Level): World {
         halo(0, h / 2, 0.7, Math.max(1.6, w * 0.5), bg, 0.5);
         // Not on a wall (a rooftop sign, a sign on a pole): a ribbed service back, and posts down to what it stands on.
         const mt = lightboxMount(L, S, d);
-        if (mt.backed) {
-          // Solid metal rear backplate so any exposed overhang past a corner/canopy never appears hollow
-          b.add(cube, 0x36324d, f(trs(0, h / 2, -0.02, 0, 0, 0, w + 0.12, h + 0.12, 0.05)), 'none');
-          break;
-        }
+        if (mt.backed) break;
         // (Standing free, it is read from behind too: the same lit face on its back, between the posts' rails.)
         const STEEL = 0x4a4660;
         sign(text, f(trs(0, h / 2, -0.026, 0, Math.PI, 0)), w, h, d.color ?? 0xffffff, bg, true);
@@ -3544,14 +2360,12 @@ export function buildWorld(L: Level): World {
         break;
       }
       case 'lanterns': {
-        // A string of paper lanterns from (x, z) to (x1, z1), `h` above the ground, sagging between wall brackets (when
-        // anchored near a wall or indoors) or grounded wrought-iron poles in open outdoor space.
+        // A string of paper lanterns from (x, z) to (x1, z1), `h` above the ground, sagging between a pole at each end.
         const x1 = d.x1 ?? d.x,
           z1 = d.z1 ?? d.z,
           len = Math.hypot(x1 - d.x, z1 - d.z),
           n = Math.max(2, Math.round(len / 3)),
-          top = d.y + (d.h ?? 4.4),
-          dlv = storeyOfY(d.y, S.levels);
+          top = d.y + (d.h ?? 4.4);
         const at = (k: number): [number, number, number] => [
           d.x + (x1 - d.x) * k,
           top - 0.7 * Math.sin(Math.PI * k),
@@ -3560,78 +2374,23 @@ export function buildWorld(L: Level): World {
         for (const [x, z] of [
           [d.x, d.z],
           [x1, z1],
-        ]) {
-          const eb = batchFor(x, z);
-          let wallHit: [number, number] | null = null;
-          for (const [ox, oz] of [
-            [1, 0],
-            [-1, 0],
-            [0, 1],
-            [0, -1],
-          ]) {
-            if (isWall(Math.floor((x + ox * 1.15) / T), Math.floor((z + oz * 1.15) / T), dlv)) {
-              wallHit = [ox, oz];
-              break;
-            }
-          }
-          const indoorEnd = isIndoor(floorOf(Math.floor(x / T), Math.floor(z / T), dlv));
-          if (wallHit) {
-            // Wrought-iron wall bracket reaching cleanly into the adjacent facade wall (no floor pole!)
-            strut(
-              eb,
-              0x2b2840,
-              x,
-              top,
-              z,
-              x + wallHit[0] * 1.1,
-              top + 0.14,
-              z + wallHit[1] * 1.1,
-              0.06,
-            );
-            strut(
-              eb,
-              0x2b2840,
-              x + wallHit[0] * 0.4,
-              top - 0.35,
-              z + wallHit[1] * 0.4,
-              x + wallHit[0] * 1.1,
-              top - 0.1,
-              z + wallHit[1] * 1.1,
-              0.04,
-            );
-          } else if (indoorEnd) {
-            // Indoor string anchored cleanly up to the ceiling instead of planting a pole in the middle of a room
-            const cy = d.y + CEIL_H - 0.04;
-            if (cy > top + 0.06) strut(eb, 0x2b2840, x, top, z, x, cy, z, 0.035);
-          } else {
-            eb.add(
-              cyl,
-              0x2b2840,
-              trs(x, d.y + 0.22, z, 0, 0, 0, 0.13, 0.44, 0.13),
-              'smooth',
-              0.014,
-            );
-            eb.add(
-              cube,
-              0x2b2840,
-              trs(x, (top + d.y) / 2, z, 0, 0, 0, 0.09, top - d.y, 0.09),
-              'none',
-            );
-          }
-        }
+        ])
+          batchFor(x, z).add(
+            cube,
+            0x2b2840,
+            trs(x, (top + d.y - 0.3) / 2, z, 0, 0, 0, 0.09, top - d.y + 0.3, 0.09),
+            'none',
+          );
         for (let i = 0; i < n; i++) {
           const a = at(i / n),
             c = at((i + 1) / n);
-          const sb = batchFor((a[0] + c[0]) / 2, (a[2] + c[2]) / 2);
-          strut(sb, 0x2b2840, a[0], a[1], a[2], c[0], c[1], c[2], 0.04);
+          strut(b, 0x2b2840, a[0], a[1], a[2], c[0], c[1], c[2], 0.03);
         }
         for (let i = 0; i < n; i++) {
           const [x, y, z] = at((i + 0.5) / n),
             c = (i + Math.round(d.x / 3)) % 2 ? 0xff7ac8 : 0xffb84a;
-          const lb = batchFor(x, z);
           glows.push(make(ball, c, trs(x, y - 0.2, z, 0, 0, 0, 0.125, 0.15, 0.125)));
-          lb.add(cube, 0x2b2840, trs(x, y - 0.06, z, 0, 0, 0, 0.035, 0.14, 0.035), 'none');
-          lb.add(cube, 0x2b2840, trs(x, y - 0.03, z, 0, 0, 0, 0.08, 0.05, 0.08), 'none');
+          b.add(cube, 0x2b2840, trs(x, y - 0.03, z, 0, 0, 0, 0.08, 0.05, 0.08), 'none');
           if (i % 2 === 0)
             glowSpots.push({
               x,
@@ -3645,10 +2404,8 @@ export function buildWorld(L: Level): World {
         break;
       }
       case 'canopy': {
-        // A free-standing roof from (x, z) to (x1, z1), underside at y:
-        // - Automatically adds grounded steel perimeter support columns wherever no pillar prop or wall already holds it up!
-        // - `style: 'truss' | 'depot'`: open-truss industrial steel transit depot shed roof with skylight ridge & high-bay pendants.
-        // - Default (`'flat'`): classic pale slab with fascia band, pinstripe & recessed underside light panels, chunk-split on wide spans.
+        // A free-standing flat roof from (x, z) to (x1, z1), underside at y (a filling station's): a pale slab, a fascia
+        // band in its colour all round with a white pinstripe, a darker soffit with recessed light panels underneath.
         const ax = Math.min(d.x, d.x1 ?? d.x),
           bx2 = Math.max(d.x, d.x1 ?? d.x),
           az = Math.min(d.z, d.z1 ?? d.z),
@@ -3658,292 +2415,70 @@ export function buildWorld(L: Level): World {
           mx = (ax + bx2) / 2,
           mz = (az + bz2) / 2,
           c = d.color ?? 0xffc94a;
-        const startLv = storeyOfY(d.y - 0.1, S.levels);
-        const STEEL = 0x3e4258;
-        // Resolve the real supporting floor storey directly beneath each column by stepping down
-        // from `storeyOfY(d.y - 0.1)` until a walkable floor cell (`!== F.NONE`) is reached, so
-        // tall ground-yard depot roofs (e.g. y = 5.8 m under open-air lv 1) ground cleanly at y = 0.
-        const floorLvAt = (wx: number, wz: number): number => {
-          const tx = Math.floor(wx / T),
-            tz = Math.floor(wz / T);
-          for (let lv = startLv; lv >= 0; lv--) {
-            if (floorOf(tx, tz, lv) !== F.NONE) return lv;
-          }
-          return 0;
-        };
-        const hasSupportNear = (wx: number, wz: number, colLv: number): boolean => {
-          const tx = Math.floor(wx / T),
-            tz = Math.floor(wz / T);
-          for (let lv = colLv; lv <= startLv; lv++) {
-            if (isWall(tx, tz, lv)) return true;
-          }
-          for (const pr of def.props) {
-            if (pr.type !== 'pillar' || (pr.lv ?? 0) !== colLv) continue;
-            const px = (pr.x + pr.w * 0.5) * T,
-              pz = (pr.z + pr.d * 0.5) * T;
-            if (Math.hypot(px - wx, pz - wz) < 2.6) return true;
-          }
-          return false;
-        };
-        const emitColumn = (wx: number, wz: number, topY: number) => {
-          const colLv = floorLvAt(wx, wz);
-          const colFloorY = colLv * STOREY;
-          const colH = d.y - colFloorY;
-          if (colH <= 0.4 || colH > 10.5 || hasSupportNear(wx, wz, colLv)) return;
-          const cb = batchFor(wx, wz);
-          const hCol = topY - colFloorY;
-          const baseH = Math.min(0.28, hCol * 0.2);
-          cb.add(
-            cube,
-            0x6f6e82,
-            trs(wx, colFloorY + baseH * 0.5, wz, 0, 0, 0, 0.44, baseH, 0.44),
-            'box',
-            0.015,
-          );
-          cb.add(
-            cube,
-            STEEL,
-            trs(
-              wx,
-              colFloorY + baseH + (hCol - baseH - 0.14) * 0.5,
-              wz,
-              0,
-              0,
-              0,
-              0.24,
-              Math.max(0.1, hCol - baseH - 0.14),
-              0.24,
-            ),
-            'box',
-            0.016,
-          );
-          cb.add(cube, 0x2b2540, trs(wx, topY - 0.07, wz, 0, 0, 0, 0.42, 0.14, 0.42), 'none');
-        };
-        const padX = Math.min(0.45, cw * 0.18),
-          padZ = Math.min(0.45, cd * 0.18);
-        const nxCol = Math.max(2, Math.ceil(cw / 12) + 1);
-        const nzCol = Math.max(2, Math.ceil(cd / 12) + 1);
-        for (let ix = 0; ix < nxCol; ix++) {
-          const cx = ax + padX + ((cw - padX * 2) * ix) / (nxCol - 1);
-          emitColumn(cx, az + padZ, d.y + 0.04);
-          if (cd >= 2.2) emitColumn(cx, bz2 - padZ, d.y + 0.04);
-        }
-        for (let iz = 1; iz < nzCol - 1; iz++) {
-          const cz = az + padZ + ((cd - padZ * 2) * iz) / (nzCol - 1);
-          emitColumn(ax + padX, cz, d.y + 0.04);
-          if (cw >= 2.2) emitColumn(bx2 - padX, cz, d.y + 0.04);
-        }
-
-        if (d.style === 'truss' || d.style === 'depot') {
-          // Industrial open-truss steel transit depot roof bays (grounded columns + Warren trusses + skylight ridge)
-          const alongX = cw >= cd;
-          const longLen = alongX ? cw : cd;
-          const spanLen = alongX ? cd : cw;
-          const bays = Math.max(2, Math.round(longLen / 8));
-          const peakH = Math.min(1.8, Math.max(0.95, spanLen * 0.09));
-          const roofC = tone(c, 0.55);
-          const toW = (l: number, s: number): [number, number] =>
-            alongX ? [ax + l, az + s] : [ax + s, az + l];
-          // Eaves steel tie girders along both perimeter sides
-          for (const sideS of [padZ, spanLen - padZ]) {
-            for (let i = 0; i < bays; i++) {
-              const [x0, z0] = toW((longLen * i) / bays, sideS);
-              const [x1, z1] = toW((longLen * (i + 1)) / bays, sideS);
-              strut(
-                batchFor((x0 + x1) * 0.5, (z0 + z1) * 0.5),
-                STEEL,
-                x0,
-                d.y + 0.08,
-                z0,
-                x1,
-                d.y + 0.08,
-                z1,
-                0.18,
-                'box',
-              );
-            }
-          }
-          // Overhead Warren steel roof trusses spanning across the arena
-          for (let i = 0; i <= bays; i++) {
-            const l = (longLen * i) / bays;
-            const segs = Math.max(4, Math.min(10, Math.round(spanLen / 3.2) * 2));
-            const halfS = spanLen * 0.5;
-            for (let j = 0; j < segs; j++) {
-              const s0 = (spanLen * j) / segs,
-                s1 = (spanLen * (j + 1)) / segs;
-              const top0 = d.y + 0.3 + peakH * (1 - Math.abs(s0 - halfS) / halfS);
-              const top1 = d.y + 0.3 + peakH * (1 - Math.abs(s1 - halfS) / halfS);
-              const [wx0, wz0] = toW(l, s0),
-                [wx1, wz1] = toW(l, s1);
-              const tb = batchFor((wx0 + wx1) * 0.5, (wz0 + wz1) * 0.5);
-              strut(tb, STEEL, wx0, d.y + 0.06, wz0, wx1, d.y + 0.06, wz1, 0.12);
-              strut(tb, STEEL, wx0, top0, wz0, wx1, top1, wz1, 0.15, 'box');
-              strut(
-                tb,
-                STEEL,
-                wx0,
-                j % 2 === 0 ? d.y + 0.06 : top0,
-                wz0,
-                wx1,
-                j % 2 === 0 ? top1 : d.y + 0.06,
-                wz1,
-                0.08,
-              );
-            }
-          }
-          // Corrugated steel roof bays + glowing ridge clerestory + high-bay hanging pendant lamps
-          for (let i = 0; i < bays; i++) {
-            const lMid = (longLen * (i + 0.5)) / bays;
-            const bayL = longLen / bays - 0.12;
-            const [rx, rz] = toW(lMid, spanLen * 0.5);
-            const rb = batchFor(rx, rz);
-            for (const sgn of [-1, 1]) {
-              const [px, pz] = toW(lMid, spanLen * (0.5 + sgn * 0.25));
-              const pitch = Math.atan2(peakH, spanLen * 0.5);
-              rb.add(
-                cube,
-                roofC,
-                alongX
-                  ? trs(
-                      px,
-                      d.y + 0.32 + peakH * 0.5,
-                      pz,
-                      sgn * pitch,
-                      0,
-                      0,
-                      bayL,
-                      0.1,
-                      spanLen * 0.52,
-                    )
-                  : trs(
-                      px,
-                      d.y + 0.32 + peakH * 0.5,
-                      pz,
-                      0,
-                      0,
-                      -sgn * pitch,
-                      spanLen * 0.52,
-                      0.1,
-                      bayL,
-                    ),
-                'none',
-              );
-            }
-            // Bright ridge skylight strip + industrial high-bay pendant bulb
-            rb.add(
-              cube,
-              c,
-              alongX
-                ? trs(rx, d.y + 0.4 + peakH, rz, 0, 0, 0, bayL, 0.14, Math.min(1.6, spanLen * 0.12))
-                : trs(
-                    rx,
-                    d.y + 0.4 + peakH,
-                    rz,
-                    0,
-                    0,
-                    0,
-                    Math.min(1.6, spanLen * 0.12),
-                    0.14,
-                    bayL,
-                  ),
-              'none',
-            );
-            rb.add(cyl, 0x2b2540, trs(rx, d.y - 0.16, rz, 0, 0, 0, 0.36, 0.16, 0.36), 'none');
-            glows.push(make(ball, 0xffe9b0, trs(rx, d.y - 0.28, rz, 0, 0, 0, 0.22)));
-            glowSpots.push({
-              x: rx,
-              y: d.y - 0.35,
-              z: rz,
-              size: Math.min(4.2, spanLen * 0.35),
-              color: 0xffd9a0,
-              k: 0.45 * (0.35 + 0.65 * ctx.night),
-            });
-          }
-          break;
-        }
-
-        // Standard flat canopy (chunk-split on wide spans so large roofs stay properly culled and ribbed)
-        const nx = cw > 16 ? Math.ceil(cw / 12) : 1;
-        const nz = cd > 16 ? Math.ceil(cd / 12) : 1;
-        for (let ix = 0; ix < nx; ix++) {
-          for (let iz = 0; iz < nz; iz++) {
-            const sx0 = ax + (cw * ix) / nx - (ix === 0 ? 0.25 : 0);
-            const sx1 = ax + (cw * (ix + 1)) / nx + (ix === nx - 1 ? 0.25 : 0);
-            const sz0 = az + (cd * iz) / nz - (iz === 0 ? 0.25 : 0);
-            const sz1 = az + (cd * (iz + 1)) / nz + (iz === nz - 1 ? 0.25 : 0);
-            const sw = sx1 - sx0,
-              sd = sz1 - sz0,
-              smx = (sx0 + sx1) * 0.5,
-              smz = (sz0 + sz1) * 0.5;
-            const sb = batchFor(smx, smz);
-            sb.add(cube, 0xfff3d6, trs(smx, d.y + 0.32, smz, 0, 0, 0, sw, 0.48, sd), 'box', 0.035);
-            sb.add(
-              cube,
-              0x6d6a82,
-              trs(smx, d.y + 0.04, smz, 0, 0, 0, sw - 0.16, 0.06, sd - 0.16),
-              'none',
-            );
-            // Ribbed steel soffit cross-rafters under flat canopies so undersides read as engineered roofs, not flat plates
-            const ribCount = Math.max(2, Math.round(sw / 2.6));
-            for (let ri = 0; ri < ribCount; ri++) {
-              const rx = sx0 + ((ri + 0.5) * sw) / ribCount;
-              sb.add(cube, STEEL, trs(rx, d.y - 0.02, smz, 0, 0, 0, 0.14, 0.1, sd - 0.24), 'none');
-            }
-            sb.add(
-              cube,
-              0x3b3e52,
-              trs(smx, d.y - 0.025, smz, 0, 0, 0, sw - 0.24, 0.09, 0.16),
-              'none',
-            );
-          }
-        }
+        b.add(
+          cube,
+          0xfff3d6,
+          trs(mx, d.y + 0.3, mz, 0, 0, 0, cw + 0.5, 0.5, cd + 0.5),
+          'box',
+          0.04,
+        );
+        b.add(cube, 0x8a86a0, trs(mx, d.y + 0.04, mz, 0, 0, 0, cw + 0.3, 0.06, cd + 0.3), 'none');
         for (const [sx, sz] of [
           [1, 0],
           [-1, 0],
           [0, 1],
           [0, -1],
         ]) {
-          const runW = sx ? cd + 0.52 : cw + 0.52;
-          const segs = runW > 18 ? Math.ceil(runW / 12) : 1;
-          for (let i = 0; i < segs; i++) {
-            const segLen = runW / segs;
-            const off = -runW * 0.5 + (i + 0.5) * segLen;
-            const fx = sx ? mx + sx * (cw / 2 + 0.27) : mx + off;
-            const fz = sz ? mz + sz * (cd / 2 + 0.27) : mz + off;
-            const fb = batchFor(fx, fz);
-            fb.add(
-              cube,
-              c,
-              trs(fx, d.y + 0.32, fz, 0, 0, 0, sx ? 0.02 : segLen, 0.36, sz ? 0.02 : segLen),
-              'none',
-            );
-            fb.add(
-              cube,
-              0xffffff,
-              trs(
-                fx + sx * 0.015,
-                d.y + 0.18,
-                fz + sz * 0.015,
-                0,
-                0,
-                0,
-                sx ? 0.02 : segLen,
-                0.05,
-                sz ? 0.02 : segLen,
-              ),
-              'none',
-            );
-          }
-        }
-        for (let i = 0, n = Math.max(1, Math.round(cw / 4)); i < n; i++) {
-          const lx = ax + ((i + 0.5) * cw) / n;
-          batchFor(lx, mz).add(
+          b.add(
             cube,
-            0xfffbe6,
-            trs(lx, d.y - 0.004, mz, 0, 0, 0, 1.2, 0.018, Math.min(0.6, cd * 0.3)),
+            c,
+            trs(
+              mx + sx * (cw / 2 + 0.255),
+              d.y + 0.3,
+              mz + sz * (cd / 2 + 0.255),
+              0,
+              0,
+              0,
+              sx ? 0.02 : cw + 0.52,
+              0.36,
+              sz ? 0.02 : cd + 0.52,
+            ),
+            'none',
+          );
+          b.add(
+            cube,
+            0xffffff,
+            trs(
+              mx + sx * (cw / 2 + 0.262),
+              d.y + 0.16,
+              mz + sz * (cd / 2 + 0.262),
+              0,
+              0,
+              0,
+              sx ? 0.02 : cw + 0.52,
+              0.05,
+              sz ? 0.02 : cd + 0.52,
+            ),
             'none',
           );
         }
+        for (let i = 0, n = Math.max(1, Math.round(cw / 4)); i < n; i++)
+          b.add(
+            cube,
+            0xfffbe6,
+            trs(
+              ax + ((i + 0.5) * cw) / n,
+              d.y + 0.005,
+              mz,
+              0,
+              0,
+              0,
+              1.2,
+              0.02,
+              Math.min(0.6, cd * 0.3),
+            ),
+            'none',
+          );
         break;
       }
       case 'awning': {
@@ -4009,38 +2544,22 @@ export function buildWorld(L: Level): World {
         break;
       }
       case 'portico': {
-        // A civic portico `w` wide: four classical columns on stepped granite plinths, ornate capitals, dentil entablature,
-        // sculptural pediment with oculus, and an optional festival banner hung between them.
+        // A civic portico `w` wide: four 0.8 m columns `h` tall, an entablature and a pediment, and a banner hung between them.
         const c = d.color ?? 0xd6cde0;
         for (let i = 0; i < 4; i++) {
           const x = -w / 2 + (i * w) / 3;
-          // Stepped granite plinth + torus base + column shaft + necking ring + capital abacus
-          b.add(cube, tone(c, 0.78), f(trs(x, 0.22, 0, 0, 0, 0, 1.18, 0.44, 1.18)), 'box', 0.02);
-          b.add(cyl, tone(c, 0.9), f(trs(x, 0.5, 0, 0, 0, 0, 0.52, 0.14, 0.52)), 'none');
-          b.add(cyl, c, f(trs(x, h / 2, 0, 0, 0, 0, 0.4, h - 0.44, 0.4)), 'smooth', 0.025);
-          b.add(cyl, tone(c, 0.92), f(trs(x, h - 0.36, 0, 0, 0, 0, 0.52, 0.12, 0.52)), 'none');
-          b.add(
-            cube,
-            tone(c, 0.86),
-            f(trs(x, h - 0.16, 0, 0, 0, 0, 1.16, 0.32, 1.16)),
-            'box',
-            0.02,
-          );
+          b.add(cyl, c, f(trs(x, h / 2, 0, 0, 0, 0, 0.4, h, 0.4)), 'smooth', 0.025);
+          b.add(cube, tone(c, 0.86), f(trs(x, h - 0.16, 0, 0, 0, 0, 1.1, 0.32, 1.1)), 'box', 0.02);
         }
         b.add(cube, tone(c, 0.94), f(trs(0, h + 0.4, 0, 0, 0, 0, w + 1.8, 0.8, 1.7)), 'box', 0.035);
-        b.add(cube, tone(c, 0.8), f(trs(0, h + 0.86, 0, 0, 0, 0, w + 2.15, 0.16, 1.95)), 'none');
-        // Classical cornice dentil blocks along the front frieze
-        for (let dx = -w / 2 - 0.7; dx <= w / 2 + 0.71; dx += 0.55) {
-          b.add(cube, tone(c, 0.72), f(trs(dx, h + 0.72, 0.9, 0, 0, 0, 0.22, 0.16, 0.14)), 'none');
-        }
-        b.add(prism, c, f(trs(0, h + 0.94 + 1.2, 0, 0, 0, 0, w + 2.1, 2.4, 1.5)), 'box', 0.035);
+        b.add(cube, tone(c, 0.8), f(trs(0, h + 0.86, 0, 0, 0, 0, w + 2.1, 0.14, 1.9)), 'none');
+        b.add(prism, c, f(trs(0, h + 0.93 + 1.2, 0, 0, 0, 0, w + 2.1, 2.4, 1.5)), 'box', 0.035);
         b.add(
           cyl,
-          tone(c, 0.74),
-          f(trs(0, h + 1.75, 0.76, Math.PI / 2, 0, 0, 0.64, 0.06, 0.64)),
+          tone(c, 0.8),
+          f(trs(0, h + 1.75, 0.76, Math.PI / 2, 0, 0, 0.6, 0.03, 0.6)),
           'none',
         );
-        b.add(cyl, 0xffd98a, f(trs(0, h + 1.75, 0.8, Math.PI / 2, 0, 0, 0.42, 0.04, 0.42)), 'none');
         if (text) {
           const bw = w * 0.82,
             bh = 1.5,
@@ -4066,19 +2585,17 @@ export function buildWorld(L: Level): World {
         }
         break;
       }
-      case 'dispatch_tower':
       case 'clocktower': {
-        if (d.kind === 'dispatch_tower' || text) {
-          // Maritime Dispatch / Signal Tower (Dot's Dispatch Tower across the Mallow River):
-          // stepped concrete plinth, tapered pale shaft with maritime accent rings, 4-sided illuminated DISPATCH collar,
-          // panoramic lit control cab wrapped by a steel observation catwalk railing, roof aerial mast & flashing red beacon.
-          const label = text || 'DISPATCH';
+        if (text) {
+          // With `text` it is a signal tower instead (chapter 1: Dot's Dispatch Tower across the river): a pale round
+          // column `w` across on a square plinth, a control cab with lit windows all round under a roof `h` up, the text
+          // lit on a collar below the cab, and a mast whose red beacon flashes 2.75 m over the roof (atmo.ts `blinks`).
           const c = d.color ?? 0xe8e3f0,
             acc = d.color2 ?? 0xe03131,
             R = w / 2,
             cabY = h - 2.3,
-            cabR = R + 0.95,
-            sc = w + 0.55,
+            cabR = R + 0.9,
+            sc = w + 0.5,
             sy = cabY - 1.9;
           const round = (g: Geo, color: number, y0: number, y1: number, r: number, th = 0) =>
             b.add(
@@ -4088,65 +2605,39 @@ export function buildWorld(L: Level): World {
               th ? 'smooth' : 'none',
               th,
             );
-          // Stepped octagonal/square maritime plinth base
           b.add(
             cube,
-            tone(c, 0.56),
-            f(trs(0, 0.45, 0, 0, 0, 0, w + 1.0, 0.9, w + 1.0)),
+            tone(c, 0.62),
+            f(trs(0, 0.45, 0, 0, 0, 0, w + 0.7, 0.9, w + 0.7)),
             'box',
             0.04,
-          );
-          b.add(
-            cube,
-            tone(c, 0.72),
-            f(trs(0, 1.12, 0, 0, 0, 0, w + 0.45, 0.45, w + 0.45)),
-            'box',
-            0.03,
           );
           round(cylinder(16, 0.84, 1), c, 0, cabY, R, 0.05);
           for (const k of [0.3, 0.52]) {
             const y = cabY * k;
-            round(cyl, acc, y, y + 0.72, R * (1 - 0.16 * (k + 0.35 / cabY)) + 0.04);
+            round(cyl, acc, y, y + 0.7, R * (1 - 0.16 * (k + 0.35 / cabY)) + 0.03);
           }
           // The collar and its lettering, the same on all four sides.
-          b.add(cube, 0x2b2540, f(trs(0, sy, 0, 0, 0, 0, sc, 1.32, sc)), 'box', 0.035);
+          b.add(cube, 0x2b2540, f(trs(0, sy, 0, 0, 0, 0, sc, 1.3, sc)), 'box', 0.035);
           for (let k = 0; k < 4; k++) {
             const side = (m: pc.Mat4) => f(trs(0, 0, 0, 0, (k * Math.PI) / 2, 0).mul(m));
-            sign(label, side(trs(0, sy, sc / 2 + 0.015)), sc - 0.3, 1.04, 0xffffff, acc, true);
+            sign(text, side(trs(0, sy, sc / 2 + 0.012)), sc - 0.3, 1.04, 0xffffff, acc, true);
             const hp = side(trs(0, sy, sc / 2 + 0.5)).getTranslation();
             glowSpots.push({
               x: hp.x,
               y: hp.y,
               z: hp.z,
-              size: sc * 0.58,
+              size: sc * 0.55,
               color: acc,
-              k: 0.45 * (0.35 + 0.65 * ctx.night),
+              k: 0.4 * (0.35 + 0.65 * ctx.night),
             });
           }
-          // The cab: flared support skirt, wider catwalk deck ring + perimeter safety railing, lit panoramic windows, roof
-          round(cylinder(16, 1, 0.6), tone(c, 0.8), cabY - 0.9, cabY, cabR + 0.15, 0.04);
-          const walkR = cabR + 0.55;
-          round(cyl, 0x454962, cabY, cabY + 0.24, walkR, 0.035);
-          // Wrap-around steel catwalk safety railing around the cab balcony
-          for (let i = 0; i < 12; i++) {
-            const a0 = (i / 12) * Math.PI * 2;
-            const a1 = ((i + 1) / 12) * Math.PI * 2;
-            const rx0 = Math.sin(a0) * (walkR - 0.06),
-              rz0 = Math.cos(a0) * (walkR - 0.06);
-            const rx1 = Math.sin(a1) * (walkR - 0.06),
-              rz1 = Math.cos(a1) * (walkR - 0.06);
-            b.add(
-              cube,
-              0x2b2840,
-              f(trs(rx0, cabY + 0.72, rz0, 0, a0, 0, 0.07, 0.96, 0.07)),
-              'none',
-            );
-            strut(b, 0xd8dce8, ...pt(rx0, cabY + 1.18, rz0), ...pt(rx1, cabY + 1.18, rz1), 0.055);
-            strut(b, 0x8f93a8, ...pt(rx0, cabY + 0.7, rz0), ...pt(rx1, cabY + 0.7, rz1), 0.04);
-          }
-          round(cyl, c, cabY + 0.24, cabY + 0.84, cabR);
+          // The cab: a flare out of the column, a floor ring, a sill, the lit band behind its mullions, the roof.
+          round(cylinder(16, 1, 0.6), tone(c, 0.8), cabY - 0.9, cabY, cabR + 0.1, 0.04);
+          round(cyl, tone(c, 0.72), cabY, cabY + 0.25, cabR + 0.25, 0.035);
+          round(cyl, c, cabY + 0.25, cabY + 0.85, cabR);
           glows.push(
-            make(cyl, 0xffe9b0, f(trs(0, cabY + 1.35, 0, 0, 0, 0, cabR - 0.06, 1.04, cabR - 0.06))),
+            make(cyl, 0xffe9b0, f(trs(0, cabY + 1.35, 0, 0, 0, 0, cabR - 0.06, 1.0, cabR - 0.06))),
           );
           for (let i = 0; i < 10; i++) {
             const a = (i / 10) * Math.PI * 2;
@@ -4155,14 +2646,14 @@ export function buildWorld(L: Level): World {
               0x2b2540,
               f(
                 trs(
-                  Math.sin(a) * (cabR - 0.02),
+                  Math.sin(a) * (cabR - 0.03),
                   cabY + 1.35,
-                  Math.cos(a) * (cabR - 0.02),
+                  Math.cos(a) * (cabR - 0.03),
                   0,
                   a,
                   0,
                   0.13,
-                  1.04,
+                  1.0,
                   0.1,
                 ),
               ),
@@ -4170,112 +2661,57 @@ export function buildWorld(L: Level): World {
             );
             if (i % 5 === 0) {
               const [gx, gy, gz] = pt(
-                Math.sin(a + 0.6) * (cabR + 0.6),
+                Math.sin(a + 0.6) * (cabR + 0.5),
                 cabY + 1.35,
-                Math.cos(a + 0.6) * (cabR + 0.6),
+                Math.cos(a + 0.6) * (cabR + 0.5),
               );
               glowSpots.push({
                 x: gx,
                 y: gy,
                 z: gz,
-                size: cabR * 1.6,
+                size: cabR * 1.5,
                 color: 0xffd9a0,
-                k: 0.45 * (0.35 + 0.65 * ctx.night),
+                k: 0.4 * (0.35 + 0.65 * ctx.night),
               });
             }
           }
-          round(cyl, tone(c, 0.72), h - 0.45, h, cabR + 0.34, 0.04);
-          round(cone, tone(c, 0.6), h, h + 0.55, cabR * 0.82);
-          // The mast: two radar/aerial crossbars, lamp cage, bright flashing red aviation beacon
-          round(cyl, 0x54506e, h + 0.3, h + 2.75, 0.075);
-          b.add(cube, 0x54506e, f(trs(0, h + 1.35, 0, 0, 0, 0, 1.65, 0.07, 0.07)), 'none');
-          b.add(cube, 0x54506e, f(trs(0, h + 1.95, 0, 0, 0, 0, 0.07, 0.07, 1.1)), 'none');
-          round(cyl, 0x2b2540, h + 2.68, h + 2.8, 0.22);
-          const [lx, ly, lz] = pt(0, h + 2.95, 0);
-          blinks.push({ x: lx, y: ly, z: lz, size: 3.8, color: 0xff3344 });
+          round(cyl, tone(c, 0.72), h - 0.45, h, cabR + 0.3, 0.04);
+          round(cone, tone(c, 0.6), h, h + 0.5, cabR * 0.8);
+          // The mast: two aerials across it, a lamp cage at the top. The lamp itself is the flashing glow.
+          round(cyl, 0x54506e, h + 0.3, h + 2.55, 0.07);
+          b.add(cube, 0x54506e, f(trs(0, h + 1.25, 0, 0, 0, 0, 1.5, 0.06, 0.06)), 'none');
+          b.add(cube, 0x54506e, f(trs(0, h + 1.8, 0, 0, 0, 0, 0.06, 0.06, 1.0)), 'none');
+          round(cyl, 0x2b2540, h + 2.5, h + 2.6, 0.2);
+          const [lx, ly, lz] = pt(0, h + 2.75, 0);
+          blinks.push({ x: lx, y: ly, z: lz, size: 3.4, color: 0xff3344 });
           break;
         }
-        // Monumental square stone Clocktower: stepped base with recessed arches, corner quoins, belfry louvers,
-        // glowing 3:00 clock faces on all 4 sides, stepped spire & golden finial.
+        // A `w` square tower `h` tall under a cone roof, a lit cream clock face on each side, its hands stopped at 3:00.
         const c = d.color ?? 0x8a4a78,
           r = (d.d ?? 2.2) / 2,
           cy = h - 2.4;
         b.add(cube, c, f(trs(0, h / 2, 0, 0, 0, 0, w, h, w)), 'box', 0.04);
-        b.add(cube, tone(c, 0.7), f(trs(0, 0.4, 0, 0, 0, 0, w + 0.5, 0.8, w + 0.5)), 'box', 0.03);
-        // Stone corner quoin blocks rising up all 4 edges for architectural texture
-        const quoinC = lift(c, 0.24);
-        for (let qy = 1.4; qy < h - 0.8; qy += 1.1) {
-          for (const sx of [-1, 1])
-            for (const sz of [-1, 1]) {
-              const alt = Math.round(qy) % 2 === 0;
-              b.add(
-                cube,
-                quoinC,
-                f(
-                  trs(
-                    sx * (w / 2 - 0.08),
-                    qy,
-                    sz * (w / 2 - 0.08),
-                    0,
-                    0,
-                    0,
-                    alt ? 0.36 : 0.24,
-                    0.42,
-                    alt ? 0.24 : 0.36,
-                  ),
-                ),
-                'none',
-              );
-            }
-        }
-        for (const y of [h * 0.36, h - 4.35])
-          b.add(
-            cube,
-            tone(c, 0.78),
-            f(trs(0, y, 0, 0, 0, 0, w + 0.22, 0.24, w + 0.22)),
-            'box',
-            0.02,
-          );
+        b.add(cube, tone(c, 0.72), f(trs(0, 0.35, 0, 0, 0, 0, w + 0.3, 0.7, w + 0.3)), 'box', 0.03);
+        for (const y of [h * 0.38, h - 4.3])
+          b.add(cube, tone(c, 0.8), f(trs(0, y, 0, 0, 0, 0, w + 0.14, 0.22, w + 0.14)), 'none');
         b.add(
           cube,
           tone(c, 0.72),
-          f(trs(0, h - 0.2, 0, 0, 0, 0, w + 0.58, 0.42, w + 0.58)),
+          f(trs(0, h - 0.2, 0, 0, 0, 0, w + 0.5, 0.4, w + 0.5)),
           'box',
           0.03,
         );
         b.add(
           cone,
-          tone(c, 0.58),
-          f(trs(0, h + 1.45, 0, 0, 0, 0, w * 0.74, 2.9, w * 0.74)),
+          tone(c, 0.62),
+          f(trs(0, h + 1.25, 0, 0, 0, 0, w * 0.74, 2.5, w * 0.74)),
           'smooth',
           0.04,
         );
-        b.add(cyl, 0xffd43b, f(trs(0, h + 3.25, 0, 0, 0, 0, 0.05, 0.8, 0.05)), 'none');
-        b.add(ball, 0xffd43b, f(trs(0, h + 2.95, 0, 0, 0, 0, 0.2)), 'smooth', 0.02);
+        b.add(ball, 0xffd43b, f(trs(0, h + 2.6, 0, 0, 0, 0, 0.18)), 'smooth', 0.02);
         for (let k = 0; k < 4; k++) {
           const side = (m: pc.Mat4) => f(trs(0, 0, 0, 0, (k * Math.PI) / 2, 0).mul(m)),
             z = w / 2;
-          // Recessed dark base portal arch + limestone keystone
-          const aw = Math.min(1.5, w * 0.44);
-          b.add(cube, 0x241e36, side(trs(0, 1.55, z + 0.02, 0, 0, 0, aw, 2.3, 0.06)), 'none');
-          b.add(cube, quoinC, side(trs(0, 2.75, z + 0.04, 0, 0, 0, aw + 0.3, 0.22, 0.1)), 'none');
-          // Slatted belfry sound-louver window midway up shaft
-          if (h > 9) {
-            const by = h - 5.4;
-            b.add(
-              cube,
-              0x262138,
-              side(trs(0, by, z + 0.02, 0, 0, 0, aw * 0.85, 1.45, 0.06)),
-              'none',
-            );
-            for (let ly2 = by - 0.45; ly2 <= by + 0.45; ly2 += 0.28)
-              b.add(
-                cube,
-                quoinC,
-                side(trs(0, ly2, z + 0.05, 0, 0, 0, aw * 0.75, 0.06, 0.04)),
-                'none',
-              );
-          }
           b.add(
             cyl,
             0x2b2540,
@@ -4460,133 +2896,31 @@ export function buildWorld(L: Level): World {
         break;
       }
       case 'truss': {
-        // Riveted steel bridge truss from (x, z) to (x1, z1), `h` high above `y`: heavy lower plate-girder chord,
-        // vertical posts with steel gussets every 3 m, top chord, mid-rail safety guard & diagonal Warren bracing.
+        // A steel truss from (x, z) to (x1, z1), `h` high above `y`: posts every 3 m, a top chord, diagonals.
         const x1 = d.x1 ?? d.x,
           z1 = d.z1 ?? d.z,
           len = Math.hypot(x1 - d.x, z1 - d.z),
           n = Math.max(1, Math.round(len / 3)),
-          c = d.color ?? 0x454a64,
-          yaw = Math.atan2(x1 - d.x, z1 - d.z);
+          c = d.color ?? 0x54506e;
         const at = (k: number): [number, number] => [
           d.x + ((x1 - d.x) * k) / n,
           d.z + ((z1 - d.z) * k) / n,
         ];
         for (let i = 0; i <= n; i++) {
           const [x, z] = at(i);
-          const pb = batchFor(x, z);
-          pb.add(cube, c, trs(x, d.y + h / 2, z, 0, yaw, 0, 0.16, h, 0.16), 'box', 0.016);
-          // Steel gusset plates at base & top chord joints
-          pb.add(cube, tone(c, 0.8), trs(x, d.y + 0.24, z, 0, yaw, 0, 0.22, 0.36, 0.36), 'none');
-          pb.add(cube, tone(c, 0.8), trs(x, d.y + h - 0.18, z, 0, yaw, 0, 0.22, 0.3, 0.36), 'none');
+          batchFor(x, z).add(
+            cube,
+            c,
+            trs(x, d.y + h / 2, z, 0, Math.atan2(x1 - d.x, z1 - d.z), 0, 0.14, h, 0.14),
+            'none',
+          );
         }
         for (let i = 0; i < n; i++) {
           const [ax, az] = at(i),
             [bx, bz] = at(i + 1),
             bb = batchFor((ax + bx) / 2, (az + bz) / 2);
-          // Lower riveted steel plate-girder sill + waist safety bar + heavy top chord + Warren diagonal
-          strut(bb, tone(c, 0.82), ax, d.y + 0.14, az, bx, d.y + 0.14, bz, 0.22, 'box');
-          strut(bb, lift(c, 0.14), ax, d.y + 1.05, az, bx, d.y + 1.05, bz, 0.08);
-          strut(bb, c, ax, d.y + h, az, bx, d.y + h, bz, 0.18, 'box');
-          strut(bb, c, ax, d.y + (i % 2 ? h : 0.16), az, bx, d.y + (i % 2 ? 0.16 : h), bz, 0.1);
-        }
-        break;
-      }
-      case 'rail': {
-        // On Ch1 streetcar avenues (ground-level rails embedded in F.ASPHALT), suspend continuous dark steel
-        // overhead trolley catenary wire (y = 4.74 m) + upper messenger wire + vertical droppers meeting the tram pantograph!
-        if (def.id !== 'ch1' || d.y >= 1) break;
-        const x1 = d.x1 ?? d.x,
-          z1 = d.z1 ?? d.z,
-          len = Math.hypot(x1 - d.x, z1 - d.z);
-        if (len < 6) break;
-        const midX = (d.x + x1) * 0.5,
-          midZ = (d.z + z1) * 0.5;
-        if (floorOf(Math.floor(midX / T), Math.floor(midZ / T), 0) !== F.ASPHALT) break;
-        const wireY = 4.74,
-          messY = 5.26;
-        const segs = Math.max(4, Math.round(len / 4));
-        const dx = (x1 - d.x) / len,
-          dz = (z1 - d.z) / len;
-        const tx = -dz,
-          tz = dx;
-        for (let i = 0; i < segs; i++) {
-          const f0 = i / segs,
-            f1 = (i + 1) / segs;
-          const ax = d.x + (x1 - d.x) * f0,
-            az = d.z + (z1 - d.z) * f0;
-          const bx = d.x + (x1 - d.x) * f1,
-            bz = d.z + (z1 - d.z) * f1;
-          const mX = (ax + bx) * 0.5,
-            mZ = (az + bz) * 0.5;
-          // Skip catenary wire under bridge/underpass slabs so it never clips concrete undersides!
-          const mTx = Math.floor(mX / T),
-            mTz = Math.floor(mZ / T);
-          if (
-            S.levels > 1 &&
-            mTx >= 0 &&
-            mTz >= 0 &&
-            mTx < W &&
-            mTz < H &&
-            (def.floor[WH + mTz * W + mTx] !== F.NONE || closedS.wall[WH + mTz * W + mTx] === 1)
-          )
-            continue;
-          const bb = batchFor(mX, mZ);
-          strut(bb, 0x1d1b2b, ax, wireY, az, bx, wireY, bz, 0.032);
-          strut(bb, 0x262438, ax, messY, az, bx, messY, bz, 0.024);
-          // Vertical catenary dropper hanger every segment
-          strut(bb, 0x35324a, ax, wireY, az, ax, messY, az, 0.02);
-          // Transverse steel cross-span support cable every 12 m anchored cleanly across street sides
-          if (i > 0 && i % 3 === 0) {
-            strut(
-              bb,
-              0x232134,
-              ax - tx * 4.8,
-              messY + 0.14,
-              az - tz * 4.8,
-              ax + tx * 4.8,
-              messY + 0.14,
-              az + tz * 4.8,
-              0.026,
-            );
-          }
-        }
-        break;
-      }
-      case 'wire': {
-        // Overhead catenary trolley / utility power wire from (x, z) to (x1, z1) at height d.y + (d.h ?? 5.4).
-        const x1 = d.x1 ?? d.x,
-          z1 = d.z1 ?? d.z,
-          len = Math.hypot(x1 - d.x, z1 - d.z);
-        if (len < 0.2) break;
-        const n = Math.max(4, Math.min(12, Math.round(len / 2.5)));
-        const top = d.y + (d.h ?? 5.4);
-        const sag = Math.min(0.42, len * 0.025);
-        const col = d.color ?? 0x1e1b2c;
-        const ptW = (k: number): [number, number, number] => [
-          d.x + (x1 - d.x) * k,
-          top - sag * Math.sin(Math.PI * k),
-          d.z + (z1 - d.z) * k,
-        ];
-        for (let i = 0; i < n; i++) {
-          const a = ptW(i / n),
-            c2 = ptW((i + 1) / n);
-          strut(
-            batchFor((a[0] + c2[0]) / 2, (a[2] + c2[2]) / 2),
-            col,
-            a[0],
-            a[1],
-            a[2],
-            c2[0],
-            c2[1],
-            c2[2],
-            0.028,
-          );
-        }
-        // Ceramic insulator beads near both ends
-        for (const k of [0.06, 0.94]) {
-          const [ix, iy, iz] = ptW(k);
-          batchFor(ix, iz).add(ball, 0x8ea4b8, trs(ix, iy, iz, 0, 0, 0, 0.055), 'none');
+          strut(bb, c, ax, d.y + h, az, bx, d.y + h, bz, 0.16, 'box');
+          strut(bb, c, ax, d.y + (i % 2 ? h : 0.08), az, bx, d.y + (i % 2 ? 0.08 : h), bz, 0.08);
         }
         break;
       }
@@ -4640,163 +2974,6 @@ export function buildWorld(L: Level): World {
           'box',
           0.012,
         );
-        break;
-      }
-      case 'arch': {
-        // Arched masonry railway viaduct / tunnel portal framing an opening:
-        // dressed stone piers, impost capitals, curved voussoir arch ring, proud keystone, closed spandrels,
-        // top coping cornice, optional vaulted interior ribs when `d > 2.2`, optional plaque & warm sconce lamps.
-        const aw = Math.max(2.6, d.w ?? 6),
-          ah = Math.max(3.2, d.h ?? CEIL_H),
-          ad = Math.max(0.6, d.d ?? 1.2);
-        const isBrick = d.style === 'brick';
-        const c = d.color ?? (isBrick ? 0x8e4c44 : 0x7c748a);
-        const trim = d.color2 ?? lift(c, 0.22);
-        const dark = tone(c, 0.68);
-        const pierW = Math.min(0.64, aw * 0.13);
-        const innerR = Math.max(0.8, aw * 0.5 - pierW);
-        const springY = Math.min(ah - 1.1, Math.max(2.25, ah * 0.54));
-        const riseY = Math.max(0.65, ah - 0.5 - springY);
-        const ringT = Math.min(0.42, riseY * 0.34);
-
-        // 1. Left & right masonry pier jambs + stepped plinths + projecting impost capitals
-        for (const sx of [-1, 1]) {
-          const px = sx * (aw * 0.5 - pierW * 0.5);
-          b.add(cube, dark, f(trs(px, 0.2, 0, 0, 0, 0, pierW + 0.14, 0.4, ad + 0.14)), 'box', 0.02);
-          b.add(
-            cube,
-            c,
-            f(
-              trs(
-                px,
-                0.4 + (springY - 0.4) * 0.5,
-                0,
-                0,
-                0,
-                0,
-                pierW,
-                Math.max(0.2, springY - 0.4),
-                ad,
-              ),
-            ),
-            'box',
-            0.025,
-          );
-          b.add(
-            cube,
-            trim,
-            f(trs(px, springY + 0.09, 0, 0, 0, 0, pierW + 0.18, 0.18, ad + 0.2)),
-            'box',
-            0.02,
-          );
-          // Warm wrought-iron tunnel sconce lantern on impost capital
-          if (d.style !== 'unlit') {
-            const lx = sx * (aw * 0.5 - pierW * 0.5);
-            const lz = ad * 0.5 + 0.18;
-            b.add(
-              cube,
-              0x2b2540,
-              f(trs(lx, springY + 0.06, lz - 0.06, 0, 0, 0, 0.08, 0.08, 0.2)),
-              'none',
-            );
-            b.add(
-              cube,
-              0x2b2540,
-              f(trs(lx, springY + 0.24, lz, 0, 0, 0, 0.24, 0.06, 0.24)),
-              'none',
-            );
-            glow(cube, 0xffe49e, trs(lx, springY + 0.1, lz, 0, 0, 0, 0.16, 0.2, 0.16));
-            halo(lx, springY + 0.1, lz + 0.22, 1.8, 0xffd078, 0.5);
-          }
-        }
-
-        // 2. Curved stone voussoir arch ring (10 radial wedge blocks + proud central keystone)
-        const nVous = 10;
-        for (let i = 0; i < nVous; i++) {
-          const a0 = (Math.PI * i) / nVous;
-          const a1 = (Math.PI * (i + 1)) / nVous;
-          const am = (a0 + a1) * 0.5;
-          const rx = -Math.cos(am) * (innerR + ringT * 0.5);
-          const ry = springY + Math.sin(am) * (riseY + ringT * 0.5);
-          const tx = Math.sin(am) * (innerR + ringT * 0.5);
-          const ty = Math.cos(am) * (riseY + ringT * 0.5);
-          const ang = Math.atan2(ty, tx);
-          const segW = Math.hypot(
-            (Math.cos(a0) - Math.cos(a1)) * (innerR + ringT * 0.5),
-            (Math.sin(a1) - Math.sin(a0)) * (riseY + ringT * 0.5),
-          );
-          const vCol = i % 2 === 0 ? trim : tone(c, 0.92);
-          b.add(
-            cube,
-            vCol,
-            f(trs(rx, ry, 0, 0, 0, ang, segW + 0.06, ringT, ad + 0.12)),
-            'box',
-            0.018,
-          );
-        }
-        // Prominent proud central keystone at the crown
-        b.add(
-          cube,
-          lift(trim, 0.15),
-          f(trs(0, springY + riseY + ringT * 0.56, 0, 0, 0, 0, 0.44, ringT + 0.2, ad + 0.22)),
-          'box',
-          0.022,
-        );
-
-        // 3. Closed masonry spandrels filling upper corners cleanly up to the viaduct cornice
-        const spTop = ah - 0.16;
-        const slices = 10;
-        const sliceW = aw / slices;
-        for (let i = 0; i < slices; i++) {
-          const sx = -aw * 0.5 + (i + 0.5) * sliceW;
-          const nx = Math.abs(sx) / (innerR + ringT * 0.65);
-          const archY =
-            nx < 1 ? springY + Math.sqrt(1 - nx * nx) * (riseY + ringT * 0.65) : springY + 0.18;
-          const sh = spTop - archY;
-          if (sh > 0.08) {
-            b.add(cube, c, f(trs(sx, archY + sh * 0.5, 0, 0, 0, 0, sliceW + 0.02, sh, ad)), 'none');
-          }
-        }
-
-        // 4. Projecting top viaduct stone coping cornice
-        b.add(
-          cube,
-          trim,
-          f(trs(0, ah - 0.03, 0, 0, 0, 0, aw + 0.52, 0.26, ad + 0.28)),
-          'box',
-          0.025,
-        );
-        b.add(cube, dark, f(trs(0, ah - 0.19, 0, 0, 0, 0, aw + 0.26, 0.08, ad + 0.16)), 'none');
-
-        // 5. Optional recessed interior tunnel arch ribs when `d > 2.2 m`
-        if (ad > 2.2) {
-          const ribs = Math.max(1, Math.floor(ad / 3.0));
-          for (let ri = 1; ri <= ribs; ri++) {
-            const rz = -ad * 0.5 + (ad * ri) / (ribs + 1);
-            for (let i = 0; i < 8; i++) {
-              const am = (Math.PI * (i + 0.5)) / 8;
-              const rx = -Math.cos(am) * (innerR + 0.14);
-              const ry = springY + Math.sin(am) * (riseY + 0.14);
-              const ang = Math.atan2(Math.cos(am) * riseY, Math.sin(am) * innerR);
-              b.add(cube, dark, f(trs(rx, ry, rz, 0, 0, ang, innerR * 0.48, 0.26, 0.28)), 'none');
-            }
-          }
-        }
-
-        // 6. Optional tunnel nameplate plaque above keystone
-        if (text) {
-          const pw = Math.min(aw * 0.62, Math.max(2.4, text.length * 0.26));
-          const ph = 0.54;
-          const py = Math.min(ah - 0.2, springY + riseY + ringT * 0.58);
-          b.add(
-            cube,
-            0x241f36,
-            f(trs(0, py, ad * 0.5 + 0.15, 0, 0, 0, pw + 0.16, ph + 0.14, 0.08)),
-            'box',
-            0.015,
-          );
-          sign(text, f(trs(0, py, ad * 0.5 + 0.2)), pw, ph, 0xfff1c9, 0x241f36, false);
-        }
         break;
       }
     }
@@ -5096,30 +3273,40 @@ export function buildWorld(L: Level): World {
         const up = d.kind === 'shutter',
           k = up ? lv + 1 : lv - 1;
         let clear = k >= 0 && k < S.levels;
-        for (let cz = d.z0; cz <= d.z1 && clear; cz++) {
-          for (let cx = d.x0; cx <= d.x1 && clear; cx++) {
+        for (let cz = d.z0; cz <= d.z1 && clear; cz++)
+          for (let cx = d.x0; cx <= d.x1; cx++)
             if (!S.wall[k * WH + cz * W + cx]) {
               clear = false;
               break;
             }
-            // For upward shutters on multi-storey maps, require ALL 4 neighbors above to also be solid wall mass
-            // so the rising shutter NEVER bleeds onto an upper room face (e.g. Signal Box 2F) or exterior facade!
-            if (up) {
-              for (const [ox, oz] of [
-                [1, 0],
-                [-1, 0],
-                [0, 1],
-                [0, -1],
-              ]) {
-                const nx = cx + ox,
-                  nz = cz + oz;
-                if (nx < 0 || nz < 0 || nx >= W || nz >= H || !S.wall[k * WH + nz * W + nx]) {
-                  clear = false;
+        // A shutter with nothing built over it (the top storey, or open air above) still has headroom where the
+        // walls at both ends of the doorway carry on up past the rolled-up door: it slides up between them.
+        if (!clear && up) {
+          let open = true;
+          if (k < S.levels)
+            for (let cz = d.z0; cz <= d.z1 && open; cz++)
+              for (let cx = d.x0; cx <= d.x1; cx++)
+                if (!def.air[k * WH + cz * W + cx]) {
+                  open = false;
                   break;
                 }
-              }
-            }
-          }
+          const tall = (cx: number, cz: number): boolean => {
+            const n = lv * WH + cz * W + cx;
+            return (
+              cx >= 0 &&
+              cz >= 0 &&
+              cx < W &&
+              cz < H &&
+              S.wall[n] === 1 &&
+              S.top[n] >= base + 2 * CEIL_H - 0.35
+            );
+          };
+          const alongX = d.x1 - d.x0 >= d.z1 - d.z0;
+          clear =
+            open &&
+            (alongX
+              ? tall(d.x0 - 1, d.z0) && tall(d.x1 + 1, d.z0)
+              : tall(d.x0, d.z0 - 1) && tall(d.x0, d.z1 + 1));
         }
         if (!clear && !(k < 0)) fold = up ? 1 : -1;
       }
@@ -5244,7 +3431,7 @@ export function buildWorld(L: Level): World {
       ? add(
           meshEntity(
             mesh(merge(moonTubes.flatMap((t) => t.on))),
-            mat(drawAs(DRAW.GLOW, makeUnlit({ fog: true }))),
+            mat(drawAs(DRAW.GLOW, makeUnlit({ fog: false }))),
           ),
         )
       : null;
@@ -5563,19 +3750,9 @@ export function buildWorld(L: Level): World {
   };
   // Floor rings and pedestals never move, so every one on the map shares two meshes (one draw each),
   // rebuilt whenever a pickup appears or is taken (see `rebuildBases`).
-  // Low weathered field-supply footlocker tray (replaces bare dark charcoal debug cube under pickups!)
   const ringGeo = ring(0.42, 0.56, 24);
-  const pedGeo = inkGeo([
-      [0.56, 0.16, 0.42, 0x5c664e, 0, 0.08, 0],
-      [0.58, 0.04, 0.44, 0x3b4234, 0, 0.17, 0],
-      [0.06, 0.17, 0.45, 0x2c2b3c, -0.22, 0.09, 0],
-      [0.06, 0.17, 0.45, 0x2c2b3c, 0.22, 0.09, 0],
-      [0.12, 0.06, 0.04, 0xd4a846, 0, 0.14, 0.22],
-    ]),
-    notePedGeo = inkGeo([
-      [0.52, 0.28, 0.44, 0x7c5d42, 0, 0.14, 0],
-      [0.56, 0.05, 0.48, 0x5c422c, 0, 0.29, 0],
-    ]);
+  const pedGeo = inkGeo([[0.5, 0.36, 0.5, 0x54506e, 0, 0.18, 0]]),
+    notePedGeo = inkGeo([[0.5, 0.5, 0.5, 0x54506e, 0, 0.25, 0]]);
   const ringsEnt = add(
     meshEntity(mesh(make(ringGeo)), mat(makeUnlit({ alpha: 0.85, blend: 'normal' }))),
   );
@@ -5586,7 +3763,7 @@ export function buildWorld(L: Level): World {
     const group = new pc.Entity('pickup');
     group.setPosition(p.x, p.y ?? 0, p.z);
     const float = new pc.Entity('float');
-    float.setLocalPosition(0, 0.62, 0);
+    float.setLocalPosition(0, 0.75, 0);
     switch (p.kind) {
       case 'medkit':
       case 'ammo':

@@ -31,7 +31,7 @@ const BOOKS = [0xb5524f, 0x3f7cc4, 0x4fa36a, 0xe3b23a, 0x8f61bd, 0xfff1c9];
 /** What a look may ask of the world besides its batch (world.ts hands these in). */
 export interface LookKit {
   /** A lettered plate `w` x `h` m centred on `m`'s origin in its xy plane, read from +z (the chapter's sign atlas). */
-  sign(text: string, m: pc.Mat4, w: number, h: number, fg: number, bg: number, lit?: boolean): void;
+  sign(text: string, m: pc.Mat4, w: number, h: number, fg: number, bg: number): void;
   /** A lamp that flashes (atmo.ts `blinks`), at a point of the world. */
   blink(x: number, y: number, z: number, size: number, color: number): void;
   /** A piece that is lit (a light strip, a bulb): unlit and unfogged, in the world's one glow mesh. `m` is in the world. */
@@ -46,8 +46,6 @@ export interface LookKit {
   skylight?(x: number, z: number, y: number): number;
   /** Whether tile (tx, tz) is water, or off the map (a crane booms out over it). */
   water?(tx: number, tz: number): boolean;
-  /** Water surface Y level (metres) so moored barge/ferry blueprints float cleanly at waterline. */
-  waterY?: number;
 }
 type V3 = readonly [number, number, number];
 type Outline = 'box' | 'smooth' | 'none';
@@ -72,13 +70,8 @@ export function drawPropLook(
   open?: (tx: number, tz: number) => boolean,
   kit?: LookKit,
 ): boolean {
-  let bp = p.look ? BLUEPRINTS.get(p.look) : undefined;
-  let propIn = p;
-  if (!bp && p.look === 'dead_shuttle') {
-    bp = BLUEPRINTS.get('transit_vehicle_kit');
-    propIn = { ...p, skin: p.skin ?? 'dead_shuttle' };
-  }
-  if (bp) return drawBlueprint(bp, b, propIn, fog, open, kit);
+  const bp = p.look ? BLUEPRINTS.get(p.look) : undefined;
+  if (bp) return drawBlueprint(bp, b, p, fog, open, kit);
 
   const cx = (p.x + p.w / 2) * T,
     cz = (p.z + p.d / 2) * T,
@@ -391,10 +384,6 @@ export function drawPropLook(
     // A sandbag wall over the barrier's footprint, to the barrier's height: four courses in running bond.
     case 'sandbags': {
       if (p.type !== 'barrier') return false;
-      if (p.w !== p.d) {
-        const autoYaw = p.w > p.d ? Math.PI / 2 : 0;
-        if (Math.abs(Math.sin(yaw - autoYaw)) > 0.5) yaw = autoYaw;
-      }
       const c = col ?? 0xc9b38a,
         run = len - 0.1,
         n = Math.max(1, Math.round(run / 0.7)),
@@ -916,22 +905,11 @@ export function drawPropLook(
         TCREAM,
       );
       b.add(ball, BRASS, at(trs(0, 2.7, -l / 2 + cap * 0.7, 0, 0, 0, 0.09)), 'smooth', 0.012);
-      // Roof-mounted diamond steel pantograph + overhead collector shoe (clearly reads as a streetcar from above & street level!)
-      B(DK, 0, 2.84, 0, 0.72, 0.08, 0.84);
-      for (const sx of [-0.32, 0.32]) {
-        // Lower V-arms rising outward from base insulators to mid elbow
-        rod(0x54506e, [sx, 2.88, -0.26], [sx, 3.68, -0.86], 0.032, 'smooth', 0.01);
-        rod(0x54506e, [sx, 2.88, 0.26], [sx, 3.68, 0.86], 0.032, 'smooth', 0.01);
-        // Upper diamond arms converging back up to overhead collector bow at y = 4.65 m
-        rod(STEEL, [sx, 3.68, -0.86], [sx, 4.65, -0.08], 0.028, 'smooth', 0.01);
-        rod(STEEL, [sx, 3.68, 0.86], [sx, 4.65, 0.08], 0.028, 'smooth', 0.01);
-      }
-      // Cross tie-bars + wide copper/steel collector shoe bow riding the overhead catenary wire
-      rod(STEEL, [-0.34, 3.68, -0.86], [0.34, 3.68, -0.86], 0.024);
-      rod(STEEL, [-0.34, 3.68, 0.86], [0.34, 3.68, 0.86], 0.024);
-      B(0xc8a46b, 0, 4.68, 0, 1.38, 0.06, 0.16, 'box', 0.014);
-      B(DK, 0, 4.63, 0, 0.88, 0.05, 0.24, 'none');
-      const tip: V3 = [0, 4.68, 0];
+      // The trolley pole: a sprung base on the roof, the pole raked back to its wheel (thin: see-through, as a beacon's pole).
+      B(DK, 0, 2.84, 0, 0.3, 0.08, 0.44);
+      const tip: V3 = [0, 4.6, Math.min(3.2, l * 0.3)];
+      rod(0x54506e, [0, 2.86, 0], tip, 0.035, 'smooth', 0.012);
+      rod(STEEL, [0, 2.88, 0.24], [0, 3.14, 0.5 * (tip[2] / 3.2)], 0.02);
       b.add(
         cyl,
         BRASS,
@@ -1020,10 +998,6 @@ export function drawPropLook(
     // three strands of wire on each arm, to about 1.4 m. Thin and see-through over the barrier, as the barrier is.
     case 'wire': {
       if (p.type !== 'barrier') return false;
-      if (p.w !== p.d) {
-        const autoYaw = p.w > p.d ? Math.PI / 2 : 0;
-        if (Math.abs(Math.sin(yaw - autoYaw)) > 0.5) yaw = autoYaw;
-      }
       B(col ?? 0xc9c6d6, 0, 0.45, 0, wid * 0.4, 0.9, len - 0.1, 'box', 0.03);
       B(0xff6b6b, 0, 0.75, 0, wid * 0.42, 0.12, len - 0.08);
       B(
@@ -1687,8 +1661,6 @@ export function drawPropLook(
     // Under a ceiling it is a window to 2.4 m; in the open, or under an atrium's glazing, a balustrade to 1.1 m.
     case 'glass': {
       if (p.type !== 'barrier') return false;
-      // Non-square architectural glazing always aligns to its footprint (1x1 square bays still honor p.rot).
-      if (p.w !== p.d) yaw = p.w > p.d ? Math.PI / 2 : 0;
       const c = col ?? 0x9aa6b8,
         ch = kit?.ceil?.(Math.floor(p.x + p.w / 2), Math.floor(p.z + p.d / 2), lv0) ?? 0,
         H = ch > 0 ? Math.min(2.4, ch - 0.1) : 1.1,
@@ -1722,58 +1694,6 @@ export function drawPropLook(
             at(trs(0, 0.5 + gh * 0.62, z + o * bay, 0.52, 0, 0, 0.012, gh * k, 0.035)),
             'none',
           );
-      }
-      return true;
-    }
-    // Full-height floor-to-ceiling architectural glazed curtain wall (Ferry Terminal concourse, Signal Box 2F):
-    // spans clean from floor curb to ceiling header (`STOREY - 0.04`) with zero open sky gap above panes.
-    case 'curtain_glass': {
-      if (p.type !== 'barrier') return false;
-      // Non-square architectural glazing always aligns to its footprint (1x1 square bays still honor p.rot).
-      if (p.w !== p.d) yaw = p.w > p.d ? Math.PI / 2 : 0;
-      const c = col ?? 0x424a62,
-        ch = kit?.ceil?.(Math.floor(p.x + p.w / 2), Math.floor(p.z + p.d / 2), lv0) ?? 0,
-        H = ch > 0 ? Math.max(2.8, ch - 0.04) : STOREY - 0.08,
-        // Inset 0.03 m per end so the 0.02 m sill ink hull stays 1 cm clear of abutting doors/walls.
-        L = len - 0.06,
-        n = Math.max(1, Math.round(L / 2)),
-        bay = L / n,
-        transomY = Math.min(H - 0.65, 2.65);
-      // Dark anodized steel base plinth & sill
-      B(tone(c, 0.72), 0, 0.06, 0, 0.24, 0.12, L);
-      B(c, 0, 0.22, 0, 0.18, 0.22, L, 'box', 0.02);
-      // Mid transom bar + heavy ceiling header beam flush to ceiling slab
-      B(c, 0, transomY, 0, 0.14, 0.1, L, 'box', 0.015);
-      B(tone(c, 0.8), 0, H - 0.07, 0, 0.22, 0.14, L, 'box', 0.018);
-      // Full-height vertical structural mullions every ~2 m
-      for (let i = 0; i <= n; i++) {
-        const z = Math.max(-L / 2 + 0.05, Math.min(L / 2 - 0.05, -L / 2 + i * bay));
-        B(c, 0, (0.32 + H) / 2, z, 0.11, H - 0.32, 0.09, 'box', 0.014);
-      }
-      // Subtle translucent glazing sill sheen & diagonal specular glints (preserves clear sightlines & shots)
-      for (let i = 0; i < n; i++) {
-        const z = -L / 2 + (i + 0.5) * bay,
-          loH = transomY - 0.36,
-          hiH = H - transomY - 0.14;
-        B(0x7ca6c4, 0, 0.44, z, 0.02, 0.22, bay - 0.12);
-        B(0x526e8c, 0, transomY + hiH * 0.5, z, 0.018, Math.max(0.18, hiH - 0.08), bay - 0.12);
-        for (const [o, k] of [
-          [-0.18, 0.48],
-          [0.12, 0.3],
-        ]) {
-          b.add(
-            cube,
-            0xd8f0ff,
-            at(trs(0, 0.4 + loH * 0.54, z + o * bay, 0.46, 0, 0, 0.012, loH * k, 0.038)),
-            'none',
-          );
-        }
-        b.add(
-          cube,
-          0xd8f0ff,
-          at(trs(0, transomY + hiH * 0.52, z - 0.08 * bay, 0.46, 0, 0, 0.012, hiH * 0.56, 0.032)),
-          'none',
-        );
       }
       return true;
     }
@@ -3613,7 +3533,7 @@ const flatRing = (inner: number, outer: number): Geo => ring(inner, outer, 20);
 const RING_A = flatRing(0.24, 0.27),
   RING_B = flatRing(0.36, 0.385);
 /**
- * A story trail (docs/wayfinding-and-story-props.md "Trails"): a `trail` deco whose `text` names one piece of somebody's trail.
+ * A story trail (docs/ch5b-props-revamp.md N2): a `trail` deco whose `text` names one piece of somebody's trail.
  * Pell's: `prints` (one bare foot, one slippered), `slipper` (silk, plum and gold), `phone` (ringing), `bottle` (a Pillow
  * Mist spray), `belt` (a dressing-gown belt hung over something `y` up). Lou's: `furrow` (his mattress's drag marks, with
  * feathers and a burst pillow; `soft`: on sand or dirt), `cap`. `props`: the level's, so the belt can find the barrier

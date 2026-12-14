@@ -7,7 +7,7 @@
 import * as pc from 'playcanvas';
 import { TILE, STOREY } from '../../shared/constants';
 import { hash2 } from '../../shared/level';
-import { type Geo, box, cylinder, sphere, trs } from './geo';
+import { box, cylinder, sphere, trs } from './geo';
 import type { Batch } from './gfx';
 import type { Shell } from './areas';
 
@@ -17,8 +17,6 @@ export interface ShellKit {
   sign(text: string, m: pc.Mat4, w: number, h: number, fg: number, bg: number): void;
   /** A lamp that flashes, at a point of the world. */
   blink(x: number, y: number, z: number, size: number, color: number): void;
-  /** Optional unlit glowing accent piece (in world.ts's one glow mesh). */
-  glow?(g: Geo, color: number, m: pc.Mat4): void;
 }
 type Solid = (tx: number, tz: number) => boolean;
 
@@ -298,7 +296,7 @@ function busShell(b: Batch, block: Shell, blockSolid: Solid, kit?: ShellKit): vo
               : blockSolid(x, z)
       : blockSolid;
   const F = frameOf(b, sh, solid),
-    { NL, NW, LEN, WID, H, at, faces, runs, runsOf, wallAt, panel, disc, surround } = F;
+    { NL, NW, LEN, WID, H, at, faces, runs, panel, disc, surround } = F;
   if (H < 2.6 || NL < 4 || NW < 2) return;
   const body = sh.color,
     skirt = tone(body, 0.84),
@@ -339,89 +337,9 @@ function busShell(b: Batch, block: Shell, blockSolid: Solid, kit?: ShellKit): vo
         c = u1 - 0.4;
       panel(f, DK, a - 0.04, c + 0.04, 1.46, top + 0.04, 0.03);
       panel(f, glass, a, c, 1.5, top, 0.04);
-      // Warm luminous bus cabin interior backlight & translucent rain-lit glass band
-      if (kit?.glow) {
-        kit.glow(
-          cube,
-          0xffe6b8,
-          F.on(f, (a + c) / 2, (1.5 + top) / 2, 0.044).mul(
-            trs(
-              0,
-              0,
-              0,
-              0,
-              0,
-              0,
-              Math.max(0.2, c - a - 0.16),
-              Math.max(0.2, top - 1.5 - 0.12),
-              0.014,
-            ),
-          ),
-        );
-      }
-      // Window mullions & upper transom bar
-      panel(f, DK, a, c, top - 0.24, top - 0.18, 0.052);
       for (let u = Math.ceil((a + 0.5) / 2) * 2; u < c - 0.5; u += 2)
-        panel(f, body, u - 0.07, u + 0.07, 1.5, top, 0.056);
+        panel(f, body, u - 0.07, u + 0.07, 1.5, top, 0.05);
       if (!longest || u1 - u0 > longest[1] - longest[0]) longest = [u0, u1];
-    }
-    // Matching interior cabin night-glass windows, sills, transit bench seating & overhead grab rail on INNER bus walls!
-    for (const [iu0, iu1] of runsOf(
-      f,
-      (u) => wallAt(...f.P(u, -T / 2)) && !wallAt(...f.P(u, -T * 1.5)),
-    )) {
-      if (iu1 - iu0 < 1.6) continue;
-      const a = iu0 + 0.36,
-        c = iu1 - 0.36;
-      // Dark rubber window frame + pale sill ledge + luminous rain-sheened night-glass catching exterior bay lights + mullions
-      panel(f, DK, a - 0.05, c + 0.05, 1.44, top + 0.05, -T - 0.005, 0.04);
-      panel(f, 0xd8d4c8, a - 0.08, c + 0.08, 1.38, 1.46, -T - 0.01, 0.09);
-      panel(f, 0x263554, a, c, 1.5, top, -T - 0.025, 0.03);
-      // Warm lower horizon bounce & exterior bay sodium-light reflection bands across the night-glass (never pure void black!)
-      panel(f, 0x3b4d70, a + 0.06, c - 0.06, 1.52, 1.94, -T - 0.042, 0.015);
-      panel(f, 0x625a72, a + 0.08, c - 0.08, 1.54, 1.72, -T - 0.048, 0.01);
-      for (let u = a + 0.55; u < c - 0.35; u += 1.6) {
-        b.add(
-          cube,
-          0x6a82a8,
-          F.on(f, u, (1.58 + top) / 2, -T - 0.052).mul(
-            trs(0, 0, 0, 0, 0, 0.42, 0.1, (top - 1.64) * 0.72, 0.012),
-          ),
-          'none',
-        );
-        b.add(
-          cube,
-          0xb49f78,
-          F.on(f, u + 0.24, 1.78, -T - 0.053).mul(trs(0, 0, 0, 0, 0, 0.42, 0.06, 0.36, 0.01)),
-          'none',
-        );
-      }
-      panel(f, DK, a, c, top - 0.24, top - 0.18, -T - 0.052, 0.03);
-      for (let u = Math.ceil((a + 0.5) / 2) * 2; u < c - 0.5; u += 2)
-        panel(f, 0xd8d4c8, u - 0.07, u + 0.07, 1.5, top, -T - 0.052, 0.036);
-      // Warm brushed-steel overhead passenger handrail + vinyl hanging grab straps above windows
-      panel(f, STEEL, a, c, top + 0.22, top + 0.28, -T - 0.14, 0.05);
-      for (let u = a + 0.8; u < c - 0.6; u += 1.5) {
-        panel(f, 0x2b2540, u - 0.02, u + 0.02, top + 0.04, top + 0.22, -T - 0.14, 0.025);
-        panel(f, 0xe8b94a, u - 0.06, u + 0.06, top - 0.05, top + 0.05, -T - 0.14, 0.03);
-      }
-      // Bilateral folded longitudinal transit bench seating tucked neatly against the lower inner wall (clear of aisle!)
-      const bSpan = c - a;
-      if (bSpan >= 2.2) {
-        panel(f, 0x3b3852, a + 0.15, c - 0.15, 0.0, 0.42, -T - 0.02, 0.34, 'box');
-        panel(f, 0x5c6f9c, a + 0.12, c - 0.12, 0.42, 0.52, -T - 0.02, 0.38, 'box');
-        panel(f, 0x4f618c, a + 0.15, c - 0.15, 0.52, 1.18, -T - 0.01, 0.09, 'box');
-        // Wall-mounted first-aid kit & transit route strip on long cabin walls
-        if (bSpan >= 4.2) {
-          const midU = (a + c) * 0.5;
-          panel(f, 0xf2f0eb, midU - 0.26, midU + 0.26, 1.0, 1.38, -T - 0.04, 0.12, 'box');
-          panel(f, 0xe8413c, midU - 0.1, midU + 0.1, 1.16, 1.22, -T - 0.15, 0.02);
-          panel(f, 0xe8413c, midU - 0.03, midU + 0.03, 1.09, 1.29, -T - 0.15, 0.02);
-          // Backlit route map strip above windows
-          panel(f, 0x26293d, midU - 1.05, midU + 1.05, top + 0.06, top + 0.24, -T - 0.02, 0.04);
-          panel(f, 0xdcebf7, midU - 0.96, midU + 0.96, top + 0.1, top + 0.2, -T - 0.055, 0.015);
-        }
-      }
     }
     for (const [u0, u1] of runs(f, false)) surround(f, u0, u1, H, true);
     if (kit && sh.text && longest && longest[1] - longest[0] >= 4) {
@@ -468,15 +386,10 @@ function busShell(b: Batch, block: Shell, blockSolid: Solid, kit?: ShellKit): vo
   for (const x of wheels)
     for (const [f, s] of sides(F)) {
       const u = s * x;
-      // Recessed dark wheel-well arch + sculpted rubber fender flare brow
-      disc(f, 0x181526, u, R * 0.96, R + 0.16, 0.05, 0.08);
-      panel(f, arch, u - R - 0.18, u + R + 0.18, R * 1.45, R * 1.45 + 0.13, 0.11, 0.14, 'box');
-      // 3D plump rubber tire with outer tread sidewall, deep steel rim dish, and lug hubcap
-      disc(f, 0x1e1c2c, u, R, R, 0.28, 0.34, 'smooth');
-      disc(f, 0x353248, u, R, R * 0.72, 0.36, 0.08);
-      disc(f, STEEL, u, R, R * 0.52, 0.39, 0.06, 'smooth');
-      disc(f, DK, u, R, R * 0.22, 0.42, 0.05);
-      disc(f, 0xd8dce8, u, R, R * 0.11, 0.44, 0.03);
+      disc(f, arch, u, 0.6, 0.9, 0.05, 0.05);
+      disc(f, DK, u, R, R, 0.25, 0.2, 'smooth');
+      disc(f, STEEL, u, R, R * 0.5, 0.27, 0.04);
+      disc(f, DK, u, R, R * 0.16, 0.29, 0.04);
     }
 
   // ---- the front: a windscreen pane and a headlamp on each wall run, a bumper under them; the niche is the engine hatch.
@@ -505,124 +418,10 @@ function busShell(b: Batch, block: Shell, blockSolid: Solid, kit?: ShellKit): vo
       for (const u of wide ? [u0 + 0.9, u1 - 0.9] : [m]) {
         disc(f, STEEL, u, 0.8, 0.31, 0.06, 0.06, 'smooth');
         disc(f, 0xfff3a8, u, 0.8, 0.25, 0.08, 0.04);
-        if (kit?.glow) {
-          kit.glow(
-            cyl,
-            0xfff4c2,
-            F.on(f, u, 0.8, 0.115).mul(trs(0, 0, 0, Math.PI / 2, 0, 0, 0.22, 0.03, 0.22)),
-          );
-        }
       }
       panel(f, 0x54506e, u0 + 0.15, u1 - 0.15, 0.34, 0.56, 0.16, 0.16, 'box');
     }
     for (const [u0, u1] of runs(f, false)) surround(f, u0, u1, Math.min(2.4, H - 0.3), false);
-    // Walkable interior front cabin: inner windscreen, driver dashboard console with glowing gauges & tilted steering wheel!
-    for (const [iu0, iu1] of runsOf(
-      f,
-      (u) => wallAt(...f.P(u, -T / 2)) && !wallAt(...f.P(u, -T * 1.5)),
-    )) {
-      if (iu1 - iu0 < 1.6) continue;
-      const a = iu0 + 0.26,
-        c = iu1 - 0.26,
-        mid = (a + c) / 2;
-      // Inner panoramic night-glass windscreen catching exterior Maintenance Bay lights + rain sheen + sun visor
-      panel(f, DK, a - 0.05, c + 0.05, 1.44, top + 0.06, -T - 0.005, 0.04);
-      panel(f, 0x263554, a, c, 1.5, top, -T - 0.025, 0.03);
-      panel(f, 0x3b4d70, a + 0.06, c - 0.06, 1.52, 1.94, -T - 0.042, 0.015);
-      panel(f, 0x6c6278, a + 0.1, c - 0.1, 1.54, 1.72, -T - 0.048, 0.01);
-      for (const su of [-0.28, 0.22]) {
-        b.add(
-          cube,
-          0x6a82a8,
-          F.on(f, mid + (c - a) * su, (1.58 + top) / 2, -T - 0.052).mul(
-            trs(0, 0, 0, 0, 0, 0.42, 0.1, (top - 1.64) * 0.74, 0.012),
-          ),
-          'none',
-        );
-      }
-      panel(f, DK, mid - 0.06, mid + 0.06, 1.48, top + 0.02, -T - 0.055, 0.036);
-      panel(f, 0x2b2540, a, c, top - 0.18, top + 0.04, -T - 0.06, 0.1);
-      // Driver cab dashboard console tucked tightly against inner front wall (zero player collision intrusion)
-      panel(f, 0x2b2840, a - 0.06, c + 0.06, 0.0, 0.96, -T - 0.02, 0.44, 'box');
-      panel(f, 0x3e3b56, a - 0.08, c + 0.08, 0.96, 1.08, -T - 0.04, 0.52, 'box');
-      // Driver side instrument binnacle hood & glowing teal/amber dashboard dials (u < mid = left/driver side)
-      const drvU = Math.max(a + 0.65, Math.min(c - 0.65, mid - (c - a) * 0.24));
-      panel(f, DK, drvU - 0.56, drvU + 0.56, 1.08, 1.24, -T - 0.1, 0.34, 'box');
-      if (kit?.glow) {
-        kit.glow(
-          cube,
-          0x5ff2e0,
-          F.on(f, drvU - 0.2, 1.15, -T - 0.46).mul(trs(0, 0, 0, 0, 0, 0, 0.46, 0.1, 0.02)),
-        );
-        kit.glow(
-          cube,
-          0xffd43b,
-          F.on(f, drvU + 0.22, 1.15, -T - 0.46).mul(trs(0, 0, 0, 0, 0, 0, 0.2, 0.1, 0.02)),
-        );
-        kit.glow(
-          cube,
-          0xff6b6b,
-          F.on(f, drvU + 0.42, 1.15, -T - 0.46).mul(trs(0, 0, 0, 0, 0, 0, 0.09, 0.08, 0.02)),
-        );
-      }
-      // Tilted bus steering column + steering wheel rim + crossbar spokes facing into cabin (-z of front face)
-      b.add(
-        cyl,
-        DK,
-        F.on(f, drvU, 0.96, -T - 0.56).mul(trs(0, 0, 0, -0.58, 0, 0, 0.045, 0.52, 0.045)),
-        'none',
-      );
-      const wheelO = F.on(f, drvU, 1.18, -T - 0.72).mul(trs(0, 0, 0, -0.58, 0, 0));
-      b.add(
-        cyl,
-        0x1c192b,
-        wheelO.clone().mul(trs(0, 0, 0, 0, 0, 0, 0.28, 0.045, 0.28)),
-        'smooth',
-        0.015,
-      );
-      b.add(cyl, 0x3a3752, wheelO.clone().mul(trs(0, 0.012, 0, 0, 0, 0, 0.21, 0.03, 0.21)), 'none');
-      b.add(cyl, DK, wheelO.clone().mul(trs(0, 0.024, 0, 0, 0, 0, 0.08, 0.04, 0.08)), 'none');
-      b.add(cube, DK, wheelO.clone().mul(trs(0, 0.02, 0, 0, 0, 0, 0.48, 0.03, 0.04)), 'none');
-      b.add(cube, DK, wheelO.clone().mul(trs(0, 0.02, 0.1, 0, 0, 0, 0.04, 0.03, 0.22)), 'none');
-      // Sculpted driver's bucket seat behind the steering wheel (tucked tightly on driver side, clear of center aisle)
-      panel(f, 0x2b2840, drvU - 0.24, drvU + 0.24, 0.0, 0.44, -T - 1.18, 0.34, 'box');
-      panel(f, 0x3b4462, drvU - 0.32, drvU + 0.32, 0.44, 0.56, -T - 1.12, 0.46, 'box');
-      panel(f, 0x323a54, drvU - 0.3, drvU + 0.3, 0.56, 1.24, -T - 1.48, 0.14, 'box');
-      panel(f, 0x262c42, drvU - 0.18, drvU + 0.18, 1.24, 1.44, -T - 1.5, 0.11, 'box');
-      // Fare-box pedestal on passenger entry side of dash (u > mid)
-      const fareU = Math.min(c - 0.34, mid + (c - a) * 0.28);
-      panel(f, 0x4b4866, fareU - 0.16, fareU + 0.16, 0.0, 1.16, -T - 0.46, 0.24, 'box');
-      panel(f, 0xffd43b, fareU - 0.12, fareU + 0.12, 1.16, 1.22, -T - 0.48, 0.2, 'none');
-    }
-    // Warm glowing cabin ceiling dome light strips + ribbed bus ceiling headliner arches down the walkable bus aisle
-    if (!deck && !wallAt(0, 0)) {
-      const ceilY = H - 0.3;
-      const cabW = Math.max(2.2, WID - T * 2 - 0.2);
-      for (let lx = -LEN / 2 + T + 1.8; lx <= LEN / 2 - T - 1.8; lx += 3.8) {
-        if (wallAt(lx, 0)) continue;
-        // Ribbed transverse transit bus ceiling cove rib & luggage cove trim
-        b.add(cube, 0x3a3752, at(trs(lx, ceilY - 0.02, 0, 0, 0, 0, 0.16, 0.09, cabW)), 'none');
-        b.add(
-          cube,
-          0x4a4764,
-          at(trs(lx, ceilY - 0.03, 0, 0, 0, 0, 2.1, 0.055, 0.42)),
-          'box',
-          0.014,
-        );
-        if (kit?.glow) {
-          kit.glow(cube, 0xfff0c8, at(trs(lx, ceilY - 0.068, 0, 0, 0, 0, 1.9, 0.028, 0.3)));
-        }
-        // Subtle twin brushed-steel ceiling handrail hanger brackets flanking each dome fixture
-        for (const sz of [-1.25, 1.25]) {
-          b.add(cube, STEEL, at(trs(lx, ceilY - 0.18, sz, 0, 0, 0, 0.04, 0.34, 0.04)), 'none');
-        }
-      }
-      // Continuous full-length longitudinal brushed-steel passenger grab rails overhead
-      const railSpan = Math.max(2.0, LEN - T * 2 - 2.2);
-      for (const sz of [-1.25, 1.25]) {
-        b.add(cube, STEEL, at(trs(0, ceilY - 0.36, sz, 0, 0, 0, railSpan, 0.042, 0.042)), 'none');
-      }
-    }
   }
   // ---- the back: a rear window, tail lamps, one bumper. A door there is the rear door: a header over it carries the
   // rear window and the route board, so the end still reads as a bus's back and not as a doorway.
@@ -646,19 +445,6 @@ function busShell(b: Batch, block: Shell, blockSolid: Solid, kit?: ShellKit): vo
         panel(f, 0xff4d5e, u - 0.16, u + 0.16, 1.0, 1.32, 0.06);
         if (rear) panel(f, 0xffb300, u - 0.16, u + 0.16, 0.62, 0.86, 0.06);
       }
-    }
-    // Interior rear bulkhead emergency exit door & dark night-glass rear window on solid back wall
-    for (const [iu0, iu1] of runsOf(
-      f,
-      (u) => wallAt(...f.P(u, -T / 2)) && !wallAt(...f.P(u, -T * 1.5)),
-    )) {
-      if (iu1 - iu0 < 1.6) continue;
-      const mid = (iu0 + iu1) * 0.5;
-      panel(f, 0x3b3852, mid - 0.56, mid + 0.56, 0.06, 2.28, -T - 0.02, 0.06, 'box');
-      panel(f, DK, mid - 0.44, mid + 0.44, 1.28, 2.14, -T - 0.06, 0.03);
-      panel(f, 0x161f34, mid - 0.4, mid + 0.4, 1.32, 2.1, -T - 0.08, 0.02);
-      panel(f, 0xe8413c, mid - 0.38, mid + 0.38, 2.34, 2.52, -T - 0.04, 0.05);
-      panel(f, 0xe8413c, mid - 0.34, mid + 0.34, 0.96, 1.06, -T - 0.08, 0.05);
     }
     // (The bumper stops either side of a ladder.)
     for (const [u0, u1] of F.clearRuns(f))
