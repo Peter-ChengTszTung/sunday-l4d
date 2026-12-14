@@ -2114,7 +2114,10 @@ export class LevelBuilder {
     this.lamps.push({ x: x * TILE, z: z * TILE, y: this.baseY });
     return this;
   }
-  /** Painted floor arrow, rot 0 points +Z, PI/2 points +X, -PI/2 points -X, PI points -Z. */
+  /**
+   * Painted floor arrow, rot 0 points +Z, PI/2 points +X, -PI/2 points -X, PI points -Z.
+   * @deprecated Retired wayfinding: use `waysign` at decision points and `trail` for story trails.
+   */
   arrow(x: number, z: number, rot: number): this {
     this.arrows.push({ x, z, rot, y: this.baseY });
     return this;

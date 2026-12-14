@@ -126,7 +126,7 @@ radio lines point at.
 3. **A facade or shell rule** in `client/src/areas.ts` keyed on an exact label (a wall block dressed as a bus, a loco
    cab, a crane, a salt dome, a trailer, a rockslide, Wren's window, a siren on a roof; container-stack walls). The map
    only keeps the label. Grep `areas.ts` and `dressing.ts` before renaming or deleting any label.
-4. **New work**: a `PropBlueprint` (`client/src/blueprints/`), a `DressingKit`, or a `RoomKit`, per AGENTS.md. A new
+4. **New work**: a `PropBlueprint` (`client/src/blueprints/`), a `DressingKit`, or a `RoomKit`, per `docs/builders.md`. A new
    `PropType` only when no type fits.
 
 A prop the kit lacks is placed as the closest stand-in at the right footprint, marked
@@ -150,7 +150,7 @@ A prop the kit lacks is placed as the closest stand-in at the right footprint, m
 - **Callbacks.** From high points, let players recognise places they already crossed (signs, landmarks).
 - **Light tells the way.** Exits of each space lit, dead ends dark; lit windows only where someone was awake.
 - Sightline claims are worked out from tile coordinates (TILE 2 m, STOREY 4.2 m) against the fog distance, then
-  confirmed in `/tools/level.html?ch=N`. Long straight outdoor runs are capped separately (AGENTS.md, `check:maps`).
+  confirmed in `/tools/level.html?ch=N`. Long straight outdoor runs are capped separately (`docs/builders.md` "Straight-road budget", `check:maps`).
 
 ## 5. Verify
 

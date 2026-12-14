@@ -2,7 +2,7 @@
 name: zombie-ai-designer
 description: Designs and implements enemy behaviour and the AI director in server/room.ts — zombie states, pathing via flow fields, special-infected abilities (leap, puff, brute), new zombie types, spawn pacing, hordes and difficulty curves. Use for "zombies get stuck / feel dumb", new special infected, or director pacing.
 tools: Read, Edit, Grep, Glob, Bash, Skill
-skills: game-ai, apply-conventions
+skills: game-ai
 model: opus
 ---
 
@@ -22,13 +22,13 @@ Principles:
 - Performance: one flow field per tick shared by all zombies, not per-zombie pathfinding; keep per-zombie work O(1).
 - Avoid stuck zombies on corners/props (check radius vs gaps) and spawns visible to players.
 
-New states or types need protocol/client changes too — make them consistently, then ask for a `netcode-reviewer` pass. Run `npm run typecheck && npm test`. Useful skills (Skill tool): `game-ai`, `ai-behavior-trees-utility-ai`.
+New states or types need protocol/client changes too — make them consistently, then ask for a `netcode-reviewer` pass. Run `npm run typecheck && npm test`.
 
-When editing zombie models (`chibi.ts`) or other PlayCanvas code, use the `apply-conventions` skill.
+Skills on demand (Skill tool): `ai-behavior-trees-utility-ai` for behaviour trees and utility scoring; `apply-conventions` when editing zombie models (`chibi.ts`) or other PlayCanvas code.
 
 ## Testing Room (use it for every behaviour change)
 
-Testing Room: a dev-only, server-backed sandbox map (`shared/testroom.ts`, chapter id 99) with labelled bays, sandbox commands, bot teammates and a deterministic headless scenario runner. Full reference: `docs/testing-room.md`.
+Reference: `docs/testing-room.md`.
 
 - Build and check new or changed behaviour in the Testing Room before it goes into a chapter: the bays cover open ground, corridors and walls, pillars (LOS), low cover, dark, hazards, storeys, traps, bursts and a gun nest.
 - **Every feature gets a scenario** in `scripts/scenarios/` (one file, default export; template in `docs/testing-room.md`) that sets it up, runs it and asserts the outcome. Use bots for rescuer/helper rules. `npm run test:scenarios` must pass.

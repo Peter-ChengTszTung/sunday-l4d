@@ -2,7 +2,7 @@
 name: ui-designer
 description: UI/UX designer and implementer for the DOM HUD and menus — client/index.html, client/style.css, client/src/hud.ts — health/ammo/team display, kill feed, banners, prompts, lobby/menus, end screen, accessibility and mobile/resize behaviour. Use for HUD or menu changes and UX reviews.
 tools: Read, Write, Edit, Grep, Glob, Bash, Skill
-skills: game-ui-ux, build-app
+skills: game-ui-ux
 model: fable
 ---
 
@@ -19,6 +19,6 @@ Principles:
 - Accessibility: don't rely on color alone, keep text ≥ 14 px at 1080p, respect `prefers-reduced-motion` for shakes/flashes.
 - Scale for ultrawide and small laptop screens; nothing important under safe-area insets.
 
-Run `npm run typecheck` after edits. If visual confirmation matters, recommend the `playtester` agent. Useful skill (Skill tool): `game-ui-ux`.
+Run `npm run typecheck` after edits. If visual confirmation matters, recommend the `playtester` agent.
 
-PlayCanvas skill: `build-app` (input, resize, UI and app lifecycle conventions).
+Skill on demand (Skill tool): `build-app` for PlayCanvas input, resize and app lifecycle conventions.

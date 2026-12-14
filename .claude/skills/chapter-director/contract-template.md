@@ -22,13 +22,16 @@ No two agents edit the same file. If you need a change in a file you don't own, 
 | story | brief doc; `client/src/locales/zh-hant/chN<x>.ts` | chapter files, code |
 | <enemy/boss> | `server/bosses/<id>.ts` or `server/specials/<id>.ts`; its block in `shared/...` | `server/room.ts`, client |
 | server owner | `server/room.ts`, `combat.ts`, `shared/constants.ts`, Testing Room files | client, maps |
-| renderer | the `client/src` look files the chapter needs | `main.ts`, `hud.ts`, `audio.ts`, server, shared |
+| renderer | the `client/src` look files the chapter needs: new blueprints (`client/src/blueprints/<file>.ts`), dressing kits (`client/src/dressing/kits.ts`) | `main.ts`, `hud.ts`, `audio.ts`, server, shared |
+| <prefabs> | new `BuildingPrefab`s in `shared/prefabs/buildings.ts`, `RoomKit`s in `shared/rooms.ts` (name one owner, often the director) | chapter files, client |
 | sound | `client/src/audio.ts` | everything else |
 | ui | `client/src/main.ts`, `hud.ts`, `lobby.ts`, `client/index.html`, `client/style.css`, zh-hant `ui.ts` | other client files |
 
 - Single owners: `server/room.ts`, `shared/constants.ts`, `client/src/main.ts` (name each one's owner).
-- Frozen contract files (change by agreement, director edits): `shared/level.ts`, `shared/protocol.ts`,
-  `shared/validate.ts`, `shared/chapters/index.ts`, registries, `client/src/pvs/index.ts`, <new contract files>.
+- Frozen contract files (change by agreement, director edits): `shared/level.ts` (incl. `PropType`/`PropLook`),
+  `shared/protocol.ts`, `shared/validate.ts`, `shared/chapters/index.ts`, the map builders (`shared/layout.ts`,
+  `roads.ts`, `spline-roads.ts`, `planner.ts`, `sites.ts`, `road-kit.ts`, `dual-grid.ts`, `dsl.ts`), registries
+  (`client/src/blueprints/index.ts`, `client/src/dressing/index.ts`, `shared/prefabs/index.ts`), `client/src/pvs/index.ts`, <new contract files>.
 - Append-only, shared: `client/src/locales/zh-hant/shared.ts`, `testroom.ts`.
 - English step text lives in the chapter files (map agents copy it verbatim from the brief).
 
@@ -39,7 +42,7 @@ Index in `MODULES`, `META` fields, part order, where each part starts and ends.
 ## 4. Wire protocol — new snapshot fields, client messages, events, field order exactly as listed.
 ## 5. How things are represented — new step kinds, props, doors, traps: data shape and meaning.
 ## 6. Server hooks — module interfaces (host APIs) and what each module must do.
-## 7. Map data and the builder API — new `LevelBuilder` calls with examples.
+## 7. Map data and the builder API — new `LevelBuilder` / `MapLayout` calls, prefabs, room and dressing kits, with examples.
 ## 8. Client — every dispatch call already made, and what each owner fills in.
 ## 9. What each phase 2 agent must build — one paragraph per agent, ending in its acceptance checks.
 ## 10. Testing — Testing Room bays and commands, one scenario file per owner, the chapter's play-through check,

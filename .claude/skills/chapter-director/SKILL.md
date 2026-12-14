@@ -8,7 +8,8 @@ description: Use when turning a story, premise or outline into a playable chapte
 You are the **director**: you turn a story into a shipped chapter by running the specialist agents, not by doing
 their work. You own the plan, the **contract** between agents, the **gates** between stages, and the final review.
 Chapter 5 (Snooze Button) was built this way; its documents are the worked example to copy:
-direction `docs/new-chapters.zh-hant.html` → brief `docs/campaign2.md` → contract `docs/ch5-contract.md`.
+direction `docs/new-chapters.zh-hant.html` → brief `docs/campaign2.md` → contract `docs/ch5-contract.md`
+(Chapter 6's `docs/ch6-contract.md` is a second, more recent contract).
 
 Coordination happens in the main session (only it can start agents), so run every stage from here. Specialists live
 in `.claude/agents/`; each agent's own file says what it owns and how it works.
@@ -28,7 +29,9 @@ its owner with the exact failure.
    every step with its kind, objective text, radio lines, notes and labels, and where it happens; safe rooms and
    checkpoints; the stretch table. `map-designer` reviews it for flow and length; `game-designer` for fun and scope.
    *Gate:* every step has a kind, objective, radio and a place; every stretch between safe rooms meets the campaign's
-   length rule; outdoor routes respect the straight-road budget (`>= 80 m`: max 5, `>= 120 m`: max 1, `>= 160 m`: max 0 per chapter — break longer stretches with `lay.roadBend()`, opaque chicanes/`sightlineBreaks`, or indoor detours); every new mechanic, enemy, prop and sound in the brief is on a list with an owner.
+   length rule; outdoor routes turn through bends, junctions or indoor detours, and `map-designer` has signed off on
+   them against the straight-road budget (`docs/builders.md`); every new mechanic, enemy, prop and sound in the brief
+   is on a list with an owner.
 
 3. **Contract and phase 1.** Write `docs/chN-contract.md` from [contract-template.md](contract-template.md), then
    land phase 1 yourself (or with one agent): types, wire protocol, builder API, validator rules, a small placeholder
@@ -41,23 +44,30 @@ its owner with the exact failure.
    [briefs.md](briefs.md), in this order:
    - **Look first.** `art-director` writes the chapter's look spec before any map work: palette, mood, the hero-prop
      briefs from the direction, and the kit props the chapter leans on (`PropType` and `PropLook` in
-     `shared/level.ts`) with their footprints in tiles. Agents that don't depend on the look start alongside it:
+     `shared/level.ts`; many are `PropBlueprint`s in `client/src/blueprints/` with named skins) with their footprints
+     in tiles, plus the buildings (`BuildingPrefab`s in `shared/prefabs/`, facade/area styles) and set-dressing kits
+     (`DressingKit`s in `client/src/dressing/`) the districts use. Agents that don't depend on the look start alongside it:
      `story-writer` (text and zh-hant), `zombie-ai-designer` and `gameplay-tuner` (enemies, boss, tuning),
      `sound-designer`, `ui-designer`.
    - **Then map and props.** With the look spec written, start one `map-designer` per part, pointed at the spec, and
      `renderer` on the hero props.
    - **Then prop requests.** Agents can't start each other, so you route them. Each `map-designer` report ends with a
-     **Prop requests** list for props the kit lacks, placed as stand-ins. Send the list to `art-director` for specs,
-     then to `renderer` to build; add any new `PropType` or `PropLook` entry yourself as a contract change; then the
-     part's `map-designer` swaps the stand-ins.
+     **Prop requests** list for props the kit lacks, placed as stand-ins. First check whether an existing blueprint
+     skin covers it (`/tools/level.html?bp=<id>&skin=<skin>`). Otherwise send the list to `art-director` for specs,
+     then to `renderer` to build each one as a `PropBlueprint` (never a new `switch` case in `proplooks.ts`), checked
+     with `npm run check:blueprints` and a `npx tsx scripts/render-prop.ts <id>` contact sheet; add the new `PropLook`
+     id (or `PropType`) yourself as a contract change; then the part's `map-designer` swaps the stand-ins. Requests for
+     a reusable building go the same way as a `BuildingPrefab` (`check:prefabs`, `scripts/render-prefab.ts`), and
+     requests for atmosphere as a `DressingKit` (`check:dressing`, `scripts/render-dressing.ts`).
 
    While they run, answer their contract questions and make every contract change yourself, then tell each affected
    agent.
    *Gate:* every agent reports done against its own acceptance checks, with nothing in its "blocked" list; every prop
    request is built and placed, with no `PROP REQUEST` comment left in the chapter files.
 
-5. **Verify.** Run `verifier` for the whole check suite (`package.json` scripts: typecheck, test, scenarios, the
-   `check:*` map checks, `bake:cull N` then `check:cull`, `check:i18n`). Then the **shot list**: open the level viewer
+5. **Verify.** Give `verifier` the chapter's check list: the baseline three, `check:maps`, `check:wayfind`,
+   `check:cull`, `check:i18n`, and the check of every builder the chapter used (`docs/builders.md`). The map designers
+   baked culling in stage 4, so a stale bake shows up as a `check:cull` failure for the part's owner. Then the **shot list**: open the level viewer
    (`client/tools/level.html?ch=N`) and capture every shot from `window.__level.shots()`, through `playtester` or
    yourself in the GPU-backed browser. Look at each frame for floating or sunken props, holes, z-fighting, blocked
    routes, unreadable signs, wrong time of day, and props that contradict the story

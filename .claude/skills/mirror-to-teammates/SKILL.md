@@ -35,11 +35,13 @@ Read the matching code before building a new mirror: it is the pattern to copy.
 3. **Draw it on the `Mate`.** Body motion is a pose in `client/src/chibi.ts`; the held item is `m.gun` on
    `m.gunPivot`; effects come from `fx` at the item's world transform; sounds play through `sfx.at(m.y)` at their
    position. Drive the held item and the arms from **one source** (the item's key pose feeds the arm pose), so the
-   hands stay on it. Timed motion (`sin(ph * …)`) drifts out of step with the item.
+   hands stay on it. Timed motion (`sin(ph * …)`) drifts out of step with the item. Done when every item from step 1
+   has a drawing on the `Mate` fed by its channel.
 4. **Fit the existing gates.** `Remotes.update` works out the pivot and gun transforms in one place every frame
    (`pivotX`, `gunX`, `gunPush` and the rest): add the new motion there, so it returns to rest by itself when it
    ends. Respect what already hides or overrides a teammate: in the fog (`m.near`), downed, pinned, on a mount,
-   swallowed, healing or reviving.
+   swallowed, healing or reviving. Done when the new motion lives in `Remotes.update`, returns to rest on its own,
+   and yields to every one of those states.
 5. **Watch it from the other side.** `npm run dev`, two tabs in the same room, do the action in one and watch from
    the other (or hand that to the `playtester` agent). Done when every item from step 1 reads on the watching
    screen.
