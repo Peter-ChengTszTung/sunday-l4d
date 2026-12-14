@@ -35,6 +35,7 @@
     "review:browser": "tsx scripts/browser-smoke.ts",
     "bake:icons": "tsx scripts/draw-inventory.ts && oxfmt client/src/realism/ui/silhouettes.ts",
     "check:icons": "tsx scripts/draw-inventory.ts --check",
+    "review:frames": "tsx scripts/review/frames.ts",
     "review:performance": "tsx scripts/review/performance.ts",
     "review:realism": "tsx scripts/realism.ts",
     "check:carriage": "tsx scripts/check-carriage.ts",

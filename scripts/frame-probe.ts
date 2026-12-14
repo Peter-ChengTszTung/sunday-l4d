@@ -40,7 +40,23 @@ export const frameProbe = (costs: boolean) => `
    }
    return ret;
  };
+ const created=[],finalized=[];
  if(detail){
+   const create=d.createShaderImpl, activate=d.activateShader;
+   d.createShaderImpl=function(shader){
+     const t=performance.now();
+     const ret=create.call(this,shader);
+     created.push([shader.name, performance.now()-t]);
+     return ret;
+   };
+   d.activateShader=function(){
+     const shader=this.shader;
+     if(shader.ready)return activate.call(this);
+     const t=performance.now();
+     const ret=activate.call(this);
+     finalized.push([shader.name, performance.now()-t]);
+     return ret;
+   };
    const open=d.startRenderPass, close=d.endRenderPass;
    // Some passes resolve after the camera has finished. Count the
    // actual WebGL blits and the pixels touched, including that tail.
@@ -124,12 +140,13 @@ export const frameProbe = (costs: boolean) => `
      const meshes=g.world.stockStats?.().built||0;
      totals.newModels=meshes-lastMeshes;
      totals.newPrograms=programs.length-lastPrograms;
-     if(lastEnd&&(delta>50||totals.newModels>0||totals.newPrograms>0)&&timer.stalls.length<600){
+     if(lastEnd&&(delta>50||totals.newModels>0||totals.newPrograms>0||created.length||finalized.length)&&timer.stalls.length<600){
        const f=engine.stats.frame;
        timer.stalls.push({now,delta,update:f.updateTime,render:f.renderTime,actors:g.zeds.size,
          x:m.x,z:m.z,world:totals['system/world'],animation:totals['system/animation'],horde:totals['system/horde'],
-         models:totals.newModels,shaders:totals.newPrograms,bytes:totals.bufferBytes,upload:totals.bufferTime});
+         models:totals.newModels,shaders:totals.newPrograms,created:created.slice(),finalized:finalized.slice(),bytes:totals.bufferBytes,upload:totals.bufferTime});
      }
+     created.length=0;finalized.length=0;
      lastEnd=now;lastMeshes=meshes;lastPrograms=programs.length;
    }
    for(const k of Object.keys(totals)){
