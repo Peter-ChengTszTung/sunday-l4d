@@ -290,6 +290,7 @@ export async function party(
       }
     } else if (stage === 'room') await exercise(group);
     else if (stage === 'labels') await plates(group);
+    else if (stage === 'enemies') await (await import('./enemy-cast')).enemyCast(group);
     else if (stage === 'hazards') await hazards(group);
     else if (stage === 'quests') await switches(group);
     else if (stage === 'boss') await boss(group);

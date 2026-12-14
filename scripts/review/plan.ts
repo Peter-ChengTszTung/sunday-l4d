@@ -181,6 +181,7 @@ export function commands(task: string, only: string[] = []) {
       page('wipe', '--party=checkpoint', '--release', '--width=944');
       page('capacity', '--party=capacity', '--release', '--width=896');
       page('squad-check', '--party=all', '--release', '--width=1024');
+      page('squad-enemies-qa', '--party=enemies', '--release', '--width=944', '--dpr=1');
       for (const mode of ['classic', 'realism'])
         page('squad-' + mode, '--party=all', '--lineup=' + mode, '--release', '--width=1024');
       page('cover', '--pair', '--stage=cover', '--release', '--width=1136');
