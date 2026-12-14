@@ -542,15 +542,21 @@ export function buildGround(
                 py: 0,
                 k: 1,
                 draw: (g) => {
-                  g.font = `700 ${l.size * 0.66}px ${FONT}`;
+                  g.font = `700 ${l.size * 0.72}px ${FONT}`;
                   g.textAlign = 'center';
                   g.textBaseline = 'middle';
                   const tw = g.measureText(text).width + 8;
-                  g.scale(Math.min(0.84, w / tw), 1);
+                  g.scale(Math.min(0.9, w / tw), 1);
                   // White or amber site stencils, abraded by grit in the decal shader.
                   const emergency = /SAFE ROOM|EXIT|LADDER|UP:|DOWN:|CLEAR|DANGER/.test(l.text);
                   g.fillStyle = emergency ? '#e4b669' : '#ded8bd';
-                  g.globalAlpha = emergency ? 0.89 : 0.57;
+                  // A thin primer edge keeps the eroded strokes distinct on
+                  // pale concrete. The atlas and its world footprint stay fixed.
+                  g.globalAlpha = emergency ? 0.89 : 0.83;
+                  g.lineWidth = l.size * 0.06;
+                  g.lineJoin = 'round';
+                  g.strokeStyle = '#211f1d';
+                  g.strokeText(text, 0, 0);
                   if (emergency) {
                     g.fillRect(-tw * 0.5, -l.size * 0.53, tw, 0.76);
                     g.fillRect(-tw * 0.5, l.size * 0.53, tw, 0.76);
