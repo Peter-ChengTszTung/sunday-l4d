@@ -155,7 +155,7 @@ export const gridEval = /* glsl */ `
       vec3 radiance=energy*(strength*clear*fall*fade);
       vec3 incoming=path*inversesqrt(max(.0001,d2));
       float vis=1.-contact*.518;
-      if(uShadowStep.y>0.&&!accent&&uTorchUse>.5&&distance(absolute,uPoolOrigin)<.24){
+      if(uShadowStep.y>0.&&!accent&&worldLighting>.5&&distance(absolute,uPoolOrigin)<.24){
         float shadow=visibility(uPoolDepth,uPoolClip,vW+normalize(vN)*.029,uShadowStep.y,.000381);
         vis=min(vis,.094+.906*shadow);
       }

@@ -426,12 +426,13 @@ ${foliage ? plantMask : ''}
   uniform vec3 uTorchPos;
   uniform vec3 uTorchDir;
   uniform float uTorchOn;
-  // Every actor is in the world. The second key and moving exposure
-  // are for the separate local camera only.
-  #ifdef CAST_ONLY
-    const float uTorchUse=1.;
+  // A program always belongs to one camera. Let the compiler remove the
+  // other exposure and its lighting work. Beam positions, shadow maps,
+  // incoming light intensity and teammate torches are still live.
+  #ifdef MATERIAL_HAND
+    const float worldLighting=0.;
   #else
-    uniform float uTorchUse;
+    const float worldLighting=1.;
   #endif
   uniform float uGlint;
   uniform float uTorchK;
@@ -467,7 +468,7 @@ ${foliage ? plantMask : ''}
   ${!inst && !actor && !equipment && !uv ? '#define WOODLAND\n' + treeLine : ''}
   void main(void) {
     const float actor=${actor ? '1.0' : '0.0'};
-    float item=${equipment ? '1.0' : '1.0-uTorchUse'};
+    float item=${equipment ? '1.0' : '1.0-worldLighting'};
     ${foliage ? 'vec4 buds=spray(vSurface,vC.rg);' : ''}
     vec3 n=normalize(vN);
     vec4 paint=${uv ? 'texture2D(uTex,vUv)' : 'vec4(1.)'};
@@ -475,7 +476,7 @@ ${foliage ? plantMask : ''}
     vec3 raw=base;
     vec3 eye=normalize(view_position-vW);
     float isGround=${uv ? 'step(.93,n.y)*(1.0-uCeil)' : '0.0'};
-    vec3 samplePos=mix(uTorchPos,vW,uTorchUse);
+    vec3 samplePos=mix(uTorchPos,vW,worldLighting);
     float lv=clamp(floor((samplePos.y+n.y*.1+.01)/uLightLv.y),0.,uLightLv.x-1.);
     vec2 lp=(samplePos.xz+n.xz*.31)*uLightScale;
     lp.x=clamp(lp.x,uLightLv.z,1./uLightLv.x-uLightLv.z)+lv/uLightLv.x;
@@ -526,9 +527,9 @@ ${foliage ? plantMask : ''}
     }
     vec3 sun=uSunCol*mix(.028,1.,lm.r)*(1.-.82*contact);
     vec3 keyDir=uSunDir;
-    if(uTorchUse<.5)keyDir=normalize(vec3(-.53,.83,-.37));
+    if(worldLighting<.5)keyDir=normalize(vec3(-.53,.83,-.37));
     float keyVisible=1.;
-    if(uShadowStep.x>0. && uTorchUse>.5 && lm.r>.01) {
+    if(uShadowStep.x>0. && worldLighting>.5 && lm.r>.01) {
        vec3 normal=normalize(vN);
        float grazing=1.-max(0.,dot(normal,keyDir));
        keyVisible=visibility(uKeyDepth,uKeyClip,vW+normal*(.023+.033*grazing)*uShadowStep.w,uShadowStep.x,(.00018+.00022*grazing)*uShadowStep.w);
@@ -579,7 +580,7 @@ ${foliage ? plantMask : ''}
     vec3 scatter=(glow*.24+lamp*.13)*albedo*ao;
     vec3 source=directLight(n,eye,l,albedo,specular,max(.31,rough));
     float poolVisibility=1.-contact*.67;
-    if(uShadowStep.y>0. && local>.5 && uTorchUse>.5){
+    if(uShadowStep.y>0. && local>.5 && worldLighting>.5){
       vec3 nearest=vW+toLamp;
       float matches=1.-smoothstep(.56,.94,distance(nearest,uPoolOrigin));
       if(matches>.0){
@@ -591,7 +592,7 @@ ${foliage ? plantMask : ''}
     c+=scatter+source*local*lamp*poolVisibility;
     c+=uCeil*albedo*(.035+cool*.34+lamp*.21);
     }
-    if(uTorchUse<.5)c+=albedo*(.052+.12*max(n.y,0.));
+    if(worldLighting<.5)c+=albedo*(.052+.12*max(n.y,0.));
 
     // Specular sky proxy and local light field for offscreen rays.
     float nv=sat(dot(n,eye));
@@ -603,7 +604,7 @@ ${foliage ? plantMask : ''}
     if(tag==9.)f*=.021;
     #endif
     c+=env*f*ao*(1.-.55*contact);
-    if(uTorchUse<.5){
+    if(worldLighting<.5){
       // The foreground has its own projection. Couple its exposure to the
       // current room and its responses to the torch and pulse.
       vec3 sky=vec3(.39,.47,.59)*(.53+.56*day+.17*uTorchOn);
@@ -627,7 +628,7 @@ ${foliage ? plantMask : ''}
     // Shared player and network beam falloff. Preserve colour and shape cues
     // on very dark clothing without lifting unlit parts of the room.
     vec3 torch=vec3(0.);
-    if(uTorchUse>.5){
+    if(worldLighting>.5){
       if(uTorchOn>.5){
         vec3 delta=vW-uTorchPos;
         float blocked=1.;

@@ -174,6 +174,15 @@ for (let ch = 0; ch < chapterCount(); ch++) {
       (mi) => !mi.transparent && mi.material && mi.mesh,
     ) as MI[];
     const blended = layer.meshInstances.filter((mi) => mi.transparent) as MI[];
+    // The compiler removes the other camera's lighting path. Retain the
+    // live hit/beam uniforms, and never shade a remote item as local hands.
+    for (const material of new Set(all.concat(blended).map((mi) => mi.material))) {
+      if (!(material instanceof pc.ShaderMaterial)) continue;
+      const fs = material.shaderDesc?.fragmentGLSL;
+      if (!fs?.includes('const float worldLighting=')) continue;
+      if (fs.includes('#define MATERIAL_HAND') === isWorld)
+        fail('wrong lighting camera for ' + matName(material));
+    }
     // Before: the engine's default bucket for all (and every depth test "less or equal").
     const buckets = all.map((mi) => mi.drawBucket);
     for (const mi of all) mi.drawBucket = 127;

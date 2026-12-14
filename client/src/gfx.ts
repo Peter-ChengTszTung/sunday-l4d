@@ -506,7 +506,6 @@ export interface ToonOpts {
   firstPerson?: boolean;
   guide?: boolean;
   fog?: boolean | number;
-  torch?: boolean;
   tex?: pc.Texture;
 }
 export function makeToon(o: ToonOpts = {}): pc.ShaderMaterial {
@@ -519,7 +518,6 @@ export function makeToon(o: ToonOpts = {}): pc.ShaderMaterial {
   });
   m.setParameter('uTint', [1, 1, 1]);
   m.setParameter('uFogOn', o.fog === false ? 0 : typeof o.fog === 'number' ? o.fog : 1);
-  m.setParameter('uTorchUse', o.torch === false ? 0 : 1);
   m.setParameter('uCeil', 0);
   if (o.firstPerson) {
     m.setParameter('uCondition', 0);
@@ -645,7 +643,6 @@ export const sceneryMat = new pc.ShaderMaterial({
   fragmentGLSL: surfaceShader(MATE_TORCHES, false, false, true, false, false, true),
 });
 sceneryMat.setParameter('uFogOn', 1);
-sceneryMat.setParameter('uTorchUse', 1);
 sceneryMat.setParameter('uCeil', 0);
 sceneryMat.setParameter('uNear', NEAR_OFF);
 sceneryMat.update();
@@ -669,7 +666,6 @@ export const foliageMat = new pc.ShaderMaterial({
   fragmentGLSL: surfaceShader(MATE_TORCHES, false, false, true, false, false, false, true),
 });
 foliageMat.setParameter('uFogOn', 1);
-foliageMat.setParameter('uTorchUse', 1);
 foliageMat.setParameter('uCeil', 0);
 foliageMat.setParameter('uNear', NEAR_OFF);
 foliageMat.cull = pc.CULLFACE_NONE;
@@ -691,15 +687,11 @@ export const toonInkMat = new pc.ShaderMaterial({
 });
 toonInkMat.setParameter('uTint', [1, 1, 1]);
 toonInkMat.setParameter('uFogOn', 1);
-toonInkMat.setParameter('uTorchUse', 1);
 toonInkMat.setParameter('uCeil', 0);
 toonInkMat.setParameter('uInk', rgb(INK));
 toonInkMat.update();
 drawAs(DRAW.ITEM, toonInkMat);
-export const toonVM = drawAs(
-  DRAW.VM_SOLID,
-  makeToon({ firstPerson: true, fog: false, torch: false }),
-);
+export const toonVM = drawAs(DRAW.VM_SOLID, makeToon({ firstPerson: true, fog: false }));
 export const outlineMat = drawAs(DRAW.GOO_INK, makeOutline(0.022));
 /** Character materials: one merged mesh per chibi, limbs posed per instance via `uParts` (see chibi.ts). */
 export const toonPartsMat = new pc.ShaderMaterial({
@@ -712,7 +704,6 @@ toonPartsMat.setParameter('uTint', [1, 1, 1]);
 toonPartsMat.setParameter('uCondition', 0);
 toonPartsMat.setParameter('uIdentity', 0);
 toonPartsMat.setParameter('uFogOn', 1);
-toonPartsMat.setParameter('uTorchUse', 1);
 toonPartsMat.setParameter('uCeil', 0);
 toonPartsMat.update();
 drawAs(DRAW.CHAR, toonPartsMat);
@@ -760,7 +751,6 @@ export const hordeToonMat = new pc.ShaderMaterial({
 });
 hordeToonMat.setParameter('uTint', [1, 1, 1]);
 hordeToonMat.setParameter('uFogOn', 1);
-hordeToonMat.setParameter('uTorchUse', 1);
 hordeToonMat.setParameter('uCeil', 0);
 hordeToonMat.update();
 drawAs(DRAW.HORDE, hordeToonMat);
@@ -785,7 +775,6 @@ export const toonTexMat = new pc.ShaderMaterial({
 });
 toonTexMat.setParameter('uTint', [1, 1, 1]);
 toonTexMat.setParameter('uFogOn', 1);
-toonTexMat.setParameter('uTorchUse', 1);
 toonTexMat.setParameter('uCeil', 0);
 toonTexMat.update();
 drawAs(DRAW.FLOOR, toonTexMat);
@@ -800,7 +789,6 @@ export function makeDecal() {
   });
   m.setParameter('uTint', [1, 1, 1]);
   m.setParameter('uFogOn', 1);
-  m.setParameter('uTorchUse', 1);
   m.setParameter('uCeil', 0);
   m.blendType = pc.BLEND_NORMAL;
   m.depthWrite = false;
@@ -816,7 +804,6 @@ export const ceilMat = new pc.ShaderMaterial({
 });
 ceilMat.setParameter('uTint', [1, 1, 1]);
 ceilMat.setParameter('uFogOn', 1);
-ceilMat.setParameter('uTorchUse', 1);
 ceilMat.setParameter('uCeil', 1);
 ceilMat.update();
 drawAs(DRAW.CEIL, ceilMat);
@@ -846,7 +833,6 @@ export const toonInstMat = new pc.ShaderMaterial({
   fragmentGLSL: toonFS(false, false, true),
 });
 toonInstMat.setParameter('uFogOn', 1);
-toonInstMat.setParameter('uTorchUse', 1);
 toonInstMat.setParameter('uCeil', 0);
 toonInstMat.setParameter('uNear', NEAR_PUFF);
 toonInstMat.update();
@@ -862,7 +848,6 @@ export const toonInstSolid = new pc.ShaderMaterial({
   fragmentGLSL: toonFS(false, false, true),
 });
 toonInstSolid.setParameter('uFogOn', 1);
-toonInstSolid.setParameter('uTorchUse', 1);
 toonInstSolid.setParameter('uCeil', 0);
 toonInstSolid.setParameter('uNear', NEAR_OFF);
 toonInstSolid.update();

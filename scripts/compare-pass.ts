@@ -9,19 +9,23 @@ type Image = { peak: number; rms: number; pixels: number; lit: number };
 
 const install = `
  const d=engine.graphicsDevice,gl=d.gl;
+ if(g.performanceSettings?.().target)throw Error('Use fixed resolution for held frame comparisons');
  const roots=engine.root.findComponents('camera').map(c=>c.renderTarget)
     .filter(rt=>rt?.depthBuffer&&rt?.colorBuffer&&rt.samples>1);
  const active=[];
  const surfaces=new Map();
+ const world=engine.scene.layers.getLayerByName('World');
+ const depthPass=world.meshInstances.filter(mi=>mi.visible&&mi.material?.shaderDesc?.uniqueName==='SceneryDepth');
  for(const layer of engine.scene.layers.layerList){
    for(const mi of layer.meshInstances){
      const m=mi.material;
      if(!m?.shaderDesc || surfaces.has(m))continue;
      const desc=m.shaderDesc;
-     if(!desc.fragmentGLSL?.includes('uniform float uTorchUse;'))continue;
-     const use=m.getParameter('uTorchUse')?.data;
+     const constant=desc.fragmentGLSL?.includes('const float worldLighting=');
+     if(!constant&&!desc.fragmentGLSL?.includes('uniform float uTorchUse;'))continue;
+     const use=constant?+(!desc.fragmentGLSL.includes('#define MATERIAL_HAND')):m.getParameter('uTorchUse')?.data;
      const ceil=m.getParameter('uCeil')?.data;
-     if(use===0||use===1)surfaces.set(m,{desc,use,ceil});
+     if(use===0||use===1)surfaces.set(m,{desc,use,ceil,constant});
    }
  }
  const auto=engine.autoRender, frozen=q.frozen, network=g.net.onMessage;
@@ -40,11 +44,17 @@ const install = `
         for(const rt of roots){
           const resolve=rt.resolve,auto=rt.autoResolve;
           active.push(()=>{rt.resolve=resolve;rt.autoResolve=auto;});
-          rt.autoResolve=false;
-          rt.resolve=function(c,z){if(z)resolve.call(this,true,true)};
+          rt.autoResolve=!auto;
+          rt.resolve=auto?function(c,z){if(z)resolve.call(this,true,true)}:
+            function(c,z){resolve.call(this,c&&!z,z)};
         }
       }else if(mode==='depth'){
-        const layer=engine.scene.layers.getLayerByName('World');
+        if(depthPass.length){
+          for(const mi of depthPass)mi.visible=false;
+          active.push(()=>{for(const mi of depthPass)mi.visible=true});
+          continue;
+        }
+        const layer=world;
         // A previous variant in this same trial may have changed the program
         // name. Classify by the original material, not the generated variant.
         const visible=layer.meshInstances.filter(mi=>mi.visible&&mi.instancingCount>0&&
@@ -73,11 +83,25 @@ const install = `
         });
       }else if(mode==='world'||mode==='scenery'||mode==='beam'||mode==='ceiling'){
         if(!surfaces.size)throw Error('No shader materials in scene');
-        for (const [m,{desc,use,ceil}] of surfaces){
+        for (const [m,{desc,use,ceil,constant}] of surfaces){
           if(mode==='scenery' && desc.uniqueName!=='Scenery')continue;
           if(mode==='ceiling'&&ceil!==0&&ceil!==1)throw Error('Unexpected ceiling flag: '+ceil);
           active.push(()=>{m.shaderDesc=desc;m.update()});
           const current=m.shaderDesc;
+          if(constant&&(mode==='world'||mode==='scenery')){
+            // On a newer client, reintroduce only the old dynamic branch.
+            // The actor path was already specialised on the original build.
+            if(desc.fragmentGLSL.includes('#define MATERIAL_ACTOR'))continue;
+            const fragmentGLSL=current.fragmentGLSL
+              .replace('const float worldLighting=0.;','uniform float worldLighting;')
+              .replace('const float worldLighting=1.;','uniform float worldLighting;');
+            if(fragmentGLSL===current.fragmentGLSL)throw Error('Missing camera constant');
+            active.push(()=>m.deleteParameter('worldLighting'));
+            m.setParameter('worldLighting',use);
+            m.shaderDesc={...current,uniqueName:current.uniqueName+mode+use,fragmentGLSL};
+            m.update();
+            continue;
+          }
           const fragmentGLSL=mode==='beam'?current.fragmentGLSL
             .replace('float blocked=1.;','float power=flashlight(uTorchPos,uTorchDir,delta); if(power>0.){float blocked=1.;')
             .replace('blocked*flashlight(uTorchPos,uTorchDir,delta)*beamLight(n,eye,normalize(-delta),albedo,specular,rough);',
@@ -145,7 +169,9 @@ const install = `
  q.frozen=true;
  g.net.onMessage=msg=>{if(msg.t==='s')q.snaps++};
  if(gpu)gpu.enabled=false;
- return {msaa:roots.map(r=>[r.width,r.height,r.samples]),materials:[...surfaces.values()].map(({desc})=>desc.uniqueName),actors:g.horde.bodies};
+ return {msaa:roots.map(r=>[r.width,r.height,r.samples]),materials:[...surfaces.values()].map(({desc})=>desc.uniqueName),
+   actors:g.horde.bodies,stockDepth:depthPass.length,combinedResolve:roots.every(r=>!r.autoResolve),
+   cameraConstant:[...surfaces.values()].some(s=>s.constant)};
 `;
 
 export async function comparePass(p: Player, scene: string, options: string) {
@@ -168,6 +194,7 @@ export async function comparePass(p: Player, scene: string, options: string) {
       images[id] = image;
       await p.shot(scene + '-' + id.replaceAll('+', '-'));
     }
+    assert.equal(images.control.pixels, 0, scene + ' control changed during comparison');
     for (let i = 0; i < 6; i++) {
       blocks.push(await trial('complete', 9));
       for (const id of i % 2 ? [...choices].reverse() : choices) blocks.push(await trial(id, 9));
