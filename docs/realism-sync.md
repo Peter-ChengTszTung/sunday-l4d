@@ -89,12 +89,15 @@ Use the same production setup as the team suite. Close any other test browsers a
 npm run review:performance -- landing --cases=wave,maps,close,party,skirmish,stress --runs=3
 npm run review:performance -- paced --adaptive --cases=wave,maps,close,party,skirmish --runs=3
 npm run review:performance -- sharp --classic --cases=wave,maps --runs=3
-npm run review:performance -- endurance --cases=laps,close --seconds=180 --runs=1
+npm run review:performance -- endurance --cases=laps,close --seconds=180 --runs=1 --monitor
 npm run review:realism -- cost --bench=5 --release --memory --width=1440 --costs
 npm run review:realism -- play --bench=5 --release --memory --width=1440 --play-costs
 npm run review:realism -- size --bench=0 --release --memory --width=1440 --resize=exercise
 npm run review:realism -- held --bench=5 --release --memory --width=1440 --isolate
 npm run review:realism -- ranks --encounter=formation --release --width=1440
+npm run review:realism -- cabin --bench=3 --explore --hold=indoor --pair-cost=depth,world,resolve --release --memory
+npm run review:realism -- dense --bench=5 --soak=6 --isolate --release --memory
+npm run review:realism -- trace-squad --party=skirmish --play-costs --release --memory --dpr=1
 ```
 
 - `wave` follows the original 5B arrival, walk, 96-infected surge, contact and crowd. `maps` loads each listed chapter and pans inside and outside. A chapter ID selects just that route. `road` traverses and turns. `laps` revisits both ends twelve times, verifying the resource census after warm-up.
@@ -102,6 +105,10 @@ npm run review:realism -- ranks --encounter=formation --release --width=1440
 - `party` uses four Chromium profiles in one room against a wave and a boss. Peers continue to send input and receive snapshots. Only the monitored browser draws during each measured interval. `skirmish` keeps replenishing a group of twenty opponents for 15 seconds. `stress` keeps all four drawing on one GPU. Its frame rates describe a shared machine.
 - `--costs` instruments uploads, compiles, passes and CPU samples. `--play-costs` starts sampling after the first warm-up. `--isolate` alternates full renders with one omitted draw group on a held pose. Its drained blocks help distinguish GPU costs from queue latency. ANGLE on M1 has reported elapsed queries longer than the entire synchronised block. Check them against wall time and keep suspect readings labelled as raw driver data. Never add marginal differences or pool these diagnostics with normal gameplay.
 - Use `formation` to inspect silhouettes, shading and crowd overlap. `--resize=exercise` tests attachment lifetimes and projection, with repeated fixed and adaptive frames from a single pose. It requires a scene heavy enough to cause an actual resize.
+- `--pair-cost` toggles rendering paths in the review browser for one held pose and verifies the restored control against the raw WebGL pixels. The result records the starting camera shader, MSAA and depth configuration. Read the baseline flags before interpreting the sign of any improvement. `--hold=indoor` or `--hold=outdoor` selects one exposure to avoid delays changing the next encounter. Pairing with `--soak=6` verifies a dense live crowd before the hold. These diagnostics do not change the production game.
+- `--monitor` records host CPU, memory and, on macOS, aggregate GPU utilisation, pressure and thermal status every five seconds for sustained runs. It adds sampling overhead. Allow the machine to return to idle between multi-client and single-client measurements.
+
+For a repeatable comparison, save a copy of a clean `dist` as `docs/reviews/realism/releases/<label>`. Pass `--bundle=<label>` to either production command to retest it with the current driver and local server. Use this only with protocol-compatible releases. The manifest records the hash of the selected entry page and the review driver commit. The server still serves the current rules. Use `npm run review:compare -- <earlier> <later> --same` for two stable `--repeat` level captures from one mode. It checks every pose in the later set against its matching baseline, including the file digests and changed pixels.
 
 Raw frames and per-run distributions live in `docs/reviews/realism/<label>-<case>-<trial>`. See `runs/performance/<label>` under the same review root for the command arguments, build identity, host counters, logs, independent trial data and medians. The 1% low is the reciprocal of the average interval of the slowest 1% of frames. Reuse the exact command with `--read` for offline aggregation or `--resume` for a same-build interruption. Keep software rendering under a separate label with `--software`.
 

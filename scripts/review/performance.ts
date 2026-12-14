@@ -2,7 +2,8 @@
 // builds / comparison work. Keep frame distributions and raw per-run samples
 // alongside medians instead of pooling measurements from different scenes.
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import {
   closeSync,
   existsSync,
@@ -25,7 +26,9 @@ const opt = (key: string, alt: string) =>
   flags.find((x) => x.startsWith('--' + key + '='))?.slice(key.length + 3) ?? alt;
 for (const flag of flags)
   assert(
-    /^--(classic|adaptive|resume|read|software|(?:cases|runs|seconds|query|bundle)=.+)$/.test(flag),
+    /^--(classic|adaptive|resume|read|software|monitor|(?:cases|runs|seconds|query|bundle)=.+)$/.test(
+      flag,
+    ),
     flag,
   );
 const classic = flags.includes('--classic'),
@@ -43,6 +46,7 @@ if (adaptive) params.set('adaptive', '60');
 const output = join(root, 'runs', 'performance', tag);
 mkdirSync(output, { recursive: true });
 const read = flags.includes('--read');
+const monitor = flags.includes('--monitor');
 const bundle = opt('bundle', '');
 const options = new Map<string, string[]>([
   ['wave', ['--bench=5']],
@@ -78,9 +82,18 @@ const host = () => {
   const thermal = mac
     ? (spawnSync('pmset', ['-g', 'therm'], { encoding: 'utf8' }).stdout ?? '')
     : '';
+  const processors = cpus();
+  const times = processors.reduce(
+    (sum, { times: t }) => ({
+      idle: sum.idle + t.idle,
+      active: sum.active + t.user + t.nice + t.sys + t.irq,
+    }),
+    { idle: 0, active: 0 },
+  );
   return {
     utc: new Date().toISOString(),
-    cpu: cpus()[0]?.model,
+    cpu: processors[0]?.model,
+    times,
     ram: totalmem(),
     free: freemem(),
     load: loadavg(),
@@ -99,6 +112,23 @@ const host = () => {
     ),
   };
 };
+// Optional and deliberately sparse. Keep OS sampling outside the measured
+// browser. The host GPU percentage is a machine-wide occupancy indicator,
+// never a substitute for per-pass durations.
+async function runClient(args: string[], fd: number) {
+  const timeline: ReturnType<typeof host>[] = [];
+  const client = spawn(process.execPath, ['--import', 'tsx', 'scripts/realism.ts', ...args], {
+    stdio: ['ignore', fd, fd],
+  });
+  const interval = monitor ? setInterval(() => timeline.push(host()), 5000) : undefined;
+  try {
+    await once(client, 'exit');
+    return { status: client.exitCode, signal: client.signalCode, timeline };
+  } finally {
+    clearInterval(interval);
+    closeSync(fd);
+  }
+}
 const commit = read ? '' : execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 type Row = Record<string, number>;
 const groups = new Map<string, Row[]>();
@@ -200,6 +230,7 @@ for (let i = 1; i <= runs; i++)
     const previous = existsSync(manifest) ? json(manifest) : undefined;
     const cached =
       flags.includes('--resume') && previous?.status === 0 && previous.accepted !== false;
+    if (previous) assert.equal(previous.monitor ?? false, monitor, name + ' monitoring differs');
     if (previous && !read) {
       assert(flags.includes('--resume'), 'Choose a new tag or use --read / --resume');
       assert.deepEqual(previous.flags, flagsForRun, name + ' flags differ');
@@ -221,16 +252,19 @@ for (let i = 1; i <= runs; i++)
       } else assert(!existsSync(dir) && !existsSync(log), 'Use a fresh tag for ' + name);
       const initial = host();
       console.log(initial.utc, 'running', name);
-      const started = { flags: flagsForRun, build, commit, initial, status: null, accepted: false };
+      const started = {
+        flags: flagsForRun,
+        build,
+        commit,
+        initial,
+        monitor,
+        status: null,
+        accepted: false,
+      };
       save(manifest, started);
       const fd = openSync(log, 'w');
-      const run = spawnSync(
-        process.execPath,
-        ['--import', 'tsx', 'scripts/realism.ts', name, ...flagsForRun],
-        { stdio: ['ignore', fd, fd] },
-      );
-      closeSync(fd);
-      save(manifest, { ...started, final: host(), status: run.status });
+      const run = await runClient([name, ...flagsForRun], fd);
+      save(manifest, { ...started, ...run, final: host() });
       assert.equal(run.status, 0, 'Inspect ' + join(output, name + '.log'));
     }
     const { startup, samples } = json(file);
