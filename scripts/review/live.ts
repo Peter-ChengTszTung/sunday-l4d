@@ -172,6 +172,7 @@ export function live(cards: Card[], preview: boolean) {
         room: string;
         name: string;
         quality: string;
+        style: string;
         screen: number[];
         team: { id: number }[];
       }[];
@@ -183,11 +184,14 @@ export function live(cards: Card[], preview: boolean) {
       '1': 'Fast',
       '1.25': 'Balanced',
       '2': 'Sharp',
-      realistic: 'Realistic',
     };
     assert.equal(new Set(entry.map((r) => r.room)).size, 1);
     assert.equal(new Set(entry.map((r) => r.id)).size, 8);
-    assert.equal(new Set(entry.map((r) => grades[r.quality])).size, 5);
+    const label = (r: (typeof entry)[number]) =>
+      (r.style === 'realistic' ? 'Realism' : 'Classic') + ' · ' + grades[r.quality];
+    assert.deepEqual(new Set(entry.map((r) => r.style)), new Set(['classic', 'realistic']));
+    assert.equal(new Set(entry.map((r) => grades[r.quality])).size, 4);
+    assert.equal(new Set(entry.map(label)).size, 6);
     assert.equal(revive.hp.length, 8);
     assert.equal(new Set(revive.hp).size, 1);
     for (const i of [0, 4, 3, 1, 2, 5, 7, 6]) {
@@ -208,7 +212,7 @@ export function live(cards: Card[], preview: boolean) {
         section: 'Stills',
         group: 'Room at capacity',
         number: 'Room ' + r.room + ' · ' + (r.id === 1 ? 'Host' : 'Player ' + r.id),
-        title: panel.name + ' · ' + grades[r.quality],
+        title: panel.name + ' · ' + label(r),
         note: 'Eight clients with seven teammates apiece. All received the same combat, revival and supply events. Switch moments, then move between players to keep that moment selected. These are separate cameras in a controlled Testing Room.',
         width,
         height,
@@ -322,6 +326,7 @@ export function live(cards: Card[], preview: boolean) {
           };
           guest: {
             quality: string;
+            style: string;
             presentation: string;
             connected: boolean;
             worlds: number;

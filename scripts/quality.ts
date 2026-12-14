@@ -5,6 +5,10 @@ import type { CdpPage } from './cdp';
 
 export type Report = {
   quality: string;
+  mode: string;
+  modes: string[];
+  modeLabels: string[];
+  pause: [string, string];
   comfortControls: number;
   movement: [string, boolean][];
   sockets: number;
@@ -79,8 +83,9 @@ window.form=()=>['name','chapter','startat','difficulty','priv'].map(id=>{
  const e=document.getElementById(id);return e.type==='checkbox'?String(e.checked):e.value;
 });
 window.quality=place=>document.querySelector('#'+place+'gfx [name=gfxscale]');
+window.mode=place=>document.querySelector('#'+place+'gfx [name=gfxmode]');
 window.pick=(place,value)=>{
- const e=quality(place);
+ const e=(value==='classic'||value==='realistic')?mode(place):quality(place);
  e.value=value;
  if(e.value!==value)throw Error('Quality unavailable '+value);
  e.dispatchEvent(new Event('change',{bubbles:true}));
@@ -94,8 +99,9 @@ window.bench=()=>{
  // check uses the bundle graph and the downloaded hashed filenames.
  const prohibited=loaded.filter(m=>style==='classic'?
   /\\/src\\/(realism\\/|sound\\/|audio\\.ts|chibi\\.ts|world\\.ts|gfx\\.ts|fx\\.ts|hud\\.ts)|\\/realistic\\.css|\\/assets\\/(?:prepare|prewarm)-/.test(m):/\\/src\\/classic\\//.test(m));
- const options=[...select.options];
+ const options=[...select.options], styles=[...mode('lobby').options];
  return {
+  mode:mode('lobby').value,modes:styles.map(o=>o.value),modeLabels:styles.map(o=>o.textContent),pause:[mode('pause').value,quality('pause').value],
   comfortControls:observer.comfortControls,movement:movement(),presentation:style,quality:select.value,names:options.map(o=>o.textContent),values:options.map(o=>o.value),
   cap:d.maxPixelRatio,w:d.width,h:d.height,ratio:devicePixelRatio,antialias:(engine.root.findByName('camera')?.camera?.renderTarget?.samples??d.samples)>1,
   worlds:observer.contexts.size,sound:e.sound,snaps:e.snaps,sockets:e.connections.length,connected:e.connections.some(s=>s.readyState===1),
@@ -156,13 +162,17 @@ export async function checkQuality(
     page.eval(
       `(async()=>{for(let i=0;i<${n};i++)await new Promise(r=>engine.once('frameend',()=>r()))})()`,
     );
-  const record = async (name: string, preset: string, picture = false) => {
+  const record = async (name: string, mode: string, picture = false) => {
     await next();
     const info = await page.eval<Report>('bench()');
     results[name] = info;
     assert.deepEqual(info.prohibited, []);
-    assert.deepEqual(info.values, ['0.75', '1', '1.25', '2', 'realistic']);
-    assert.equal(info.quality, preset);
+    assert.deepEqual(info.values, ['0.75', '1', '1.25', '2']);
+    assert.deepEqual(info.modes, ['classic', 'realistic']);
+    assert.deepEqual(info.pause, [info.mode, info.quality]);
+    assert.equal(info.mode, mode);
+    assert(info.values.includes(info.quality));
+    if (info.presentation === mode) assert.equal(info.cap, Number(info.quality));
     assert.equal(info.worlds, 1);
     assert.equal(info.comfortControls, info.presentation === 'classic' ? 0 : 4, name);
     assert.equal(info.movement.length, info.presentation === 'classic' ? 0 : 2, name);
@@ -172,7 +182,7 @@ export async function checkQuality(
     console.log(
       name,
       info.presentation,
-      preset,
+      [mode, info.quality],
       [info.w, info.h],
       info.loaded.length,
       info.vram,
@@ -200,27 +210,28 @@ export async function checkQuality(
   await page.goto(target);
   await wait('true');
   await open();
-  const initial = await record('default', '2', true);
+  const initial = await record('default', 'classic', true);
   assert.equal(initial.presentation, 'classic');
   assert.equal(initial.cap, 2);
   assert.equal(initial.sound, 0);
   if (lang === 'en') {
     assert.deepEqual(
       initial.names.map((s) => s.split(':')[0]),
-      ['Fastest', 'Fast', 'Balanced', 'Sharp', 'Realistic'],
+      ['Fastest', 'Fast', 'Balanced', 'Sharp'],
     );
-    assert(initial.names[4].includes('slightly more detail'));
-  } else assert(initial.names[4].includes('寫實') && initial.names[4].includes('細節稍多'));
+    assert.deepEqual(initial.modeLabels, ['Classic', 'Realism']);
+  } else assert.deepEqual(initial.modeLabels, ['經典', '寫實']);
   for (const q of ['0.75', '1', '1.25', '2', '1.25']) {
     await select(q);
-    const r = await record('live-' + q, q);
+    const r = await record('live-' + q, 'classic');
     assert.equal(r.cap, Number(q));
     assert.equal(r.entry, initial.entry);
   }
   await page.eval('setTimeout(()=>location.reload(),45)');
   await wait('performance.timeOrigin!==' + initial.entry);
   await open();
-  const saved = await record('saved', '1.25');
+  const saved = await record('saved', 'classic');
+  assert.equal(saved.quality, '1.25');
   assert.equal(saved.presentation, 'classic');
   const inTab = async () => {
     const temporary = await page.eval<boolean>(
@@ -265,9 +276,18 @@ export async function checkQuality(
     ['0.5', true],
   ];
   assert.deepEqual(await page.eval("setMotion('lobby','0.5',true)"), reduced);
-  await transition('2', enhanced);
+  for (const q of ['1', '0.75', '1.25', '2', '1']) {
+    await select(q);
+    const live = await record('enhanced-' + q, 'realistic');
+    assert.equal(live.cap, Number(q));
+    assert.equal(live.entry, enhanced.entry);
+  }
+  await transition('classic', enhanced);
   await open();
-  const back = await record('restored', '2', true);
+  const back = await record('restored', 'classic', true);
+  assert.equal(back.quality, '1.25', 'Classic cap preserved');
+  await select('2');
+  assert.equal((await record('sharp', 'classic')).cap, 2);
   assert.equal(back.presentation, 'classic');
   await inTab();
   if (storage !== 'blocked') assert.deepEqual(back.draft, draft);
@@ -276,6 +296,7 @@ export async function checkQuality(
   await transition('realistic', back);
   const again = await record('again', 'realistic');
   assert.equal(again.presentation, 'realistic');
+  assert.equal(again.quality, '1', 'Realism cap preserved');
   assert.deepEqual(again.movement, reduced);
   assert.deepEqual(await page.eval("setMotion('pause','0',false)"), [
     ['0', false],
@@ -302,11 +323,15 @@ export async function checkQuality(
     assert.equal(room.sound, 1);
     assert(room.connected);
     await select(request, true);
+    const pendingCap = request === 'classic' ? '0.75' : '1.25';
+    await select(pendingCap, true);
     await wait('observer.snaps>' + (room.snaps + 8));
     await page.eval(
       "document.querySelector('#pausegfx .gfxnote[role=status]').scrollIntoView({block:'center'})",
     );
     const warn = await record(label + '-warn', request, true);
+    assert.equal(warn.quality, pendingCap);
+    assert.equal(warn.cap, room.cap, 'pending mode must not reconfigure a live renderer');
     assert.equal(room.entry, warn.entry);
     assert.equal(warn.presentation, room.presentation);
     assert(warn.connected);
@@ -318,18 +343,20 @@ export async function checkQuality(
     assert(await page.eval("document.querySelector('#pausegfx .gfxnote[role=status]').hidden"));
     assert.equal(cancel.entry, warn.entry);
     assert.equal(cancel.presentation, warn.presentation);
+    assert.equal(cancel.quality, room.quality);
     assert(cancel.connected);
     // Intentionally leave only this disposable private room via the warning.
     await select(request, true);
     await page.click('#pausegfx .gfxnote[role=status] button');
     await wait('performance.timeOrigin!==' + warn.entry);
     const changed = await record(label + '-result', request);
+    assert.equal(changed.cap, Number(pendingCap));
     assert.equal(changed.sound, 0);
     assert(!changed.connected);
     assert.notEqual(changed.presentation, warn.presentation);
   }
-  await enter('realistic', '0.75', 'to-fastest');
-  await enter('0.75', 'realistic', 'to-realistic');
+  await enter('realistic', 'classic', 'to-fastest');
+  await enter('classic', 'realistic', 'to-realistic');
   // A switch on the submit frame must not race the CONNECTING socket.
   // Only close this test client after checking it has stayed in the room.
   async function queued(preset: string, request: string, label: string, joining: boolean) {
@@ -347,7 +374,7 @@ export async function checkQuality(
     else {
       for (const q of ['0.75', '1', '1.25', '2']) {
         await select(q, true);
-        const r = await record(label + '-playing-' + q, q);
+        const r = await record(label + '-playing-' + q, preset);
         assert.equal(r.cap, Number(q));
         assert.equal(r.entry, before.entry);
         assert(r.connected);
@@ -374,8 +401,8 @@ export async function checkQuality(
       entries(result.presentation === 'classic' ? initial : enhanced),
     );
   }
-  await queued('realistic', '2', 'joining', true);
-  await queued('2', 'realistic', 'playing', false);
+  await queued('realistic', 'classic', 'joining', true);
+  await queued('classic', 'realistic', 'playing', false);
   const other = lang === 'en' ? 'zh-hant' : 'en';
   const prior = results['playing-applied'];
   await page.eval(`setTimeout(()=>{
@@ -388,7 +415,10 @@ export async function checkQuality(
   assert.equal(translated.sockets, 0);
   assert.equal(translated.presentation, 'realistic');
   assert.equal(await page.eval("document.getElementById('lang').value"), other);
-  assert(translated.names[4].includes(other === 'en' ? 'slightly more detail' : '細節稍多'));
+  assert.deepEqual(
+    translated.modeLabels,
+    other === 'en' ? ['Classic', 'Realism'] : ['經典', '寫實'],
+  );
   // Room invitations should never contain another player's graphics preference.
   assert(
     !/presentation|realistic|chibiDisplay|scale=/.test(await page.eval<string>('location.href')),

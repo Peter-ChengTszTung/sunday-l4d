@@ -49,7 +49,9 @@ export async function restore(
     assert.equal(guest.sound, +inRoom);
     assert.equal(guest.connected, inRoom);
     assert.equal(guest.sockets, +inRoom);
-    assert.equal(guest.quality, value);
+    assert.equal(guest.mode, value);
+    assert.equal(guest.quality, '2');
+    assert.deepEqual(guest.pause, [value, '2']);
     assert.equal(guest.comfortControls, presentation === 'realistic' ? 4 : 0);
     assert.equal(await page.eval('location.hash'), first.room);
     if (inRoom) assert.equal(await page.eval('engine.stats.audio.running'), 1);
@@ -73,7 +75,7 @@ export async function restore(
   await page.init(qualityHooks);
   await page.goto(url + '/?name=Ren&lang=en#' + code);
   await a.until('g.mates.size===0', 'return to invite');
-  await wait("!document.getElementById('invite').hidden&&quality('lobby').value==='realistic'");
+  await wait("!document.getElementById('invite').hidden&&mode('lobby').value==='realistic'");
   const initial = await inspect('invite', 'realistic', 'realistic', false);
   const warning = '#pausegfx .gfxnote[role=status]';
   const choose = (value: string) => page.eval(`pick('pause',${JSON.stringify(value)})`);
@@ -85,7 +87,7 @@ export async function restore(
     await page.eval('new Promise(r=>setTimeout(r,250))');
     if (await page.eval("document.getElementById('pause').hidden")) await b.key('Escape');
     await wait("!document.getElementById('pause').hidden");
-    const r = await inspect(id, value === 'realistic' ? 'realistic' : 'classic', value, true);
+    const r = await inspect(id, value, value, true);
     assert(r.owner.guest && !seen.has(r.owner.guest));
     seen.add(r.owner.guest);
     await Promise.all([a.shot(id), capture(id + '-ren', r, page)]);
@@ -93,8 +95,8 @@ export async function restore(
   };
   let prior = initial.guest.entry;
   for (const [label, v, target] of [
-    ['to-sharp', 'realistic', '2'],
-    ['to-realistic', '2', 'realistic'],
+    ['to-sharp', 'realistic', 'classic'],
+    ['to-realistic', 'classic', 'realistic'],
   ]) {
     const start = await joinRoom(label + '-joined', v);
     assert.equal(start.guest.entry, prior);
@@ -119,12 +121,7 @@ export async function restore(
     await page.click(warning + ' button');
     await a.until('g.mates.size===0', 'explicit departure');
     await wait('performance.timeOrigin!==' + prior + "&&!document.getElementById('invite').hidden");
-    const r = await inspect(
-      label + '-lobby',
-      target === '2' ? 'classic' : 'realistic',
-      target,
-      false,
-    );
+    const r = await inspect(label + '-lobby', target, target, false);
     assert.notEqual(r.guest.entry, prior);
     prior = r.guest.entry;
     await capture(label + '-lobby-ren', r, page);

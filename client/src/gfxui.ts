@@ -1,4 +1,4 @@
-// Both settings panels write one quality preference. Resolution changes
+// Both settings panels share a local mode and per-mode caps. Resolution changes
 // within the current renderer are live. Renderer swaps use a fresh page
 // so all its DOM, AudioContext, PlayCanvas handlers and GPU storage retire
 // together. A live session is only left by the explicit reload button.
@@ -10,9 +10,12 @@ import {
   SCALES,
   renderScale,
   presentation,
-  chooseQuality,
+  chooseMode,
+  MODES,
+  saveRenderScale,
+  savedScale,
   qualityIsTemporary,
-  type Quality,
+  type Presentation,
   saveAntialias,
   statsOn,
   saveStats,
@@ -20,6 +23,7 @@ import {
 import { t } from './i18n';
 
 interface Panel {
+  mode: HTMLSelectElement;
   scale: HTMLSelectElement;
   res: HTMLElement;
   aa: HTMLInputElement;
@@ -90,8 +94,9 @@ export function initGraphicsUi(
   active: () => boolean,
 ) {
   /** The cap in force (a `?scale=` or hand-saved value may not be one of the presets). */
-  let scale: Quality = presentation === 'realistic' ? 'realistic' : renderScale();
-  const changed = () => (scale === 'realistic') !== (presentation === 'realistic');
+  let mode: Presentation = presentation;
+  let liveScale = renderScale();
+  const changed = () => mode !== presentation;
   let denied = false;
 
   /** What the next load will use; AA_REQUESTED is what this one is using. */
@@ -101,10 +106,11 @@ export function initGraphicsUi(
   const panels: Panel[] = [];
 
   const sync = (): void => {
+    const scale = changed() ? savedScale(mode) : liveScale;
     const custom = !SCALES.some((s) => s.v === scale);
     const res =
       t('Drawing {w} × {h} pixels', { w: device.width, h: device.height }) +
-      (qualityIsTemporary() ? ' · ' + t('Saved in this tab only.') : '');
+      (qualityIsTemporary(mode) ? ' · ' + t('Saved in this tab only.') : '');
     for (const p of panels) {
       let opt = p.scale.querySelector<HTMLOptionElement>('option[data-custom]');
       if (custom) {
@@ -116,6 +122,7 @@ export function initGraphicsUi(
         opt.value = String(scale);
         opt.textContent = t('Custom ({n}×)', { n: scale });
       } else opt?.remove();
+      p.mode.value = mode;
       p.scale.value = String(scale);
       if (p.res.textContent !== res) p.res.textContent = res;
       p.aa.checked = !aaUnsupported && aaNext;
@@ -125,7 +132,7 @@ export function initGraphicsUi(
         ? t('This browser could not save the quality setting.')
         : changed()
           ? t(
-              'Quality changes on return to the lobby or after a reload. Reloading leaves this game.',
+              'Your graphics mode will change when you return to the lobby. Reloading leaves this game.',
             )
           : leave
             ? t('Smooth edges change after a reload. Reloading leaves this game.')
@@ -136,16 +143,25 @@ export function initGraphicsUi(
       p.camera?.();
     }
   };
-  const pickScale = (v: Quality): void => {
-    if (!SCALES.some((s) => s.v === v)) return;
-    denied = !chooseQuality(v);
+  const pickMode = (value: string): void => {
+    const chosen = MODES.find((m) => m.value === value);
+    if (!chosen) return;
+    denied = !chooseMode(chosen.value);
     if (!denied) {
-      scale = v;
-      if (!changed()) setRenderScale(v === 'realistic' ? renderScale() : v);
-      else if (!active()) {
+      mode = chosen.value;
+      if (changed() && !active()) {
         reload();
         return;
       }
+    }
+    sync();
+  };
+  const pickScale = (v: number): void => {
+    if (!SCALES.some((s) => s.v === v)) return;
+    denied = !saveRenderScale(v, mode);
+    if (!denied && !changed()) {
+      liveScale = v;
+      setRenderScale(v);
     }
     sync();
   };
@@ -178,6 +194,25 @@ export function initGraphicsUi(
     box.append(el('summary', '', t('Graphics')));
     const body = el('div', 'gfxbody');
 
+    const modeLabel = el('label', '', t('Graphics mode'));
+    const modeSel = el('select');
+    modeSel.name = 'gfxmode';
+    modeSel.setAttribute('aria-describedby', `${id}mode ${id}note`);
+    for (const m of MODES) {
+      const option = el('option', '', t(m.label));
+      option.value = m.value;
+      modeSel.append(option);
+    }
+    modeLabel.append(modeSel);
+    modeSel.addEventListener('change', () => pickMode(modeSel.value));
+    const modeHint = el(
+      'small',
+      'gfxres',
+      leaves
+        ? t('Mode changes take effect back in the lobby.')
+        : t('Changing mode reloads this page. You can play with either mode in any room.'),
+    );
+    modeHint.id = `${id}mode`;
     const scaleLabel = el('label', '', t('Graphics quality'));
     const scaleSel = el('select');
     scaleSel.name = 'gfxscale';
@@ -190,9 +225,7 @@ export function initGraphicsUi(
     scaleLabel.append(scaleSel);
     const res = el('small', 'gfxres');
     res.id = `${id}res`;
-    scaleSel.addEventListener('change', () =>
-      pickScale(scaleSel.value === 'realistic' ? 'realistic' : Number(scaleSel.value)),
-    );
+    scaleSel.addEventListener('change', () => pickScale(Number(scaleSel.value)));
 
     const aaLabel = el('label', 'check');
     const aaBox = el('input');
@@ -219,7 +252,7 @@ export function initGraphicsUi(
     statsLabel.append(statsBox, t('Show performance stats'));
     statsBox.addEventListener('change', () => pickStats(statsBox.checked));
 
-    body.append(scaleLabel, res, aaLabel);
+    body.append(modeLabel, scaleLabel, res, modeHint, aaLabel);
     const camera = 'cameraControls' in view ? view.cameraControls(body, sync) : undefined;
     body.append(statsLabel);
     if (aaUnsupported) body.append(el('p', 'gfxnote', t('This browser cannot smooth edges.')));
@@ -229,6 +262,7 @@ export function initGraphicsUi(
     box.addEventListener('mousedown', (e) => e.stopPropagation());
     host.append(box);
     panels.push({
+      mode: modeSel,
       scale: scaleSel,
       res,
       aa: aaBox,

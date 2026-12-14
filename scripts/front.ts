@@ -28,7 +28,7 @@ export async function front(
     page.eval(`(()=>{
     const pos=engine.root.findByName('camera').getPosition();
     return {xyz:[pos.x,pos.y,pos.z],locale:document.documentElement.lang,actors:engine.root.find(n=>n.name.startsWith('Title ')).length,
-      focus:document.activeElement.id,lock:document.pointerLockElement?.id,quality:document.querySelector('[name=gfxscale]').value}
+      focus:document.activeElement.id,lock:document.pointerLockElement?.id,quality:document.querySelector('[name=gfxscale]').value,mode:document.querySelector('[name=gfxmode]').value}
   })()`);
   for (const [i, ch] of chapters.entries()) {
     if (i)
@@ -175,7 +175,7 @@ export async function front(
         window.padPress=i=>buttons.forEach((b,k)=>b.pressed=i===k);
         Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[pad]});
         window.dispatchEvent(new Event('gamepadconnected'));
-        document.querySelector('#lobbygfx select').focus();
+        document.querySelector('#lobbygfx [name=gfxmode]').focus();
       })()`);
       for (const key of [0, -1, 12, -1]) {
         await page.eval('padPress(' + key + ')');
@@ -190,7 +190,7 @@ export async function front(
       await page.eval('padPress(1)');
       await next(3);
       await page.eval(`(()=>{
-        if(document.querySelector('.pad-choices[open]')||document.querySelector('#lobbygfx select').value!=='realistic')throw Error('pad cancel');
+        if(document.querySelector('.pad-choices[open]')||document.querySelector('#lobbygfx [name=gfxmode]').value!=='realistic')throw Error('pad cancel');
         padPress(-1);delete navigator.getGamepads;
       })()`);
       await expose('mixer', 'lobbymix');

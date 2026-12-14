@@ -316,10 +316,14 @@ export default {
   'Steady camera': '穩定鏡頭',
   'Reduce bright flashes': '減少強光閃爍',
   'Graphics quality': '畫質',
-  Realistic: '寫實',
-  'slightly more detail': '細節稍多',
-  'Quality changes on return to the lobby or after a reload. Reloading leaves this game.':
-    '回到大廳或重新載入後，畫質設定才會生效。重新載入會退出本局。',
+  'Graphics mode': '畫面風格',
+  Classic: '經典',
+  Realism: '寫實',
+  'Changing mode reloads this page. You can play with either mode in any room.':
+    '切換風格會重新載入此頁。兩種風格都可加入任何房間。',
+  'Mode changes take effect back in the lobby.': '返回大廳後才會切換畫面風格。',
+  'Your graphics mode will change when you return to the lobby. Reloading leaves this game.':
+    '返回大廳後將切換畫面風格。重新載入會退出本局。',
   'Bay Herald': '海灣先驅報',
   'THE LAST TRAIN': '最後一班列車',
   MANIFEST: '貨運清單',

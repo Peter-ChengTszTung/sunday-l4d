@@ -212,6 +212,7 @@ try {
       opt('query'),
       Number(opt('dpr', '1.5')),
       Number(opt('legs', '1')),
+      opt('lineup', 'mixed'),
     );
   } else if (opt('restore')) {
     const { recover } = await import('./recover');

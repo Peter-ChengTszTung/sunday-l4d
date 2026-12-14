@@ -12,14 +12,18 @@ import { SPLIT_ST } from '../shared/quests';
 import { getLevel } from '../shared/chapters';
 
 type Capture = ConstructorParameters<typeof Player>[2];
-const quality = ['0.75', '2', 'realistic', '1.25', '1', '1.25', 'realistic', '2'],
+type Style = 'classic' | 'realistic';
+const quality = ['0.75', '2', '1', '1.25', '1', '1.25', '2', '2'],
   labels = ['Ivo', 'Mara', 'Ren', 'Nell', 'Alba', 'Joon', 'Sky', 'Leon'];
 export class Party {
   readonly team: Player[] = [];
   ids: number[] = [];
   room = '';
   private report: Record<string, unknown> = {};
-  constructor(readonly dir: string) {}
+  constructor(
+    readonly dir: string,
+    readonly modes: Style[],
+  ) {}
   log(key: string, data: unknown) {
     this.report[key] = data;
     writeFileSync(join(this.dir, 'party.json'), JSON.stringify(this.report, null, 2) + '\n');
@@ -72,7 +76,9 @@ export class Party {
     const records = await this.all((p) =>
       p.call<{
         quality: string;
+        selection: Style;
         cap: number;
+        audioHealth: number[];
         style: string;
         screen: number[];
         name: string;
@@ -89,23 +95,28 @@ export class Party {
    const d=engine.graphicsDevice;
    const team=Array.from(g.mates,([id,v])=>({id,name:v.name,points:v.chibi.mesh.vertexBuffer.numVertices,joints:v.chibi.motion?.joints.length||0})).sort((a,b)=>a.id-b.id);
    const modules=performance.getEntriesByType('resource').map(a=>new URL(a.name).pathname);
-   return {quality:document.querySelector('#lobbygfx [name=gfxscale]').value,cap:d.maxPixelRatio,style:g.presentation,
+   return {selection:document.querySelector('#lobbygfx [name=gfxmode]').value,
+     audioHealth:[engine.stats.audio.running,engine.stats.audio.trips],audioLog:observer.logs,
+     quality:document.querySelector('#lobbygfx [name=gfxscale]').value,cap:d.maxPixelRatio,style:g.presentation,
      name:document.getElementById('name').value,id:m.id,room:location.hash.slice(1),team,
      screen:[d.width,d.height],prep:g.preparation,gl:observer.contexts.size,audio:observer.audio,
      workers:observer.workers,modules,sockets:observer.sockets.filter(s=>s.readyState===1).length};
    `),
     );
+    this.log(key, records);
     this.ids = records.map((r) => r.id);
     assert.equal(new Set(this.ids).size, this.team.length);
     for (const [i, r] of records.entries()) {
-      const real = quality[i] === 'realistic';
+      const real = this.modes[i] === 'realistic';
       assert.equal(r.room, this.room);
       assert.equal(r.style, real ? 'realistic' : 'classic');
-      assert.equal(r.cap, real ? 2 : +quality[i]);
+      assert.equal(r.selection, this.modes[i]);
+      assert.equal(r.cap, +quality[i]);
       assert.equal(r.quality, quality[i]);
       assert.equal(r.sockets, 1);
       assert.equal(r.gl, 1);
-      assert.equal(r.audio, 1);
+      assert.equal(r.audio, 1, labels[i] + ' duplicate AudioContext');
+      assert.deepEqual(r.audioHealth, [1, 0], labels[i] + ' audio watchdog');
       assert.deepEqual(
         r.team.map((t) => t.id),
         this.ids.filter((x) => x !== r.id).sort((a, b) => a - b),
@@ -122,13 +133,14 @@ export class Party {
           ),
           'enhanced graph in Classic',
         );
-      else
+      else {
+        assert(!r.modules.some((u) => u.includes('/src/classic/')), 'Classic graph in Realism');
         assert(
           r.workers.some((u) => u.includes('prepare-worker')),
           'no mesh worker',
         );
+      }
     }
-    this.log(key, records);
     console.log(
       'Cap → framebuffer, teammate vertices',
       records.map((r) => [r.quality, r.screen, r.team.map((v) => v.points)]),
@@ -138,7 +150,7 @@ export class Party {
 
 const observe = `
 performance.setResourceTimingBufferSize(4096);
-const observer=window.observer={contexts:new Set(),audio:0,sockets:[],workers:[]};
+const observer=window.observer={contexts:new Set(),audio:0,logs:[],sockets:[],workers:[]};
 const get=HTMLCanvasElement.prototype.getContext;
 HTMLCanvasElement.prototype.getContext=function(type,...args){
  const c=get.call(this,type,...args);
@@ -146,7 +158,7 @@ HTMLCanvasElement.prototype.getContext=function(type,...args){
  return c;
 };
 window.Worker=class extends Worker {constructor(url,opts){super(url,opts);observer.workers.push(new URL(url,location.href).pathname)}};
-window.AudioContext=class extends AudioContext {constructor(...args){super(...args);observer.audio++}};
+window.AudioContext=class extends AudioContext {constructor(...args){super(...args);observer.audio++;observer.logs.push([performance.now(),this.state,(new Error()).stack.slice(0,360)])}};
 window.WebSocket=class extends WebSocket {constructor(...args){super(...args);if(new URL(this.url).pathname==='/ws')observer.sockets.push(this);}};
 `;
 
@@ -163,11 +175,24 @@ export async function party(
   query: string,
   dpr: number,
   legs: number,
+  lineup: string,
 ) {
   const full = stage === 'capacity';
   const size = full ? MAX_PLAYERS : 4;
   assert(labels.length >= size);
-  const group = new Party(dir);
+  assert(
+    ['mixed', 'classic', 'realism'].includes(lineup),
+    'Expected --lineup=mixed, classic or realism',
+  );
+  // Alternate modes in join order in the four-person test. At capacity keep
+  // the earlier two enhanced profiles and all four Classic quality tiers.
+  const modes = Array.from({ length: size }, (_, i): Style => {
+    const enhanced =
+      lineup === 'realism' || (lineup === 'mixed' && (full ? i % 4 === 2 : i % 2 === 1));
+    return enhanced ? 'realistic' : 'classic';
+  });
+  const group = new Party(dir, modes);
+  group.log('lineup', modes);
   const opened: CdpPage[] = [];
   try {
     const clients = [host];
@@ -178,10 +203,11 @@ export async function party(
       clients.push(page);
     }
     for (const [i, page] of clients.entries()) {
-      const real = quality[i] === 'realistic';
+      const real = modes[i] === 'realistic';
+      const capKey = real ? 'chibi.realism.scale' : 'chibi.scale';
       if (i) await page.init(inspect);
       await page.init(`localStorage.setItem('chibi.presentation','${real ? 'realistic' : 'classic'}');
-     ${i === 1 ? "localStorage.removeItem('chibi.scale')" : "localStorage.setItem('chibi.scale','" + (real ? '2' : quality[i]) + "')"};
+     ${i === 1 ? "localStorage.removeItem('" + capKey + "')" : "localStorage.setItem('" + capKey + "','" + quality[i] + "')"};
      ${observe}`);
       await page.device(width, height, dpr);
       group.team.push(new Player(page, labels[i], capture));
@@ -189,21 +215,28 @@ export async function party(
     const map =
       stage === 'campaign' ? chapter : stage === 'fuel' || stage === 'record-fuel' ? 4 : undefined;
     const flags = (map !== undefined ? 'god&calm&' : '') + query;
-    const leader = full ? 4 : stage === 'campaign' && chapter >= 4 ? 2 : 0;
+    const leader = full ? 4 : 0;
     group.room = await group.team[leader].start(url, flags, '', map);
     assert.match(group.room, /^[A-Z0-9]+$/);
     // Stagger construction in a full room on one computer to keep
     // initial shader compilation peaks off the main simulation thread.
     const others = group.team.filter((_, i) => i !== leader);
-    for (let i = 0; i < others.length; i += 3) {
+    const batch = full ? 3 : 1;
+    for (let i = 0; i < others.length; i += batch) {
       await Promise.all(
-        others.slice(i, i + 3).map(async (p) => {
+        others.slice(i, i + batch).map(async (p) => {
           const options = full && group.team.indexOf(p) >= 5 ? 'lang=zh-hant&' + flags : flags;
           assert.equal(await p.start(url, options, group.room, map), group.room);
         }),
       );
     }
     await group.roster('entry');
+    if (!full)
+      assert.deepEqual(
+        group.ids,
+        [...group.ids].sort((a, b) => a - b),
+        'join order',
+      );
     if (stage === 'campaign') await (await import('./crossing')).crossing(group, chapter, legs);
     else if (stage === 'fuel' || stage === 'record-fuel')
       await (await import('./diesel')).diesel(group, stage === 'record-fuel');
@@ -258,7 +291,10 @@ export async function party(
 }
 
 async function exercise(g: Party) {
-  const [a, b, c, d] = g.team;
+  const medic = g.team.length === 4 ? 1 : 2;
+  const a = g.team[0],
+    c = g.team[medic],
+    d = g.team[3];
   await a.call("await t.clear('all');await t.freeze(true)");
   await g.teleport([
     [29, 35, 0],
@@ -303,7 +339,9 @@ async function exercise(g: Party) {
   await g.frames(38);
   await g.event('shove', () => c.call('g.shove()'), 'push');
   await a.key('KeyR');
-  await c.until(`g.mates.get(${g.ids[0]}).act>0`, 'replicated reload');
+  await Promise.all(
+    g.team.slice(1).map((p) => p.until(`g.mates.get(${g.ids[0]}).act>0`, 'replicated reload')),
+  );
   await a.until('m.reloadT<=0', 'reload');
   // Permit a real AI attack. Set the survivor's starting health to one
   // so only one attack is needed. Restore god mode after incapacitation.
@@ -334,7 +372,7 @@ async function exercise(g: Party) {
   );
   const wanted = [
     ['down', g.ids[0]],
-    ['revived', g.ids[0], g.ids[2]],
+    ['revived', g.ids[0], g.ids[medic]],
   ];
   for (const actual of steps) assert.deepEqual(actual, wanted);
   const hp = await g.all((p) =>

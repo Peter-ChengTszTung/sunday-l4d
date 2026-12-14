@@ -1,6 +1,6 @@
 // Player-facing graphics settings: where they are stored and how they are read. No engine or DOM
 // imports, so gfx.ts can read them before the device exists; the controls live in gfxui.ts.
-//   Resolution     localStorage `chibi.scale` (a cap on devicePixelRatio), `?scale=` overrides. Live.
+//   Resolution     `chibi.scale` for Classic, `chibi.realism.scale` for Realism. `?scale=` overrides. Live.
 //   Anti-aliasing  localStorage `chibi.aa` ('0' = off), `?aa=0` / `?aa=1` overrides. Needs a reload:
 //                  the engine picks the backbuffer's sample count once, when the device is created.
 //   Stats panel    localStorage `chibi.stats` ('1' = shown); `?debug` always shows it. Live.
@@ -13,6 +13,7 @@ import {
 } from './preferences';
 
 export const SCALE_KEY = 'chibi.scale';
+const scaleKey = (mode: Presentation) => (mode === 'realistic' ? 'chibi.realism.scale' : SCALE_KEY);
 export const AA_KEY = 'chibi.aa';
 export const STATS_KEY = 'chibi.stats';
 /** The sharpest render scale preset: native pixels, up to 2x. */
@@ -24,9 +25,11 @@ export const SCALES = [
   { v: 1, label: 'Fast', hint: 'softer, much faster' },
   { v: 1.25, label: 'Balanced', hint: 'a little softer, faster' },
   { v: SCALE_DEFAULT, label: 'Sharp', hint: 'full detail' },
-  { v: 'realistic', label: 'Realistic', hint: 'slightly more detail' },
 ] as const;
-export type Quality = number | 'realistic';
+export const MODES = [
+  { value: 'classic', label: 'Classic' },
+  { value: 'realistic', label: 'Realism' },
+] as const satisfies readonly { value: Presentation; label: string }[];
 
 /** A touch-only device (phone, tablet): the same test as the touch controls (touch.ts). */
 const touchOnly = (): boolean =>
@@ -42,10 +45,8 @@ export function defaultScale(): number {
 
 export const query = (k: string): string | null =>
   typeof location === 'undefined' ? null : new URLSearchParams(location.search).get(k);
-export function qualityIsTemporary(): boolean {
-  return (
-    temporaryDisplay(PRESENTATION_KEY) || (selection() === 'classic' && temporaryDisplay(SCALE_KEY))
-  );
+export function qualityIsTemporary(mode: Presentation): boolean {
+  return temporaryDisplay(PRESENTATION_KEY) || temporaryDisplay(scaleKey(mode));
 }
 export function selection(): Presentation {
   return stored(PRESENTATION_KEY) === 'realistic' ? 'realistic' : 'classic';
@@ -53,15 +54,9 @@ export function selection(): Presentation {
 /** Immutable for the life of one WebGL context. Dev tools use their own
  * fixed renderers. Settings changed in another tab apply at the next load. */
 export const presentation = selection();
-export function chooseQuality(value: Quality): boolean {
-  if (value !== 'realistic' && !(Number.isFinite(value) && value > 0)) return false;
-  const next = value === 'realistic' ? 'realistic' : 'classic';
-  store(PRESENTATION_KEY, next);
-  if (value !== 'realistic') saveRenderScale(value);
-  return (
-    selection() === next &&
-    (value === 'realistic' || Number(stored(SCALE_KEY)) === clampScale(value))
-  );
+export function chooseMode(mode: Presentation): boolean {
+  store(PRESENTATION_KEY, mode);
+  return selection() === mode;
 }
 const clampScale = (v: number): number => Math.min(Math.max(v, 0.25), 3);
 
@@ -69,10 +64,13 @@ const clampScale = (v: number): number => Math.min(Math.max(v, 0.25), 3);
  * Render scale cap: the engine takes min(this, the live devicePixelRatio) on every resize, so a window
  * dragged to a sharper screen follows it. `?scale=1` (or 1.5, 2) wins over the saved choice.
  */
+export function savedScale(mode: Presentation): number {
+  const v = Number(stored(scaleKey(mode)));
+  return Number.isFinite(v) && v > 0 ? clampScale(v) : defaultScale();
+}
 export function renderScale(): number {
-  let v = Number(query('scale'));
-  if (!(v > 0)) v = presentation === 'realistic' ? SCALE_DEFAULT : Number(stored(SCALE_KEY));
-  return v > 0 ? clampScale(v) : defaultScale();
+  const v = Number(query('scale'));
+  return Number.isFinite(v) && v > 0 ? clampScale(v) : savedScale(presentation);
 }
 /**
  * Texture anisotropy (before the device's own limit) that goes with a render scale cap: full 16x only on Sharp,
@@ -82,8 +80,12 @@ export function anisotropyFor(scale: number): number {
   return scale >= SCALE_DEFAULT ? 16 : scale >= 1.25 ? 8 : 4;
 }
 /** Remember the render scale cap (the caller applies it to the device). */
-export function saveRenderScale(v: number): void {
-  store(SCALE_KEY, String(clampScale(v)));
+export function saveRenderScale(v: number, mode = presentation): boolean {
+  if (!Number.isFinite(v) || v <= 0) return false;
+  const key = scaleKey(mode);
+  const value = String(clampScale(v));
+  store(key, value);
+  return stored(key) === value;
 }
 
 export const parseSwitch = (s: string | null): boolean | null =>
