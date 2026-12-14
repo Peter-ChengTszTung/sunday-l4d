@@ -1304,6 +1304,13 @@ export function inkBox(
 }
 
 // ------------------------------------------------------------ shader prewarm
+// Disabled effects have no mesh instances in the live layers during load.
+// Queue their actual materials when the owning factory constructs them.
+const pendingEffects = new Set<pc.ShaderMaterial>();
+export function warmEffect(material: pc.ShaderMaterial) {
+  pendingEffects.add(material);
+}
+
 /**
  * A shader program is compiled and linked the first time something is drawn with it, and that frame stalls:
  * 80-400 ms were measured on the first zombie in view, the first shot, the first goo glob and the first teammate
@@ -1347,7 +1354,9 @@ export function prewarmShaders(): void {
     mk(makeUnlitInst(1)),
     mk(makeUnlitInst(1, true)),
     mk(makeOutline(0.02)),
+    ...pendingEffects,
   ];
+  pendingEffects.clear();
   for (const layer of app.scene.layers.layerList)
     for (const mi of layer.meshInstances) if (mi.material) mats.push(mi.material);
   // One degenerate triangle with every attribute any of the programs reads.
@@ -1398,10 +1407,17 @@ export function prewarmShaders(): void {
     layers: [WORLD],
   });
   app.root.addChild(e);
+  // The shadow cameras use a distinct shader pass. The crowd only
+  // enters this layer on first spawn. Warm the same skinning attributes
+  // here and release the borrowed instances before destroying their owner.
+  const layer = app.scene.layers.getLayerById(CAST)!;
+  const casters = meshInstances.filter((mi) => mi.material === hordeToonMat);
+  if (casters.length) layer.addMeshInstances(casters, true);
   let frames = 0;
   const done = (): void => {
     if (++frames < 2) return;
     app.off('frameend', done);
+    if (casters.length) layer.removeMeshInstances(casters, true);
     e.destroy();
     mesh.destroy();
     for (const vb of vbs.values()) vb.destroy();

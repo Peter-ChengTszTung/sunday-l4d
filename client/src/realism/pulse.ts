@@ -2,7 +2,7 @@
 // flame and expanding flecks, all facing the eye even on moving actors.
 import { comfort } from './comfort';
 import * as pc from 'playcanvas';
-import { device, meshEntity, VM, WORLD } from '../gfx';
+import { device, meshEntity, VM, WORLD, warmEffect } from '../gfx';
 import { toMesh } from '../geo';
 
 let mesh: pc.Mesh | undefined;
@@ -59,6 +59,7 @@ export function flare(local = false) {
     mat.setParameter('uPulse', [0, 0, 0.2, 1]);
     mat.update();
     styles.set(local, mat);
+    warmEffect(mat);
   }
   mesh ??= toMesh(device, {
     pos: [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0],
