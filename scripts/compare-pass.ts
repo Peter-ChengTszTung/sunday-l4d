@@ -35,6 +35,7 @@ const install = `
  const clean=()=>{
     while(active.length)active.pop()();
  };
+ const atlas=d.scope.resolve('uHerbarium').getValue();
  const change=trial=>{
     clean();
     if(trial==='complete')return;
@@ -94,6 +95,28 @@ const install = `
           for(const copy of copies)copy.destroy();
           mat.destroy();
         });
+      }else if(mode==='fullLeaves'){
+        // Hold the same atlas, footprint and cutout. Vary only the channel count.
+        const m=[...surfaces.keys()].find(m=>m.shaderDesc.uniqueName==='Canopy');
+        if(!m?.getDefine('LEAF_MASK'))throw Error('No single-channel foliage depth mask in this scene');
+        m.setDefine('LEAF_MASK',false);m.update();
+        active.push(()=>{m.setDefine('LEAF_MASK',true);m.update()});
+      }else if(mode==='structure'){
+        const copies=world.meshInstances.filter(mi=>mi.visible&&['ShellDepth','FloorDepth'].includes(mi.material?.shaderDesc?.uniqueName));
+        if(!copies.length)throw Error('No structure depth');
+        // Inspect the actual WebGL ranges, including holes in the PVS.
+        const draws=new Map(world.meshInstances.filter(mi=>mi.visible&&['Toon','ToonTex'].includes(mi.material?.shaderDesc?.uniqueName)).map(mi=>[mi.mesh,mi]));
+        for(const copy of copies){
+          const mi=draws.get(copy.mesh);
+          if(!mi||mi.cull!==copy.cull||mi.node.parent!==copy.node.parent)throw Error('Unmatched structure mesh');
+          const a=mi.drawCommands?.get(null),b=copy.drawCommands?.get(null);
+          if(a?.count!==b?.count)throw Error('Structure draw count mismatch');
+          if(a)for(let i=0;i<a.count;i++)
+            for(const key of ['glCounts','glInstanceCounts','glOffsetsBytes'])
+              if(a.impl[key][i]!==b.impl[key][i])throw Error('Unequal '+key);
+          copy.visible=false;
+        }
+        active.push(()=>{for(const copy of copies)copy.visible=true});
       }else if(['shell','pave','upper','grade'].includes(mode)){
         const names=mode==='shell'?['Toon']:['ToonTex','ToonCeiling'];
         const selected=world.meshInstances.filter(mi=>mi.visible&&names.includes(surfaces.get(mi.material)?.desc.uniqueName)&&
@@ -357,7 +380,7 @@ const install = `
  g.net.onMessage=msg=>{if(msg.t==='s')q.snaps++};
  if(gpu)gpu.enabled=false;
  return {msaa:roots.map(r=>[r.width,r.height,r.samples]),materials:[...surfaces.values()].map(({desc})=>desc.uniqueName),
-   actors:g.horde?.bodies??0,stockDepth:depthPass.length,combinedResolve:roots.every(r=>!r.autoResolve),
+   leafAniso:atlas?.anisotropy,actors:g.horde?.bodies??0,stockDepth:depthPass.length,combinedResolve:roots.every(r=>!r.autoResolve),
    cameraConstant:[...surfaces.values()].some(s=>s.constant)};
 `;
 
@@ -375,7 +398,9 @@ export async function comparePass(p: Player, scene: string, options: string) {
           'ceiling',
           'hands',
           'shell',
+          'structure',
           'pave',
+          'fullLeaves',
           'upper',
           'grade',
           'live',
