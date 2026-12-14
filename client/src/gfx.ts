@@ -94,6 +94,7 @@ export { rgb, type V3 };
  * bucket first, then the newer material, then the newer mesh (check with `npm run check:order`).
  *
  *   bucket      tie  what                                                             material
+ *   PARTNER_DEPTH 253 < posed survivors with colour writes disabled                 partnerSurface
  *   STRUCTURE_DEPTH 252 < biased depth of static walls, paving and ceilings          shellSurface / floorSurface
  *   HORDE_DEPTH 251 < crowd cover with a positive depth bias and no colour writes    hordeSurface
  *   ITEM   250  <=   guns in hands, pick-up models, mounted guns (ink in the mesh)    toonInkMat
@@ -142,6 +143,7 @@ export { rgb, type V3 };
  * Blended draws are sorted back to front by the engine and must stay on the default bucket.
  */
 export const DRAW = {
+  PARTNER_DEPTH: 253,
   STRUCTURE_DEPTH: 252,
   HORDE_DEPTH: 251,
   ITEM: 250,
@@ -707,10 +709,11 @@ export const handSurface = earlyDepth(
 );
 export const outlineMat = drawAs(DRAW.GOO_INK, makeOutline(0.022));
 /** Character materials: one merged mesh per chibi, limbs posed per instance via `uParts` (see chibi.ts). */
+const partsVS = 'invariant gl_Position;\n' + toonVS(false, true);
 export const toonPartsMat = new pc.ShaderMaterial({
   uniqueName: 'ToonParts',
   attributes: SKIN_ATTR,
-  vertexGLSL: toonVS(false, true),
+  vertexGLSL: partsVS,
   fragmentGLSL: toonFS(false, false, false, true),
 });
 toonPartsMat.setParameter('uTint', [1, 1, 1]);
@@ -720,6 +723,9 @@ toonPartsMat.setParameter('uFogOn', 1);
 toonPartsMat.setParameter('uCeil', 0);
 toonPartsMat.update();
 drawAs(DRAW.CHAR, toonPartsMat);
+export const partnerSurface = earlyDepth(DRAW.PARTNER_DEPTH, 'PartnerDepth', SKIN_ATTR, partsVS);
+partnerSurface.setParameter('uCondition', 0);
+partnerSurface.setParameter('uIdentity', 0);
 export const outlinePartsMat = drawAs(DRAW.CHAR_INK, makeOutline(0.022, true, true));
 /**
  * The same two, drawn instanced for the zombie horde (see horde.ts): every zombie of one look in a single draw.
@@ -1394,6 +1400,7 @@ export function prewarmShaders(): void {
     handSurface,
     outlineMat,
     toonPartsMat,
+    partnerSurface,
     outlinePartsMat,
     hordeToonMat,
     ...hordeFinishes.values(),

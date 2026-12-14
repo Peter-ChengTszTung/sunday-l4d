@@ -48,7 +48,7 @@ export async function passCost(p: Player, name: string) {
       'actors': /ToonHorde-|HordeDepth-/,
       'actor-cast': /ToonHorde-occluder-/,
       'actor-colour': /ToonHorde-forward-/,
-      'partners': /ToonParts-/,
+      'partners': /ToonParts-|PartnerDepth-/,
       'partner-cast': /ToonParts-occluder-/,
       'equipment': /ToonInk-/,
       'prepass': /HordeDepth-forward-/,

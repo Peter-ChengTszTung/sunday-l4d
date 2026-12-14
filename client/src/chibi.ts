@@ -9,6 +9,7 @@ import {
   draw,
   meshEntity,
   toonPartsMat,
+  partnerSurface,
   hordeFinishes,
   makeUnlit,
   setRot,
@@ -384,15 +385,30 @@ export class Chibi implements HordeItem {
     this.legR.setLocalPosition(lx, hipY, 0);
     this.mesh = mesh;
     if (!instanced) {
-      const meshInstances = [draw(mesh, toonPartsMat)];
-      for (const mi of meshInstances) mi.setParameter('uParts[0]', this.parts);
-      this.draws = meshInstances;
+      const colour = draw(mesh, toonPartsMat);
       this.root.addComponent('render', {
-        meshInstances,
+        meshInstances: [colour],
         castShadows: false,
         receiveShadows: false,
         layers: [WORLD, CAST],
       });
+      this.draws = [colour];
+      if (!z) {
+        // Give the depth draw the same lifetime and transform as its
+        // survivor. Only the colour draw belongs in the shadow cameras.
+        const cover = new pc.Entity('survivor-depth');
+        const depth = draw(mesh, partnerSurface);
+        depth.node = this.root;
+        cover.addComponent('render', {
+          meshInstances: [depth],
+          castShadows: false,
+          receiveShadows: false,
+          layers: [WORLD],
+        });
+        this.root.addChild(cover);
+        this.draws.push(depth);
+      }
+      for (const mi of this.draws) mi.setParameter('uParts[0]', this.parts);
     }
     this.place(0);
     const shadow = (this.shadowNode = instanced

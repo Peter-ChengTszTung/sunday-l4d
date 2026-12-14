@@ -72,6 +72,13 @@ const install = `
         const depth=rig?'PartnerDepth':'ForegroundDepth', colour=rig?'ToonParts':'FirstPerson';
         const existing=layer.meshInstances.filter(mi=>mi.visible&&mi.material?.shaderDesc?.uniqueName===depth);
         if(existing.length){
+          if(rig)for(const mi of existing){
+            const body=layer.meshInstances.find(x=>x.node===mi.node&&x.mesh===mi.mesh&&
+              x.visible&&(surfaces.get(x.material)?.desc??x.material.shaderDesc)?.uniqueName===colour);
+            const palette=mi.getParameter('uParts[0]')?.data;
+            if(!body||!palette||body.getParameter('uParts[0]')?.data!==palette)
+              throw Error('Mismatched survivor depth draw');
+          }
           for(const mi of existing)mi.visible=false;
           active.push(()=>{for(const mi of existing)mi.visible=true});
           continue;
@@ -442,7 +449,10 @@ const install = `
  if(gpu)gpu.enabled=false;
  return {msaa:roots.map(r=>[r.width,r.height,r.samples]),materials:[...surfaces.values()].map(({desc})=>desc.uniqueName),
    leafAniso:atlas?.anisotropy,actors:g.horde?.bodies??0,stockDepth:depthPass.length,combinedResolve:roots.every(r=>!r.autoResolve),
-   cameraConstant:[...surfaces.values()].some(s=>s.constant)};
+   cameraConstant:[...surfaces.values()].some(s=>s.constant),
+   planeShader:[...surfaces.keys()].some(m=>m.getDefine('PLANE_CEIL')),
+   partnerDepth:world.meshInstances.filter(mi=>mi.visible&&mi.material?.shaderDesc?.uniqueName==='PartnerDepth').length,
+   beamGate:[...surfaces.values()].some(s=>s.desc.fragmentGLSL.includes('if(power>0.){'))};
 `;
 
 export async function comparePass(p: Player, scene: string, options: string) {
