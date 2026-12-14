@@ -6,6 +6,8 @@ import { commonWindow } from './concurrent';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Sample } from '../live-benchmark';
+import { checkExposure, type Exposure } from '../quality-contract';
+import { reflections } from '../../client/src/reflections';
 import { root } from './files';
 
 type Host = {
@@ -27,6 +29,7 @@ type Manifest = {
   timeline?: Host[];
 };
 type Summary = {
+  checkedExposures?: number;
   width?: number;
   height?: number;
   query?: string;
@@ -40,6 +43,7 @@ type Summary = {
 type Screen = [number, number, string];
 type Capture = {
   startup: {
+    displays?: { exposure?: Exposure }[];
     screens?: Screen[];
     screen?: [number, number];
     renderer?: string;
@@ -117,6 +121,13 @@ for (const tag of tags) {
   const rows = [];
   const hosts = [];
   const adaptive = summary.adaptive;
+  const query = new URLSearchParams(summary.query ?? '');
+  const rays = reflections(
+    query.get('ssr'),
+    +(query.get('march') ?? 23),
+    +(query.get('refine') ?? 5),
+  );
+  let checkedExposures = 0;
   const kind = summary.classic ? 'Classic' : adaptive ? 'Realism adaptive' : 'Realism fixed';
   const combined = new Map<string, number[]>();
   let count = 0;
@@ -136,6 +147,25 @@ for (const tag of tags) {
       const party = ['stress', 'party', 'skirmish', 'joint'].includes(scene);
       const displays = screens ?? [[...screen!, renderer!] as Screen];
       assert.equal(displays.length, party ? 4 : 1, name);
+      if (summary.checkedExposures) {
+        assert.equal(startup.displays?.length, displays.length, name + ' missing settings');
+        for (const [seat, d] of startup.displays!.entries()) {
+          const style = startup.lineup?.[seat] ?? startup.presentation;
+          if (style === 'classic') continue;
+          assert.equal(style, 'realistic');
+          assert(d.exposure, name + ' missing framebuffers');
+          checkExposure(
+            name + ' seat ' + (seat + 1),
+            d.exposure,
+            rays,
+            width,
+            height,
+            adaptive,
+            !file.flags.includes('--software'),
+          );
+          checkedExposures++;
+        }
+      }
       if (party)
         assert.equal(startup.concurrentRenderers, scene === 'stress' || scene === 'joint' ? 4 : 1);
       if (scene === 'joint') commonWindow(startup.lineup!, samples);
@@ -276,6 +306,11 @@ for (const tag of tags) {
       if (legs.length) combined.set(name, legs);
     }
   assert.equal(builds.size, 1, 'Multiple production builds under ' + tag);
+  assert.equal(
+    checkedExposures,
+    summary.checkedExposures ?? 0,
+    'Changed framebuffer validation count',
+  );
   assert.equal(rigs.size, 1, 'Multiple CPU/renderer pairs under ' + tag);
   assert.equal(complete.size, Object.keys(summary.trials).length * summary.runs);
   const sustained = Array.from(combined, ([name, v]) => {
@@ -297,6 +332,7 @@ for (const tag of tags) {
     build: [...builds][0],
     runs: summary.runs,
     tracedFrames: count,
+    checkedExposures,
     rows,
     sustained,
     hosts,

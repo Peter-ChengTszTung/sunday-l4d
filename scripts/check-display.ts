@@ -141,6 +141,45 @@ for (const target of targets) {
   tick(1000 / target, 3500);
   assert.equal(clock.ratio, 1);
 }
+// The benchmark must reject an accidentally cheaper pass even if its
+// menu and world dimensions appear correct. Exercise the actual scorer.
+const { checkExposure } = await import('./quality-contract');
+const native = {
+  world: [1920, 1080],
+  hands: [1920, 1080],
+  buffers: [
+    [4, 4],
+    [4, 4],
+  ],
+  rays: [0, 0, 0, 0],
+  taps: [12, 16, 19, 1],
+  shadow: [2048, 1024, 1024],
+  passes: {
+    Indirect: [1, 960, 540],
+    Fog: [1, 480, 270],
+    Highlights: [1, 480, 270],
+    Diffusion: [1, 240, 135],
+    Develop: [1],
+  },
+};
+const score = (patch: Partial<typeof native>) =>
+  checkExposure('test', { ...native, ...patch }, reflections('off'), 1920, 1080, false, true);
+score({});
+for (const change of [
+  { world: [1440, 810] },
+  { hands: [1440, 810] },
+  {
+    buffers: [
+      [4, 4],
+      [4, 2],
+    ],
+  },
+  { taps: [6, 8, 19, 1] },
+  { rays: [23, 5, 1, 1.145] },
+  { shadow: [1024, 1024, 1024] },
+  ...Object.keys(native.passes).map((key) => ({ passes: { ...native.passes, [key]: [0] } })),
+])
+  assert.throws(() => score(change), assert.AssertionError);
 console.log(
   'Display presets, migration, denied storage, recovery, live rollback and 5 frame budgets passed',
 );

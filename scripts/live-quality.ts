@@ -1,32 +1,19 @@
 // Isolate renderer configuration from gameplay. Exercise every real menu
 // control on one connected, stationary survivor with a fixed camera.
 import assert from 'node:assert/strict';
-import {
-  detectedPreset,
-  glareReduction,
-  fogReduction,
-  normalise,
-  preset,
-  occlusionSamples,
-  shadowSize,
-  volumeSamples,
-  type Quality,
-} from '../client/src/quality-levels';
+import { detectedPreset, normalise, preset, type Quality } from '../client/src/quality-levels';
 import { anisotropyFor, type Presentation } from '../client/src/gfxsettings';
-import { reflectionPlan, reflections } from '../client/src/reflections';
+import { reflections } from '../client/src/reflections';
 import type { CdpPage } from './cdp';
 import { Player } from './cooperative';
 import { compareResources, type Resources } from './resource-probe';
 
-interface Reading {
+import { checkEffects, type OpticalSettings } from './quality-contract';
+interface Reading extends OpticalSettings {
   game: unknown;
   controls: Record<string, string | boolean>[];
   sizes: number[][];
   display: number[];
-  taps: number[];
-  rays: number[];
-  shadow: number[];
-  passes: Record<string, number[]>;
   filtering: number[];
   frame: number[];
   stats: string;
@@ -145,41 +132,7 @@ export async function liveQuality(
       name + ' sampler',
     );
     if (real) {
-      const edge = shadowSize[expected.shadows],
-        ao = occlusionSamples[expected.occlusion];
-      assert.deepEqual(r.shadow, [edge, edge / 2, edge / 2], name + ' shadows');
-      assert.deepEqual(r.rays, [...reflectionPlan(expected.ssr)], name + ' reflections');
-      assert.deepEqual(
-        r.taps,
-        [
-          ao,
-          Math.round((ao * 4) / 3),
-          volumeSamples[expected.fog],
-          Number(expected.bloom !== 'off'),
-        ],
-        name + ' lens',
-      );
-      const target = (on: boolean, div: number) => [
-        Number(on),
-        Math.floor(x / div),
-        Math.floor(y / div),
-      ];
-      assert.deepEqual(
-        r.passes.Fog,
-        target(expected.fog !== 'off', fogReduction[expected.fog]),
-        name + ' fog target',
-      );
-      const b = glareReduction[expected.bloom];
-      assert.deepEqual(
-        r.passes.Highlights,
-        target(expected.bloom !== 'off', b),
-        name + ' highlights',
-      );
-      assert.deepEqual(
-        r.passes.Diffusion,
-        target(expected.bloom !== 'off', 2 * b),
-        name + ' bloom',
-      );
+      checkEffects(name, r, x, y, expected);
     } else {
       assert(!r.controls[0].ssr && r.controls[0].adaptive === undefined);
     }

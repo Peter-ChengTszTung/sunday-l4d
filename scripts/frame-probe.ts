@@ -4,15 +4,39 @@ export const displaySettings = `(()=>{
  const leaves=d.scope.resolve('uHerbarium').getValue();
  // Chapters without a foliage draw bind the 1x1 blank light map there.
  const pages=[...d.textures].filter(t=>['Ground','Distant ground','Floor inlays','Upper floors'].includes(t.name));
+ const scene=g.camera.camera;
+ const target=scene.renderTarget;
+ const hands=engine.root.findByName('vm-camera')?.camera?.renderTarget;
+ const lens=Array.from(d.scope.resolve('uLensQuality').getValue()??[]);
+ const ssr=Array.from(d.scope.resolve('uRayPlan').getValue()??[]);
+ // Query the WebGL allocation once after the first draw, never in a
+ // measured frame. Distinguish requested samples from driver support.
+ const buffers=rt=>{
+   if(rt.samples===1)return [1,1];
+   const gl=d.gl, prev=gl.getParameter(gl.RENDERBUFFER_BINDING);
+   try{
+     return [rt.impl._glMsaaColorBuffers?.[0],rt.impl._glMsaaDepthBuffer].map(b=>{
+       if(!b)return 0;
+       gl.bindRenderbuffer(gl.RENDERBUFFER,b);
+       return gl.getRenderbufferParameter(gl.RENDERBUFFER,gl.RENDERBUFFER_SAMPLES);
+     });
+   }finally{gl.bindRenderbuffer(gl.RENDERBUFFER,prev)}
+ };
  return {
    cap:d.maxPixelRatio,dpr:devicePixelRatio,
-   ssr:Array.from(d.scope.resolve('uRayPlan').getValue()??[]),
+   ssr,
    samples:g.camera.camera.renderTarget?.samples??d.samples,
    maxAnisotropy:d.maxAnisotropy,
    foliage:leaves && (leaves.width>1||leaves.height>1)?leaves.anisotropy:null,
    leafSize:leaves?[leaves.width,leaves.height]:null,
    ground:pages.map(t=>t.anisotropy),
-   lens:Array.from(d.scope.resolve('uLensQuality').getValue()??[]),
+   lens,
+   exposure:lens.length&&target&&hands?{
+     world:[target.width,target.height],hands:[hands.width,hands.height],taps:lens,rays:ssr,
+     buffers:[buffers(target),buffers(hands)],
+     shadow:['Key','Pool','Beam'].map(k=>d.scope.resolve('u'+k+'Depth').getValue()?.width??0),
+     passes:Object.fromEntries(scene.afterPasses.map(p=>[p.name,[Number(p.enabled),p.renderTarget?.width,p.renderTarget?.height]])),
+   }:undefined,
  };
 })()`;
 

@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { reflections, reflectionPlan } from '../../client/src/reflections';
 import { CHAPTERS } from '../../shared/chapters';
 import type { Sample } from '../live-benchmark';
+import { checkExposure } from '../quality-contract';
 import { releasePath, root } from './files';
 import { commonWindow } from './concurrent';
 import { thermalReader } from './thermal';
@@ -149,6 +150,7 @@ async function runClient(args: string[], fd: number) {
 const commit = read ? '' : execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 type Row = Record<string, number>;
 const groups = new Map<string, Row[]>();
+let checkedExposures = 0;
 const metric = (s: Sample): Row => {
   const d = s.data;
   const mb = 1024 ** 2;
@@ -211,6 +213,7 @@ const aggregate = () => {
     width,
     height,
     query: params.toString(),
+    checkedExposures,
     classic,
     adaptive,
     runs,
@@ -304,8 +307,27 @@ for (let i = 1; i <= runs; i++)
     if (startup.displays) {
       assert.equal(startup.displays.length, displays.length);
       for (const [i, d] of startup.displays.entries()) {
+        const style = party ? startup.lineup[i] : startup.presentation;
+        // Older archived builds predate adjustable post-processing.
+        // New Sharp samples must prove both MSAA attachments and every
+        // expensive lens stage, independently of the selected SSR plan.
+        if (
+          style === 'realistic' &&
+          (d.exposure || (!read && !cached && (!bundle || requestedSSR || d.lens?.length)))
+        ) {
+          assert(d.exposure, name + ' missing optical controls');
+          checkedExposures++;
+          checkExposure(
+            name + ' seat ' + (i + 1),
+            d.exposure,
+            expectedSSR,
+            width,
+            height,
+            adaptive,
+            !flags.includes('--software'),
+          );
+        }
         if (requestedSSR || d.ssr?.length) {
-          const style = party ? startup.lineup[i] : startup.presentation;
           assert.deepEqual(
             d.ssr,
             style === 'classic' ? [] : [...reflectionPlan(expectedSSR)],
