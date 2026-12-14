@@ -1,0 +1,101 @@
+# One client, two presentations
+
+## Ownership
+
+A room receives the same join, movement, action and snapshot messages from every survivor. The graphics choice is local. Start with the domain change, then follow its identifier and events through these files. Paths below are relative to `client/src` unless otherwise indicated.
+
+| Concern                                                             | Edit here                                                                                                                                 | Guard                                                                   |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Map, collision, line of sight, pickups, campaign order              | `shared/level.ts`, `shared/chapters/` and [the builders](builders.md)                                                                     | `check:maps`, `review:levels` and the relevant builder checks           |
+| Rules, interactions, attacks, AI, objectives                        | `shared/` for contracts, `server/` for room authority, `main.ts` for shared client input and claims                                       | `npm test`, `test:scenarios`, boss and chapter checks                   |
+| Network identity, event timing, actions and animation states        | `shared/protocol.ts`, `net.ts`, `main.ts`, `view-events.ts`, `remote-state.ts`, `cast.ts`, `actor-motion.ts`                              | `check:compatibility`, live mixed-room event assertions                 |
+| Wall surfaces, ground markings and interactive placements           | `structure.ts`, `ground-plan.ts`, `fixtures.ts`, `infrastructure.ts`, `door-plan.ts`, `side-plan.ts`, `crossing-plan.ts`, `shell-plan.ts` | Both sight checks, both visibility checks, view and placement contracts |
+| Classic meshes, materials, ink, first person and remote rigs        | `classic/entry.ts` and sibling modules                                                                                                    | Classic guide, level viewer and production client                       |
+| Realism geometry, materials, lighting, first person and remote rigs | `realism/entry.ts`, `realism/`, `world.ts`, `gfx.ts`, `viewmodel.ts`, `chibi.ts`, `remotes.ts`                                            | Realism guide, level viewer and production client                       |
+
+`presentation.ts` evaluates one graph per WebGL context. A value import from an unselected renderer can start another app, allocate textures or compile shaders. Use type imports at shared boundaries. The dev viewers select their own renderer explicitly. New screen effects, quality options and preparation workers belong on the selected side of that boundary. The DOM HUD and lobby share semantics and English keys. Include exact Traditional Chinese translations.
+
+Each renderer maps the same world coordinates, held item, state transitions and events onto its own rig. Math used for input, collision, hits, revive range, action eligibility, objective locations and traversal belongs upstream of the view. Never derive a gameplay decision from a rendered mesh, its bounds, current LOD or an animation frame. In particular, actor occlusion (`sight.ts`) and scenery occlusion (`cull.ts`) are rendering optimisations. A cut corner or an open door can reveal a target. Use conservative occluders and prove visibility against both sets of triangles.
+
+## Adding content
+
+1. Append stable identifiers and rows to the existing shared registries. Keep the chapter index, entity ID and tuple indices stable. Define behaviour once. For a special or boss implement its host contract, state machine, flags, shared auxiliary data and event mapping. For a pickup or weapon use the shared inventory, input and combat path. Record contact IDs on accepted actions. Optional cosmetic tails stay backwards compatible.
+2. Give actors a cast entry and map the new state to a named pose in `actor-motion.ts`. Define how each rig samples that pose, including idle, recovery and interrupted actions. Inspect grips in first person, on a teammate and when downed. For equipment check the world pickup, the local model, both hands, the reticle and remote effects. Exercise combinations such as assisting another player while reloading. Test each form of a splitting boss.
+3. For a prop, start with its physical units, facing and interaction anchor. Author skins and repeated parts with the existing blueprint and dressing registries. For a door, vehicle or crossing, survey travel, opening and supports once. Feed both builders that plan. Decorative panels, attachments and glows must clear the same threshold and leave signs, prompts and targets legible.
+4. Build original geometry using the existing source generators. In Realism use `realism/forge.ts` and the applicable family builder, register the result with the existing placement dispatch and `realism/stock.ts`, and give each geometry variant a stable key. Include the visible silhouette, joints, moving-part envelope and near and far bounds. Avoid per-frame mesh creation. Keep procedural paint, GLSL, audio synthesis and geometry in the repository. The game requires no downloaded art or Blender export.
+5. Add a negative test if a missing mapping, asset or animation could otherwise be silently replaced. The compatibility validator reads the declared IDs, iterates the registries, builds actual meshes, samples poses and checks shared interaction locations. Run the broader graphics checks for models, prop coverage, skins, controls and mechanisms. Add an authored scenario when the change has gameplay consequences.
+
+## Regeneration and checks
+
+Use Node 26 or later with the checked-in lockfile. Rebuild only affected generated data, in dependency order. Run `npm run bake:icons` when inventory silhouettes change. For model or static geometry edits a typical sequence is
+
+```sh
+npm run bake:stock
+npm run check:stock
+npm run bake:cull -- --both
+npm run check:cull
+npm run check:cull -- --classic
+npm run check:sight
+npm run check:sight -- --classic
+npm run test:graphics-modes
+npm run review:collect -- check
+npm run build
+```
+
+Use `CULL_JOBS=1 npm run bake:cull -- 0 --both` to limit worker memory and select Chapter 1. Each renderer has its own bounds and visibility tables. A stale hash makes the client compute visibility live. Investigate that fallback even when the image looks correct. Check the production build for mode-specific modules, the mesh worker and GL resource lifetimes. Never commit raw review captures or generated binary assets.
+
+## Browser evidence
+
+Run the server on loopback. The browser scripts use `PORT` (default 3000). The level tools need the development server. For release tests, build first and use the local test flags in an isolated environment. Do not enable these flags on a public server.
+
+```sh
+npm run dev
+# In another terminal
+npm run review:collect -- maps
+```
+
+To run local production tests, stop the development server or use a different port in both terminals.
+
+```sh
+NODE_ENV=production ALLOW_DEBUG=1 ALLOW_TESTROOM=1 PORT=3191 node --import tsx server/index.ts
+# In another terminal
+export PORT=3191
+npm run review:realism -- four --party=all --release --width=1024 --dpr=1
+npm run review:realism -- four-c --party=all --lineup=classic --release --width=1024 --dpr=1
+npm run review:realism -- four-r --party=all --lineup=realism --release --width=1024 --dpr=1
+npm run review:collect -- team
+npm run review:collect -- films
+```
+
+The default squad alternates Classic and Realism in join order. The tests inspect each client's received identifiers, render graph, sockets, audio, settings, visible teammates and actions. Use the same camera, objective, framebuffer, clock and build for comparable images. The team suite includes controlled setups, checkpoint recovery, casualty and final-objective crossings. The films record browser compositor frames and game audio. Inspect saved images and playback alongside assertions.
+
+### Classic controls
+
+`--reference` extracts the pinned, unsplit Classic source from Git into temporary storage. `--checkpoint` builds that unmodified production client. `--geometry-control` on the reference viewer independently applies the four explicit corrections in [the fixture](../scripts/review/classic-geometry.patch). This keeps the historic renderer isolated from current imports. The primary sweep compares against the current clients with normal streaming and production visibility. The secondary `--paint-clock` pair holds the canvas paint clock constant inside each frame and uses live visibility on both sides. This isolates which paint or batch boundary produced a difference. Keep the raw evidence, repeat digests and strict pixel thresholds. Do not use a corrected viewer or a paint clock for performance.
+
+### Frame measurements
+
+Use the same production setup as the team suite. Close any other test browsers and let builds, bakes and other GPU work finish first. Give each set a fresh label. Check the true rendering device, recorded attachments, visible counts and incoming snapshots before interpreting FPS.
+
+```sh
+npm run review:performance -- landing --cases=wave,maps,close,party,stress --runs=3
+npm run review:performance -- sharp --classic --cases=wave,maps --runs=3
+npm run review:performance -- endurance --cases=laps,close --seconds=180 --runs=1
+npm run review:realism -- cost --bench=5 --release --memory --width=1440 --costs
+npm run review:realism -- held --bench=5 --release --memory --width=1440 --isolate
+npm run review:realism -- ranks --encounter=formation --release --width=1440
+```
+
+- `wave` follows the original 5B arrival, walk, 96-infected surge, contact and crowd. `maps` loads each listed chapter and pans inside and outside. A chapter ID selects just that route. `road` traverses and turns. `laps` revisits both ends twelve times, verifying the resource census after warm-up.
+- `close` follows and replenishes 96 live infected while firing. Report living, visible and nearby counts separately. Drawn bodies include falling actors. A long run resets the start of each leg to stay in the same clear lane.
+- `party` uses four Chromium profiles in one room. Peers continue to send input and receive snapshots. Only the monitored browser draws during each measured interval. `stress` keeps all four drawing on one GPU. Its frame rates describe a shared machine.
+- `--costs` instruments uploads, compiles, passes and CPU samples. `--isolate` alternates full renders with one omitted draw group on a held pose. Its drained blocks help distinguish GPU costs from queue latency. Never add these marginal differences or pool either diagnostic with normal gameplay. Use `formation` to inspect silhouettes, shading and crowd overlap.
+
+Raw frames and per-run distributions live in `docs/reviews/realism/<label>-<case>-<trial>`. See `runs/performance/<label>` under the same review root for the command arguments, build identity, host counters, logs, independent trial data and medians. The 1% low is the reciprocal of the average interval of the slowest 1% of frames. Reuse the exact command with `--read` for offline aggregation or `--resume` for a same-build interruption. Keep software rendering under a separate label with `--software`.
+
+## Future synchronisation
+
+1. Inspect status, worktrees, remotes, symbolic HEADs and histories. Fetch explicitly. Verify the active development ref with the colleague's history. Record both tips and their merge base. Back up local commits with a branch and verified bundle, and separately save any working changes and untracked work.
+2. Run baseline checks and matching camera paths on both archived trees with their own lockfiles. Inventory new identifiers, generated map definitions, placement counts, action states and server messages. Keep before images and the failed runs.
+3. Rebase locally and review each conflict by behaviour. Preserve the upstream simulation and map, and port visual consequences to the appropriate shared survey or renderer. Recheck `git diff <upstream> -- shared server`, asset coverage, glyphs, HUD, sounds and debug tools. Rebuild derived tables. Use small reviewable commits.
+4. Repeat both kinds of camera control and run a real mixed room. Review intentional changes independently. If the checkpoint changes, retain its prior evidence and pin the new independent control, camera set and necessary backports together. Re-run the checks after any correction. Report the base, final implementation reference, benchmark environment, measured deltas and unverified cases. Publishing, merging and deployment require separate approval.

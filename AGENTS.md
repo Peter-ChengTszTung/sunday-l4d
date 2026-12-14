@@ -1,14 +1,15 @@
 # Chibi Outbreak (`sunday-l4d`)
 
-Browser co-op cel-shaded zombie survival shooter (up to 8 players, tuned for 4-player squads). TypeScript end-to-end (`strict`, ESM, Node ≥ 26 via `tsx`), single-port Node + `ws` server (`server/index.ts`; Vite middleware in dev, `./dist` in prod), PlayCanvas v2 WebGL2 client (`client/`).
+Browser co-op zombie survival shooter with Classic and Realism graphics (up to 8 players, tuned for 4-player squads). TypeScript end-to-end (`strict`, ESM, Node ≥ 26 via `tsx`), single-port Node + `ws` server (`server/index.ts`; Vite middleware in dev, `./dist` in prod), PlayCanvas v2 WebGL2 client (`client/`).
 
-**Zero external assets.** Every 3D model is procedural geometry (`client/src/geo.ts`), all audio is WebAudio-synthesised (`client/src/audio.ts`), and custom 4-step toon lighting, fog, and inverted-hull ink outlines live in GLSL shaders (`client/src/gfx.ts`). Stay WebGL2/GLSL only (no WebGPU/WGSL paths or binary asset files).
+**Zero external assets.** Generate models, textures and animation data in TypeScript and synthesise audio in WebAudio. Keep PlayCanvas on WebGL2/GLSL. Classic's cel shading and ink live in `client/src/classic/gfx.ts`. Realism uses `client/src/gfx.ts` and `client/src/realism/`. Keep binary assets out of the game.
 
 ## Architecture & Authority Seams
 
 - **`shared/`** stays dependency-free and is the single source of truth for gameplay constants (`constants.ts`), the compact JSON tuple wire protocol (`protocol.ts`), the multi-storey grid map with collision/LOS/BFS (`level.ts`), the static map validator (`validate.ts`), the map-authoring builders (`docs/builders.md`), chapters (`chapters/`), and domain contracts (bosses, specials, quests, wayfinding, Testing Room).
 - **`server/`** (30 Hz sim, 15 Hz snapshots with delta/far-zombie omission): `room.ts` owns zombies, L4D-style AI director, health, pickups, quests, and win/lose. Clients own movement and hitscan/blast claims, loosely sanity-checked in `server/combat.ts` (`room.ts` clamps claimed `y` to `floor + MAX_LIFT`). Keep new mechanics out of `room.ts` behind host interfaces: signature bosses (`server/bosses/*` via `BossHost`), module specials (`server/specials/*` via `BossDef`/`HiderHost`), ch5 quests (`server/quests.ts` via `QuestHost`), booby traps (`server/traps.ts`), burst rooms (`server/bursts.ts`), Testing Room (`server/sandbox.ts`).
-- **`client/src/`**: PlayCanvas app with a custom toon/ink draw-bucket pipeline (`gfx.ts`), static world builders, baked PVS culling (generated `pvs/*.ts`), remote survivors (`remotes.ts`, `chibi.ts`), DOM HUD/lobby, synthesised audio.
+- **`client/src/`** shares input, simulation, interactions, event processing, HUD and networking through `main.ts`. Keep actor state in `remote-state.ts` and `actor-motion.ts`, and event routing in `view-events.ts`. `presentation.ts` dynamically loads exactly one of `classic/entry.ts` and `realism/entry.ts`. Keep renderer imports, CSS, procedural art, animation playback, effects and sound inside the selected graph. Graphics settings are local. Preserve the same entity IDs, interaction points and visibility in both modes.
+- **Shared surveys** such as `structure.ts`, `fixtures.ts`, `ground-plan.ts`, `door-plan.ts`, `crossing-plan.ts` and `shell-plan.ts` place the surfaces and mechanisms that both graphics modes represent. Put new semantic placement logic there. Keep decorative meshes out of collision and shared state. See [the integration guide](docs/realism-sync.md).
 - **`client/tools/`**: dev-only browser tools served under `npm run dev` — `/tools/guide.html` (models, stats, top-down map viewer) and `/tools/level.html` (3D map/blueprint/prefab viewer with `window.__level` automation API and Click-to-Pin human review mode in `level-review.ts`).
 
 ## Campaigns & Map Model
@@ -19,8 +20,8 @@ Browser co-op cel-shaded zombie survival shooter (up to 8 players, tuned for 4-p
 
 ## Conventions & Gotchas
 
-- **Re-bake PVS after map or world-builder edits**: any change to `shared/chapters/*.ts` or static world geometry (`world.ts`, `arch.ts`, `ground.ts`, `storeys.ts`, `areas.ts`, `dressing.ts`, `proplooks.ts`, `waysigns.ts`) invalidates `client/src/pvs/*.ts`. Run `npm run bake:cull [index]` and `npm run check:cull`.
-- **Mirror survivor actions to teammates**: every first-person survivor weapon, item, attack, light, or effect must also be visible on remote chibis (`client/src/remotes.ts`, `chibi.ts`). Read the `mirror-to-teammates` skill before implementing.
+- **Re-bake PVS after map or world-builder edits**. When changing a Realism model, update the measured bounds with `npm run bake:stock` and `npm run check:stock` first. For shared geometry run `npm run bake:cull -- --both` (optionally include the chapter index). Realism uses `client/src/pvs/`, Classic uses `client/src/classic/pvs/`. Run `npm run check:cull` and `npm run check:cull -- --classic`. Check actor visibility with `npm run check:sight` in both modes too.
+- **Mirror survivor actions to teammates**. Read the `mirror-to-teammates` skill before changing actions or equipment. Check both local viewmodels and both remote rigs (`remotes.ts`, `chibi.ts` and their `classic/` equivalents). Keep the semantic action and its timing shared.
 - **English source, zh-Hant keyed by exact English string**: author all map, server, constant, and UI copy in English; add Traditional Chinese entries in `client/src/locales/zh-hant/*.ts` (server feed lines use `{placeholder}` templates matched by `tMsg`). Verify with `npm run check:i18n` (`npx tsx scripts/i18n.ts --dump <index+1>` dumps missing chapter strings).
 - **Preserve indices and shared meshes**: append new `WEAPONS`/`ZTYPES`/`MEDS` rows rather than renumbering existing indices; gun and prop meshes are shared across entities, so transform entities instead of mutating meshes.
 - **Author new content with the composable builders** — read `docs/builders.md` before map, prop, building, road or dressing work; it has every builder, its check and its preview:
@@ -38,6 +39,7 @@ Browser co-op cel-shaded zombie survival shooter (up to 8 players, tuned for 4-p
 ## Verification & Dev Flags
 
 - **Baseline checks**: `npm run typecheck`, `npm test` (headless smoke + boss & ch5 contract checks), `npm run test:scenarios` (Testing Room headless scenarios — add one for new gameplay features).
+- **Graphics compatibility**. Use `npm run check:compatibility` for both dispatch paths and the complete `npm run test:graphics-modes` for generated art and event contracts. For map review use the same camera in `/tools/classic.html?ch=N` and `/tools/level.html?ch=N`. Use a real mixed room for live interaction changes. Follow [the graphics workflow](docs/realism-sync.md) for production captures, stress tests and serial M1 trials.
 - **Subsystem checks**: the `check:*` scripts in `package.json`. Each convention above names the one its edits need; `docs/builders.md` describes the map and builder checks.
 - **Browser inspection & human review**: `npm run dev` on `:3000`. Use `?debug` (no pointer lock, exposes `window.__game`), `?testroom` (Testing Room, `window.__test`), or `/tools/level.html?ch=N` (`window.__level`, Click-to-Pin `Pins` tab exports JSON briefs for agents). In production, debug step-jumps require `ALLOW_DEBUG=1` and the Testing Room requires `ALLOW_TESTROOM=1`.
 

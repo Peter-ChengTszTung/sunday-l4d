@@ -1,27 +1,21 @@
 # Project Realism developer guide
 
+See the [shared graphics workflow](realism-sync.md) for adding content, visibility, regression testing and M1 benchmarks. The older production review below records the earlier implementation.
+
 ## Playing together
 
 Use Node 26 or later. In a fresh checkout, install dependencies with `npm ci`. Start `npm run dev` and open <http://localhost:3000> in a desktop WebGL2 browser. For a local production run, use `npm run build` followed by `npm start`. Each server serves both the client and the room socket. Only one server needs to run.
 
-The lobby’s existing **Graphics quality** control and the pause panel share one preference. A fresh profile starts on **Sharp**. Existing numerical choices, custom caps, anti-aliasing and the performance panel retain their settings. English and Traditional Chinese are available. The target is desktop play. Existing touch input remains in the shared game and is outside this release’s acceptance tests.
+The lobby and pause panel offer **Graphics mode** (Classic or Realism) independently of **Graphics quality**. New profiles start with Classic at Sharp. Each mode remembers its own pixel ratio cap. Fastest uses 0.75, Fast 1, Balanced 1.25 and Sharp 2. The display's actual pixel ratio still limits rendering. Existing custom caps, anti-aliasing and performance panel preferences are preserved.
 
-| Graphics quality | Cap on device pixel ratio | Presentation |
-| ---------------- | ------------------------: | ------------ |
-| Fastest          |                      0.75 | Classic      |
-| Fast             |                         1 | Classic      |
-| Balanced         |                      1.25 | Classic      |
-| Sharp            |                         2 | Classic      |
-| Realistic        |                         2 | Realistic    |
-
-Numeric changes within Classic take effect immediately. Moving between presentations in the lobby reloads the page with the new renderer. In a match the choice stays pending until return to the lobby. Selecting the active presentation cancels the pending change. **Reload and leave** explicitly drops the local connection. The invitation remains available and rejoining takes a new player ID. Equipment and progress belonging to the old player do not migrate to that ID. Remaining teammates stay in the same room. There is no automatic disconnect on selection and no in-place WebGL renderer swap.
+Changes to the active numeric cap apply live. Moving between presentations in the lobby reloads the page with the new renderer. In a match the choice stays pending until return to the lobby. Selecting the active presentation cancels the pending change. **Reload and leave** explicitly drops the local connection. The invitation remains available and rejoining takes a new player ID. Equipment and progress belonging to the old player do not migrate to that ID. Remaining teammates stay in the same room. There is no automatic disconnect on selection and no in-place WebGL renderer swap.
 
 To compare views locally, use two separate browser profiles. Create a private room in one and open the invitation in the other. Profiles isolate saved choices. Tabs sharing the same origin share durable settings, but changing one tab does not change another running renderer. The game falls back to tab history when the browser denies or exhausts storage, and reports a failure if neither store works.
 
 ## What ships
 
-- `client/src/gfxsettings.ts` separates `chibi.scale` from `chibi.presentation`. `gfxui.ts` creates one dropdown per settings panel. `preferences.ts` and `lobby.ts` carry pending settings and form state through a reload.
-- `client/src/presentation.ts` imports one graph. `classic/entry.ts` loads the original presentation recovered from `c2d169c`, including the original CSS, shaders, actors, motion, effects, worlds, sound and visibility tables. `realism/entry.ts` starts the enhanced presentation. Its preparation worker is requested only by that presentation. Classic retains the old low-resolution behaviour, including its original pixel-ratio caps.
+- `client/src/gfxsettings.ts` reads `chibi.presentation`, `chibi.scale` and `chibi.realism.scale`. The stored value for Realism is still `realistic`. The panel in `gfxui.ts` uses separate mode and quality controls. `preferences.ts` and `lobby.ts` carry the selections and form state through a reload.
+- `client/src/presentation.ts` imports one graph. `classic/entry.ts` selects Classic shaders, CSS, actors, motion, effects, worlds, sound and visibility tables. `realism/entry.ts` starts Realism. Its mesh preparation worker is requested only by that presentation.
 - `main.ts` owns the common input loop, player state, hit tests, interactions and message handling. `view-events.ts` passes game events to the local presenter. Every client uses the same chapter registry, collision, enemy IDs, pickups, quests and progression. Quality is never a matchmaking, room or simulation field.
 - `shared/protocol.ts` and `server/combat.ts` extend two existing server events with optional contact details. The accepted shot and shove supply the same target IDs to different presenters. Older clients can ignore the tail and newer clients accept the shorter tuples. Movement, damage, gameplay timing and authority stay on their original sides of the connection.
 - Realistic keeps the game’s low eye height, action durations, existing hit volumes and whimsical encounters. Character motion, fitted equipment, recoil, camera response, debris, lighting and sound are local presentation. Realistic has independent controls for camera movement, bright flashes, volume groups, caption and HUD size and contrast.
@@ -51,14 +45,14 @@ npm run bake:icons
 npm run check:icons
 npm run bake:stock
 npm run check:stock
-npm run bake:cull
+npm run bake:cull -- --both
 npm run check:cull
 npm run check:cull -- --classic
-npm run check:models
+npm run test:graphics-modes
 npm run build
 ```
 
-`bake:icons` rebuilds inventory silhouettes. `bake:stock` records near and far mesh bounds for deferred construction. `bake:cull` builds enhanced visibility from the finished world, with optional zero-based chapter index. Use `CULL_JOBS=1 npm run bake:cull` for a lower memory peak. The unchanged Classic geometry uses the checkpoint’s tables under `classic/pvs`. The validation compares hidden material ranges and hardware instances against actual triangles. `check:models` writes `docs/reviews/realism/asset-manifest.json` with generator and mesh information. Many placements share one model.
+`bake:icons` rebuilds inventory silhouettes. `bake:stock` records near and far mesh bounds for deferred construction. `bake:cull -- --both` builds both sets of visibility tables. Supply an index to rebuild only the affected map.
 
 ## Reproducing the review
 
@@ -99,7 +93,9 @@ The packaged review opens directly from `docs/reviews/realism/index.html` or fro
 - **Audio** replays recorded output from the running game. Click a named cue or scrub its two-channel waveform. Switch presentations during the first track to keep the corresponding cue. The other tracks isolate the enhanced mixer. Quiet and muted sections are intentional. Headphones help with the stereo checks.
 - **Report** links the raw data and command output. Follow the section links to jump directly to performance, validation, audio or grouped logs. Asset and camera generation are reproducible. Runtime events, audio scheduling, GPU timing and browser rasterisation can vary between runs.
 
-## Scope of the measurements
+## Historical measurements before the upstream rebase
+
+This section and the following results describe the earlier M3 Pro build. The old UI called the Classic high-quality choice Sharp and the other renderer Realistic. See [the integration report](realism-integration.md) for the M1 trials and the current chapter versions.
 
 The recorded desktop suite passed all 129 commands across 14 groups. The count includes 51 core regression commands plus browser sessions, visibility, image sweeps, performance trials, recording and verification. The core pass includes the room smoke test, boss contracts, campaign checks, 153 Testing Room scenarios, 877 model entries, translations and draw ordering. The sound generator test covered 578 repeatable PCM takes and 2,749 acoustic fixtures. The standalone `glslangValidator` is absent on this machine. Live WebGL2 clients checked shader link status in Chromium, Firefox and WebKit. Full command lines, durations and console output are under **Report → Run logs**.
 

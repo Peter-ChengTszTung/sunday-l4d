@@ -1,5 +1,7 @@
 # Graphics review and reproduction
 
+For the game's two graphics modes, use [the shared graphics workflow](realism-sync.md). The Blender exercise below is a separate development example. Neither game mode needs its output.
+
 ## Environment assessment, 12 December 2026
 
 The first end-to-end run preceded the game changes. The local `before` run preserved the original renderer at seven camera poses. Each later run used a fresh browser profile. The comparison reads the earlier poses and screenshots from disk and checks that the camera positions and angles match.
