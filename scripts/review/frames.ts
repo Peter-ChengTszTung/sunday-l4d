@@ -52,6 +52,28 @@ const median = (v: number[]) => {
   const s = v.slice().sort((a, b) => a - b);
   return (s[Math.floor(s.length / 2)] + s[Math.floor((s.length - 1) / 2)]) / 2;
 };
+// Count completed frames in (t,t+1s] starting at each recorded frame
+// boundary. Skip partial last windows and never bridge a scripted reset.
+// At a 60 Hz cap, refresh jitter alone can move a frame across the boundary.
+function worstSecond(intervals: number[]) {
+  let last = 0,
+    span = 0,
+    worst = Infinity,
+    remaining = intervals.reduce((n, t) => n + t, 0);
+  for (let i = 0; remaining >= 1e6; i++) {
+    while (last < intervals.length && span + intervals[last] <= 1e6) span += intervals[last++];
+    worst = Math.min(worst, last - i);
+    remaining -= intervals[i];
+    if (last > i) span -= intervals[i];
+    else last = i + 1; // a single frame took over a second
+  }
+  return Number.isFinite(worst) ? worst : undefined;
+}
+assert.equal(worstSecond([100000, 400000]), undefined);
+assert.equal(worstSecond([1e6]), 1);
+assert.equal(worstSecond([1e5, 2e6, 1e5]), 0);
+assert.equal(worstSecond(Array(200).fill(12500)), 80);
+assert.equal(worstSecond([...Array(25).fill(40000), 500000, 500000, ...Array(25).fill(40000)]), 2);
 const describe = (intervals: number[]) => {
   const sorted = intervals.slice().sort((a, b) => a - b);
   const n = sorted.length;
@@ -195,6 +217,7 @@ for (const tag of tags) {
           name,
           label,
           ...metrics,
+          worstSecond: worstSecond(ordered),
           trace: true,
           world,
           changes: s.sizes!.length - 1,
