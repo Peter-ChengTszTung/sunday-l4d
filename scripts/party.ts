@@ -5,6 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launchChromium, type CdpPage } from './cdp';
 import { Player } from './cooperative';
+import { medicine, hazards, casualty } from './squad-events';
 import { MAX_PLAYERS, PSTATE, WEAPONS, ZT } from '../shared/constants';
 import { BFX } from '../shared/bosses';
 import { TESTROOM_CH, TEST_QUESTS } from '../shared/testroom';
@@ -213,7 +214,13 @@ export async function party(
       group.team.push(new Player(page, labels[i], capture));
     }
     const map =
-      stage === 'campaign' ? chapter : stage === 'fuel' || stage === 'record-fuel' ? 4 : undefined;
+      stage === 'checkpoint'
+        ? 0
+        : stage === 'campaign'
+          ? chapter
+          : stage === 'fuel' || stage === 'record-fuel'
+            ? 4
+            : undefined;
     const flags = (map !== undefined ? 'god&calm&' : '') + query;
     const leader = full ? 4 : 0;
     group.room = await group.team[leader].start(url, flags, '', map);
@@ -237,7 +244,10 @@ export async function party(
         [...group.ids].sort((a, b) => a - b),
         'join order',
       );
-    if (stage === 'campaign') await (await import('./crossing')).crossing(group, chapter, legs);
+    if (stage === 'checkpoint') await (await import('./crossing')).checkpoint(group);
+    else if (stage === 'casualty') await casualty(group);
+    else if (stage === 'campaign')
+      await (await import('./crossing')).crossing(group, chapter, legs);
     else if (stage === 'fuel' || stage === 'record-fuel')
       await (await import('./diesel')).diesel(group, stage === 'record-fuel');
     else if (full) {
@@ -272,12 +282,14 @@ export async function party(
       }
     } else if (stage === 'room') await exercise(group);
     else if (stage === 'labels') await plates(group);
+    else if (stage === 'hazards') await hazards(group);
     else if (stage === 'quests') await switches(group);
     else if (stage === 'boss') await boss(group);
     else if (stage === 'all') {
       await exercise(group);
       await switches(group);
       await boss(group);
+      await hazards(group);
     } else throw Error('Unknown party test ' + stage);
     await group.roster('exit');
     group.log('conclusion', {
@@ -381,6 +393,7 @@ async function exercise(g: Party) {
   g.log('revive', { events: wanted, hp });
   assert(hp[0] > 1 && hp.every((v) => v === hp[0]));
   await g.capture('recovery');
+  if (g.team.length === 4) await medicine(g);
   const rack = getLevel(TESTROOM_CH).def.pickups.find((v) => v.kind === 'rifle' && v.z === 73)!;
   await g.teleport([
     [225.8, 75.5, 1, -0.3],

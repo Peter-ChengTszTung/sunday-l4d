@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { CHAPTERS, getLevel, nextChapter } from '../shared/chapters';
 import { BACT, BFX, SNORER, bossParts } from '../shared/bosses';
-import { ZT, WEAPONS } from '../shared/constants';
+import { ZT, WEAPONS, TILE, PLAYER } from '../shared/constants';
 import type { Party } from './party';
 import type { Player } from './cooperative';
 
@@ -25,9 +25,10 @@ export async function walk(
   ch: number,
   tunnel = false,
   cell?: [x: number, z: number, lv: number],
+  stepIndex = -1,
 ) {
   return p.call<Travel>(`
- const L=g.level,step=L.def.steps.at(-1),area=${cell ? JSON.stringify({ x0: cell[0], z0: cell[1], x1: cell[0], z1: cell[1], lv: cell[2] }) : tunnel ? '{x0:366,x1:369,z0:46,z1:46,lv:1}' : 'step.area'},mask=g.state().doors;
+ const L=g.level,step=L.def.steps.at(${stepIndex}),area=${cell ? JSON.stringify({ x0: cell[0], z0: cell[1], x1: cell[0], z1: cell[1], lv: cell[2] }) : tunnel ? '{x0:366,x1:369,z0:46,z1:46,lv:1}' : 'step.area'},mask=g.state().doors;
  const end=L.centre.bind(L), goal=[];
  const here=()=>L.nodeAt(m.x,m.gy+.05,m.z);
  const inside=()=>L.inRect(m.x,m.gy,m.z,area);
@@ -302,4 +303,111 @@ export async function crossing(g: Party, ch: number, legs: number) {
     await g.capture(def.id + '-next');
     ch = next;
   }
+}
+
+// Take the rebuilt diner's checkpoint, open the next gate with E and
+// let a real wave defeat the team. Room owns the loss timer and reset.
+export async function checkpoint(g: Party) {
+  const ch = 0,
+    L = getLevel(ch),
+    { steps } = L.def;
+  const stage = steps.findIndex(
+    (s, i) =>
+      s.kind === 'gather' &&
+      s.checkpoint &&
+      steps[i + 1]?.kind === 'use' &&
+      steps[i + 1].opens.length &&
+      s.objective.includes('Kettle Corner Diner'),
+  );
+  assert(stage > 0, 'missing diner checkpoint');
+  const gather = steps[stage],
+    lever = steps[stage + 1],
+    gate = lever.opens[0];
+  assert(gather.area && lever.target !== undefined);
+  const usr = g.team[0],
+    runner = g.team[1];
+  await g.all((p) => p.call('q.events.length=0'));
+  await usr.call(`g.jump(${stage})`);
+  await g.wait(
+    `g.state().step===${stage}&&q.events.some(e=>e[0]==='tp'&&e[1]===m.id)`,
+    'checkpoint approach',
+  );
+  await g.frames(18);
+  const travel = await g.all((p, i) => walk(p, i, ch, false, undefined, stage));
+  g.log('safe-room', travel);
+  await g.wait(
+    `g.state().step===${stage + 1}&&q.events.some(e=>e[0]==='checkpoint')`,
+    'checkpoint saved',
+  );
+  const saved = await g.all((p) => p.call<number>('return g.state().doors'));
+  assert(saved.every((m) => m === saved[0] && !(m & (1 << gate))));
+  await g.capture('safe');
+  const gadget = L.def.pickups[lever.target];
+  await walk(runner, 0, ch, false, [
+    Math.floor(gadget.x / TILE) + 1,
+    Math.floor(gadget.z / TILE),
+    0,
+  ]);
+  await runner.call(
+    `m.yaw=Math.atan2(m.x-${gadget.x},m.z-${gadget.z});m.pitch=-.38;await frames(12)`,
+  );
+  await runner.key('KeyE');
+  await g.wait(
+    `g.state().step===${stage + 2}&&(g.state().doors&${1 << gate})&&q.events.some(e=>e[0]==='door'&&e[1]===${gate}&&e[2]===1)`,
+    'lever opens the back door',
+  );
+  await g.frames(36);
+  await g.capture('open-gate');
+  const wi = WEAPONS.findIndex((w) => w.id === 'rifle');
+  await g.all((p) => p.call(`g.give(${wi});m.mag[${wi}]-=3;await frames(12);q.events.length=0`));
+  await usr.call('g.cheat({god:false,calm:true})');
+  await g.all((p) =>
+    p.call(
+      `for(let j=0;j<6;j++){const a=j*Math.PI/3;g.spawn(${ZT.WALKER},m.x+Math.cos(a),m.z+Math.sin(a));}`,
+    ),
+  );
+  await g.wait(
+    "g.state().ended&&q.events.some(e=>e[0]==='end'&&e[1]===0)",
+    'squad defeated',
+    55000,
+  );
+  const loss = await g.all((p) =>
+    p.call<unknown[][]>("return q.events.filter(e=>['down','dead','end'].includes(e[0]))"),
+  );
+  for (const row of loss) {
+    assert.deepEqual(row, loss[0]);
+    assert.deepEqual(
+      row
+        .filter((ev) => ev[0] === 'down')
+        .map((e) => e[1])
+        .sort(),
+      [...g.ids].sort(),
+    );
+  }
+  g.log('loss', loss[0]);
+  await g.capture('defeat');
+  await g.wait(
+    `!g.state().ended&&g.state().step===${stage + 1}&&g.state().doors===${saved[0]}&&q.events.some(e=>e[0]==='reset')&&g.mates.size===3`,
+    'checkpoint restart',
+    24000,
+  );
+  await usr.call('g.cheat({god:true})');
+  await g.frames(24);
+  const resets = await g.all((p) =>
+    p.call<{ msg: unknown[]; room: string; id: number; kit: number[]; ready: boolean }>(`return {
+    msg:q.events.find(e=>e[0]==='reset'), room:location.hash.slice(1),id:m.id,
+    kit:[m.primary,m.mag[${wi}],m.reserve[${wi}]],ready:g.level.inRect(m.x,m.gy,m.z,g.level.def.steps[${stage}].area)&&
+    [m,...g.mates.values()].every(p=>p.st===0&&p.hp===${PLAYER.hp})&&!m.pinned&&!m.status
+  }`),
+  );
+  g.log('restart', resets);
+  for (const [i, row] of resets.entries()) {
+    assert.deepEqual(row.msg, resets[0].msg);
+    assert.equal(row.msg[5], 1);
+    assert.equal(row.room, g.room);
+    assert.equal(row.id, g.ids[i]);
+    assert(row.ready);
+    assert.deepEqual(row.kit, [wi, WEAPONS[wi].mag, WEAPONS[wi].reserve]);
+  }
+  await g.capture('restarted');
 }

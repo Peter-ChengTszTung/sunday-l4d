@@ -177,6 +177,8 @@ export function commands(task: string, only: string[] = []) {
       );
       break;
     case 'team':
+      page('rescue', '--party=casualty', '--release', '--width=944');
+      page('wipe', '--party=checkpoint', '--release', '--width=944');
       page('capacity', '--party=capacity', '--release', '--width=896');
       page('squad-check', '--party=all', '--release', '--width=1024');
       for (const mode of ['classic', 'realism'])
