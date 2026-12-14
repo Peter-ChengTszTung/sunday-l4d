@@ -36,6 +36,7 @@ import { home } from './ui/home';
 import { TitleScene } from './ui/sequence';
 import { Carriage } from './carriage';
 import { installLens } from './lens';
+import { AdaptiveWorld } from './adaptive';
 import { peerStrike, strike } from './strike';
 import { accept, painting } from './prepare';
 import { prepareActor } from '../chibi';
@@ -46,8 +47,9 @@ if (painting) await painting.before();
 export function survivor(look: number) {
   return new Chibi(survivorLook(look));
 }
+export const adaptive = new AdaptiveWorld();
 export function install(camera: Entity) {
-  installLens(graphics.app, camera);
+  installLens(graphics.app, camera, false, undefined, adaptive);
   return new Carriage();
 }
 

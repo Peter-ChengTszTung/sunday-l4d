@@ -317,6 +317,8 @@ export default {
   'Reduce bright flashes': '減少強光閃爍',
   'Graphics quality': '畫質',
   'Graphics mode': '畫面風格',
+  'Adaptive world resolution (60 FPS)': '自動調整場景解析度（目標 60 FPS）',
+  'World {w} × {h} · Display {dw} × {dh}': '場景 {w} × {h} · 顯示 {dw} × {dh}',
   Classic: '經典',
   Realism: '寫實',
   'Changing mode reloads this page. You can play with either mode in any room.':

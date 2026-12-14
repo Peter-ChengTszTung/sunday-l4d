@@ -26,6 +26,7 @@ interface Panel {
   mode: HTMLSelectElement;
   scale: HTMLSelectElement;
   res: HTMLElement;
+  adaptive?: HTMLInputElement;
   aa: HTMLInputElement;
   note: HTMLElement;
   explanation: HTMLElement;
@@ -104,13 +105,22 @@ export function initGraphicsUi(
   /** The browser cannot multisample the scene (the engine turns it off on some), so the switch would do nothing. */
   const aaUnsupported = AA_REQUESTED && sceneSamples <= 1;
   const panels: Panel[] = [];
+  const pacing = 'adaptive' in view ? view.adaptive : undefined;
 
   const sync = (): void => {
     const scale = changed() ? savedScale(mode) : liveScale;
     const custom = !SCALES.some((s) => s.v === scale);
+    const exact = pacing?.enabled ? pacing.stats().world : undefined;
     const res =
-      t('Drawing {w} × {h} pixels', { w: device.width, h: device.height }) +
-      (qualityIsTemporary(mode) ? ' · ' + t('Saved in this tab only.') : '');
+      (exact
+        ? t('World {w} × {h} · Display {dw} × {dh}', {
+            w: exact[0],
+            h: exact[1],
+            dw: device.width,
+            dh: device.height,
+          })
+        : t('Drawing {w} × {h} pixels', { w: device.width, h: device.height })) +
+      (qualityIsTemporary(mode) || pacing?.temporary ? ' · ' + t('Saved in this tab only.') : '');
     for (const p of panels) {
       let opt = p.scale.querySelector<HTMLOptionElement>('option[data-custom]');
       if (custom) {
@@ -124,6 +134,10 @@ export function initGraphicsUi(
       } else opt?.remove();
       p.mode.value = mode;
       p.scale.value = String(scale);
+      if (p.adaptive) {
+        p.adaptive.checked = !!pacing?.enabled;
+        p.adaptive.disabled = changed();
+      }
       if (p.res.textContent !== res) p.res.textContent = res;
       p.aa.checked = !aaUnsupported && aaNext;
       const leave = active() || p.leaves;
@@ -253,6 +267,21 @@ export function initGraphicsUi(
     statsBox.addEventListener('change', () => pickStats(statsBox.checked));
 
     body.append(modeLabel, scaleLabel, res, modeHint, aaLabel);
+    let adaptive: HTMLInputElement | undefined;
+    if (pacing?.available) {
+      const label = el('label', 'check');
+      const toggle = el('input');
+      toggle.type = 'checkbox';
+      toggle.name = 'gfxadaptive';
+      toggle.setAttribute('aria-describedby', res.id);
+      label.append(toggle, t('Adaptive world resolution (60 FPS)'));
+      toggle.addEventListener('change', () => {
+        denied = !pacing.select(toggle.checked);
+        sync();
+      });
+      body.append(label);
+      adaptive = toggle;
+    }
     const camera = 'cameraControls' in view ? view.cameraControls(body, sync) : undefined;
     body.append(statsLabel);
     if (aaUnsupported) body.append(el('p', 'gfxnote', t('This browser cannot smooth edges.')));
@@ -265,6 +294,7 @@ export function initGraphicsUi(
       mode: modeSel,
       scale: scaleSel,
       res,
+      adaptive,
       aa: aaBox,
       note,
       explanation,
@@ -277,6 +307,7 @@ export function initGraphicsUi(
 
   // gfx.ts resizes the canvas on the same event (its listener is registered first), so the size read here is the new one.
   window.addEventListener('resize', sync);
+  if (pacing) pacing.onResize = sync;
   showStats(statsOn());
   sync();
   return {

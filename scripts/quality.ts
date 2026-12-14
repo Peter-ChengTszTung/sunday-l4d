@@ -11,6 +11,8 @@ export type Report = {
   pause: [string, string];
   comfortControls: number;
   movement: [string, boolean][];
+  adaptive: boolean[];
+  scene: [number, number];
   sockets: number;
   presentation: string;
   names: string[];
@@ -102,6 +104,8 @@ window.bench=()=>{
  const options=[...select.options], styles=[...mode('lobby').options];
  return {
   mode:mode('lobby').value,modes:styles.map(o=>o.value),modeLabels:styles.map(o=>o.textContent),pause:[mode('pause').value,quality('pause').value],
+  adaptive:[...document.querySelectorAll('input[name=gfxadaptive]')].map(i=>i.checked),
+  scene:['width','height'].map(k=>engine.root.findByName('camera')?.camera?.renderTarget?.[k]??d[k]),
   comfortControls:observer.comfortControls,movement:movement(),presentation:style,quality:select.value,names:options.map(o=>o.textContent),values:options.map(o=>o.value),
   cap:d.maxPixelRatio,w:d.width,h:d.height,ratio:devicePixelRatio,antialias:(engine.root.findByName('camera')?.camera?.renderTarget?.samples??d.samples)>1,
   worlds:observer.contexts.size,sound:e.sound,snaps:e.snaps,sockets:e.connections.length,connected:e.connections.some(s=>s.readyState===1),
@@ -177,6 +181,9 @@ export async function checkQuality(
     assert.equal(info.comfortControls, info.presentation === 'classic' ? 0 : 4, name);
     assert.equal(info.movement.length, info.presentation === 'classic' ? 0 : 2, name);
     assert.deepEqual(info.movement[0], info.movement[1]);
+    assert.equal(info.adaptive.length, info.presentation === 'classic' ? 0 : 2);
+    assert.equal(info.adaptive[0], info.adaptive[1]);
+    if (!info.adaptive[0]) assert.deepEqual(info.scene, [info.w, info.h]);
     assert(info.sockets <= 1);
     assert(info.sound <= 1);
     console.log(
@@ -254,6 +261,7 @@ export async function checkQuality(
   const enhanced = await record('enhanced', 'realistic', true);
   assert.equal(enhanced.presentation, 'realistic');
   assert.equal(enhanced.cap, 2);
+  assert.deepEqual(enhanced.adaptive, [false, false]);
   const entries = (r: Report) => r.loaded.filter((m) => m.startsWith('/assets/entry-')).sort();
   if (entries(initial).length || entries(enhanced).length) {
     // A release must load exactly one render entry and one stylesheet.
@@ -282,6 +290,10 @@ export async function checkQuality(
     assert.equal(live.cap, Number(q));
     assert.equal(live.entry, enhanced.entry);
   }
+  await page.eval("document.querySelector('#lobbygfx [name=gfxadaptive]').click()");
+  const adjusted = await record('adaptive', 'realistic', true);
+  assert.deepEqual(adjusted.adaptive, [true, true]);
+  assert.equal(adjusted.entry, enhanced.entry);
   await transition('classic', enhanced);
   await open();
   const back = await record('restored', 'classic', true);
@@ -297,6 +309,7 @@ export async function checkQuality(
   const again = await record('again', 'realistic');
   assert.equal(again.presentation, 'realistic');
   assert.equal(again.quality, '1', 'Realism cap preserved');
+  assert.deepEqual(again.adaptive, [true, true], 'Realism pacing preserved');
   assert.deepEqual(again.movement, reduced);
   assert.deepEqual(await page.eval("setMotion('pause','0',false)"), [
     ['0', false],
@@ -322,6 +335,14 @@ export async function checkQuality(
     const room = await record(label + '-room', preset);
     assert.equal(room.sound, 1);
     assert(room.connected);
+    if (preset === 'realistic') {
+      await page.eval("document.querySelector('#pausegfx [name=gfxadaptive]').click()");
+      await wait('observer.snaps>' + (room.snaps + 3));
+      const fixed = await record(label + '-fixed', preset);
+      assert.deepEqual(fixed.adaptive, [false, false]);
+      assert.equal(fixed.entry, room.entry);
+      assert(fixed.connected);
+    }
     await select(request, true);
     const pendingCap = request === 'classic' ? '0.75' : '1.25';
     await select(pendingCap, true);

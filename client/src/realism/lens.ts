@@ -7,6 +7,7 @@ import { condition, runoff, impairment } from './distress';
 import { sceneSamples, shadows } from '../gfx';
 import { volume, integrate } from './veil';
 import { tide } from './tide';
+import type { AdaptiveWorld } from './adaptive';
 
 const vertex = /* glsl */ `
 attribute vec2 aPosition;
@@ -323,6 +324,7 @@ export function installLens(
   entity: pc.Entity,
   local = false,
   orbit?: () => number,
+  adaptive?: AdaptiveWorld,
 ) {
   if (!local) shadows.attach(entity, orbit);
   const d = app.graphicsDevice,
@@ -409,7 +411,7 @@ export function installLens(
   let fluid: pc.Texture | undefined;
   const scatter = d.scope.resolve('mistMap'),
     veil = d.scope.resolve('useVolume');
-  const resize = () => {
+  const size = (width: number, height: number) => {
     for (const [rt, factor] of [
       [frame, 1],
       [contact, div],
@@ -417,22 +419,23 @@ export function installLens(
       [highlights, 4],
       [bloom, 8],
     ] as const) {
-      rt?.resize(
-        Math.max(1, Math.floor(d.width / factor)),
-        Math.max(1, Math.floor(d.height / factor)),
-      );
+      rt?.resize(Math.max(1, Math.floor(width / factor)), Math.max(1, Math.floor(height / factor)));
     }
     texel[0] = 1 / frame.width;
     texel[1] = 1 / frame.height;
   };
-  resize();
-  d.on('resizecanvas', resize);
+  const resize = () => size(d.width, d.height);
+  if (adaptive) adaptive.bind(app, entity, size);
+  else {
+    resize();
+    d.on('resizecanvas', resize);
+  }
   camera.renderTarget = frame;
   camera.afterPasses.push(...stages);
   stages[0].onBefore = () => {
     if (frame.samples > 1) frame.resolve(false, true);
     projection[1] = Math.tan((camera.fov * Math.PI) / 360);
-    projection[0] = (projection[1] * frame.width) / frame.height;
+    projection[0] = (projection[1] * d.width) / d.height;
     projection[2] = camera.nearClip;
     projection[3] = camera.farClip;
     proj.setValue(projection);
@@ -467,7 +470,7 @@ export function installLens(
     glow.setValue(bloom!.colorBuffer);
   };
   entity.once('destroy', () => {
-    d.off('resizecanvas', resize);
+    if (!adaptive) d.off('resizecanvas', resize);
     fluid?.destroy();
     for (const stage of stages) stage.destroy();
     for (const rt of [frame, contact, highlights, bloom, mist]) {

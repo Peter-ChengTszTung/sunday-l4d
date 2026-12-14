@@ -4936,6 +4936,7 @@ if (DEBUG)
       hud,
       presentation,
       preparation: 'preparation' in view ? view.preparation : undefined,
+      performanceSettings: 'adaptive' in view ? view.adaptive.stats.bind(view.adaptive) : undefined,
       pose: () =>
         carriage && 'placement' in vm
           ? [carriage.pace.count, carriage.pace.speed, carriage.y, carriage.roll, ...vm.placement()]
