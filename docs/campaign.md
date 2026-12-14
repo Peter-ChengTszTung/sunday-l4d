@@ -116,7 +116,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **1.1 · `use` · Start safe room**
 
-- **Where:** Suds & Bubbles 24h Laundromat, on the west kerb at the north end of Marshmallow Avenue, its drying yard next door. A row of dryers, a folding table with a CB radio, and a front roller shutter east onto the avenue.
+- **Where:** Suds & Bubbles 24h Laundromat, on the west kerb at the north end of Marshmallow Avenue, with a glazed front display bay looking east onto the avenue and Snoozle billboard, chrome washers/dryers, a folding table with the CB radio directly ahead of spawn, a front roller shutter east onto the avenue, and a playable Drying Yard side-alley flank loop next door.
 - **HUD:** `Answer the radio`
 - **Radio:**
   - Dot: "Hello? Anybody awake out there? Dot at Transit Dispatch. Pick up, sweet pea."
@@ -126,7 +126,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **1.2 · `reach` · Main street**
 
-- **Where:** South down curved Marshmallow Avenue (Dual-Grid S-bend swinging around a Tier 2 round corner tower with zero long straight runs) to the crosswalk under the Snoozle billboards. Abandoned cars sit with their doors open; teaching alarm cars are spaced along the curve, and a curved slipper trail runs down the avenue from the laundromat door to Marshmallow Circle. Optional: the Kwik Mart tucked north of the bend.
+- **Where:** South down curved Marshmallow Avenue (Dual-Grid S-bend swinging around a Tier 2 round corner tower, curving south-east directly to the crashed bus-and-truck pile-up bordering Pell Plaza Forecourt) to the crosswalk under the Snoozle billboards. Abandoned cars sit with their doors open; teaching alarm cars are spaced along the curve, and a curved slipper trail runs down the avenue from the laundromat door to Marshmallow Circle. Optional: a pass-through Kwik Mart loop tucked north of the bend.
 - **HUD:** `Head down Marshmallow Avenue`
 - **Radio:**
   - Dot: "South down Marshmallow Avenue. Mind the sleepwalkers. They get cranky."
@@ -137,7 +137,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **1.3 · `reach` · Weapon stop**
 
-- **Where:** Tony's Pizza on the east edge of Marshmallow Circle, framed by a lit Tier 2 round corner tower: storefront double doors under a glowing pink sign, counter, oven kitchen behind it, back door east into Crust Alley, which runs south with Lane C to the garage forecourt. Boomstick and tier-2 weapon spawns behind the counter.
+- **Where:** Tony's Pizza on the east edge of Marshmallow Circle, framed by a lit Tier 2 round corner tower and Mochi's delivery scooter parked outside: chamfered corner storefront under a glowing pink sign, cozy dining room, wood-fired brick pizza oven kitchen behind it, an upstairs dining loft opening onto a grounded 2F fire-escape balcony, and a back door east into Dogleg Crust Alley Courtyard leading south to the garage forecourt. Boomstick and tier-2 weapon spawns behind the counter.
 - **HUD:** `Gear up at Tony's Pizza`
 - **Radio:**
   - Mochi: "My work! Tony keeps a Boomstick under the till. For rude customers."
@@ -147,7 +147,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **1.4 · `use` · Crescendo 1**
 
-- **Where:** Pell Plaza Parking forecourt, a wide concrete apron off the south end of the avenue, open to the avenue, Crust Alley and the service lane. A pile-up (a bus and a truck) blocks the avenue, so the alarmed garage barrier in the garage's north wall is the only way through. The lever is in the attendant ticket booth by the landscaped median planter island in the forecourt.
+- **Where:** Pell Plaza Parking forecourt, a wide concrete apron bordered directly on the west by the Marshmallow Avenue bus-and-truck pile-up (visible through a low wreck fence) and fed from the north by Dogleg Crust Alley. The alarmed garage barrier in the garage's south-side north wall is the only way through. The lever sits right at the attendant ticket booth window beside the curbed median planter island; scripted waves push down Crust Alley and the west pile-up flank.
 - **HUD:** `Open the parking garage gate`
 - **Radio:**
   - Dot: "Avenue's jammed with cars. Cut through the garage. The gate's loud, so get ready."
@@ -157,7 +157,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **1.5 · `reach` · Overlook**
 
-- **Where:** Up through the garage. In through the north-west gate onto the dark ground deck, east along the north lane to ramp 1 against the east wall, which rises south to level 2 (storey 1). The level-2 slab has caved in mid-deck, so the way round is back west along the south lane past the pay station to ramp 2, which rises north onto the open roof deck (storey 2). East across the roof to the viewpoint pier, which runs south off the roof's south-east corner over the west kerb of City Hall Square and looks down on it. Twelve fog machines on the City Hall steps, at the square's south edge, are still puffing lavender under a "SWEET DREAMS NIGHT" banner. North over the lower depot building, the roof also looks into the shuttle bay and the rooftop TRANSIT DEPOT sign. The pier has a weapon cache.
+- **Where:** Up through the plain concrete parking garage. In through the north-west gate onto the dark ground deck, east along the north lane to gentle 5-tile vehicular ramp 1 against the east wall, which rises south to level 2 (storey 1). A dramatic open-air slab collapse chasm ringed with twisted rebar cuts across level 2's north drive lane (overlooking the ground floor below), forcing the way round west along the south lane past the pay station to vehicular ramp 2, which rises north under a dry concrete roof headhouse onto the parapet-rimmed roof deck (storey 2). East across the roof to the viewpoint pier, looking down onto City Hall Square: City Hall's domed neoclassical portico and twelve fog machines puffing dense lavender mist under a "SWEET DREAMS NIGHT" banner, plus the illuminated Art-Deco Transit Depot Tower rising to the north. The pier has a weapon cache tucked beside its south rail.
 - **HUD:** `Climb to the garage roof`
 - **Radio:**
   - Taro: "Look there. The fog's pouring out of City Hall."
@@ -167,10 +167,10 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **1.6 · `gather` · Checkpoint safe room**
 
-- **Where:** Down the stair tower at the end of the pier (one flight to a landing on storey 1, a second flight to the street) and out onto the square's west kerb, east across City Hall Square and through curved Council Lane (framed by a Tier 3 concave civic wing and Tier 2 corner tower) to the Mallow Bay Public Library's west door, then north through three rows of stacks to the reading room (red safe-room door).
+- **Where:** Down the enclosed 3-storey switchback stair tower off the south edge of the garage roof (positioned west of the Viewpoint Pier so the panoramic sightline east to City Hall stays unobstructed; two dry enclosed flights to a sheltered civic colonnade) onto the west edge of City Hall Square, sweeping past the curbed lawn, fountain, "Sweet Dreams Night" festival podium and fog machines, east through cobbled Council Lane (framed by pilastered neoclassical wings and a Tier 2 corner tower) to Mallow Bay Public Library's double-height reading hall (with a playable 2F mezzanine gallery overlooking the stacks) and fortified safe room (red safe-room door).
 - **HUD:** `Get everyone into the library`
 - **Radio:**
-  - Dot: "Stair tower at the end of that pier goes down to the square. Library's across it."
+  - Dot: "Stair tower on the south edge of that roof goes down to the square. Library's across it."
   - Dot: "Library's got a safe room. Shush in there, it's a library."
   - Mochi: "Ten-minute delivery. Go go go!"
 - **Flags:** checkpoint · closes: library safe-room door
@@ -186,7 +186,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **1.7 · `collect` (4 fuses) · Sweep**
 
-- **Where:** The back alleys of Library Row, north of the library: Library Row and Wash Alley run north to Cherry Street, tied by the middle cut-through and the south cross alley. The freight bridge crosses both alleys overhead, just north of the junction box: the team walks under the way it will come back. One fuse is up the back stairs of Lather Laundry (off Library Row) in the dark storeroom (storey 1), one beside a dumpster in the south cross alley, one under the JUNCTION BOX on Wash Alley, and one on the fire-escape landing over Wash Alley (storey 1), reached by two drop ladders. Optional: a ladder up from Library Row and another from Wash Alley lead onto the Library Row rooftops (storey 1), a perch over both alleys and the cut-through with a rifle and the pigeon keeper's log; a noodle bar on Library Row has supplies.
+- **Where:** The staggered back alleys of Library Row, north of the library: Library Row and Wash Alley run north to Cherry Street, tied by mid cross-alleys and the south cross alley. The timber-decked freight bridge crosses overhead on grounded steel piers: the team walks under the way it will come back. One fuse is up the interior stairs of Lather Laundry (a 2-storey laundromat off Library Row) in its full-floor storeroom (storey 1), one beside a dumpster and sparking junction box in the south cross alley, one under the JUNCTION BOX on Wash Alley, and one at the east fire-escape top (storey 1). A grounded 3D rooftop loop ties the whole block together: two wall-backed fire-escape drop ladders (one from Library Row near the Noodle Bar, one from Wash Alley) plus an aerial iron catwalk directly from Lather Laundry's 2F storeroom onto the parapet-rimmed rooftops, where the timber pigeon loft, logbook and rifle perch wait.
 - **HUD:** `Find fuses for the old tram`
 - **Radio:**
   - Dot: "The heritage tram on Cherry Street runs on fuses. Check the alley junction boxes."
@@ -197,7 +197,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **1.8 · `use` · Crescendo 2**
 
-- **Where:** Cherry Street tram stop, where both alleys come out. A cream-and-cherry heritage tram sits across the west end of the street, blocking the rail underpass through the embankment. The control box is on the platform on the south kerb, with medkits, ammo, a launcher and a rattle. Powering it up rings the tram's bell non-stop while it creeps clear. A footbridge over Cherry Street (storey 1) is the perch for the fight, with stairs up from the platform and a ladder from the north kerb, so the horde climbs at both ends. Pie Lane, a back lane north of the street with two mouths onto it, gives the horde more ways in.
+- **Where:** Cherry Street tram stop, where both alleys come out. A cream-and-cherry heritage tram sits centered on a single track across the west end of the street, blocking the roofed rail underpass through the embankment. The control box sits on the south boarding platform beside medkits, ammo, a launcher and a rattle. Powering it up rings the tram's bell non-stop across scripted waves while it creeps clear. A grounded steel-pier footbridge over Cherry Street (storey 1) is the perch for the fight, with wide steel stairs up from the south platform and a wall-backed drop ladder from the north kerb, so the horde climbs asymmetrically at both ends. A two-mouth U-shaped Pie Lane north of the street feeds flanking specials into the fight.
 - **HUD:** `Power up the heritage tram`
 - **Radio:**
   - Dot: "Fuses in, pull the lever. The line powers the underpass gate too."
@@ -237,7 +237,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **1.11 · `reach` · The long way round**
 
-- **Where:** The diner's back lot ends at a Mallow Bay Guard roadblock: a chain-link fence (it runs along the lot and on along Clocktower Corner's south kerb), jersey barriers, ROAD CLOSED, and two olive trucks parked against it, with Depot Square, the depot gate and the lit depot tower right there on the other side. The only way out is a gap west (a Guard DETOUR board) into Kettle Lane, then north into the Butterwick Night Market at its south-west corner: three solid rows of stalls, shut for the night but left stocked and lit (Bert never did turn the lights off), make a serpentine of lanes walked east, west, east (tight, shotgun range) under paper lanterns. Optional: the market office in the north-east corner has a Desert Eagle, a firebomb and the manager's chalkboard. The step ends at the connector into the last lane, the food court (a medkit and ammo wait there).
+- **Where:** The diner's back lot ends at a Mallow Bay Guard roadblock: a chain-link fence (it runs along the lot and on along Clocktower Corner's south kerb), sandbags, ROAD CLOSED, and olive Guard trucks parked against it, with Depot Square, the depot gate and the lit Art-Deco depot tower right there on the other side. The only way out is west (a Guard DETOUR board) into dogleg Kettle Lane, then north into the Butterwick Night Market: lit market stalls stocked for Sweet Dreams Night under paper lanterns weave north with tactical mid-row cross-cuts (shotgun range) toward a wide central Food Court archway (with a pre-boss medkit, ammo and firebomb stand right outside). Optional: the market office in the north-east corner has a Desert Eagle, a firebomb and Bert's chalkboard. The step ends right in the Food Court archway with an unobstructed sightline to the boss.
 - **HUD:** `Cut through the night market`
 - **Radio:**
   - Dot: "Hold up, sweet pea. The Guard fenced Depot Square off at ten past three."
@@ -248,7 +248,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **1.11a · `reach` · Signature boss: the Midnight Snacker**
 
-- **Where:** The night market's food court, its north timber-beamed pavilion hall (20 x 13 tiles plus the connector at its east end, a FOOD COURT lightbox on its north wall), with Lantern Alley, the way out north to the canal, at its far west end. Something has been raiding the stalls: the **Midnight Snacker**, a round sleeper in sauce-stained pyjamas and a napkin, hugging an empty fridge door, stands by the Lantern Alley mouth when the team comes round the corner. Four red lantern posts (full height) are the cover against its inhale; the stall counters along the south side are see-over and don't help. Crates and the market office wall break the rest of the lane. Pip names it the **Fridge Raider**.
+- **Where:** The night market's food court pavilion hall (20 x 13 tiles, a FOOD COURT lightbox on its north wall), with a shuttered north exit gate out to Lantern Canal that unlocks only once the boss falls (`bossOpens`). Something has been raiding the stalls: the **Midnight Snacker**, a round sleeper in sauce-stained pyjamas and a napkin hugging an empty fridge door, stands directly ahead beside a glowing raided commercial fridge between four crimson lantern posts (full height cover against its inhale; stall counters along the outer walls are see-over and don't help). Pip names it the **Fridge Raider**.
 - **HUD:** `Get through the food court`
 - **Radio:**
   - Dot: "Sweet pea, something's raiding the food stalls. Something big, and still hungry."
@@ -259,7 +259,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **1.12 · `reach` · Canal**
 
-- **Where:** Lantern Canal: out of Lantern Alley onto a dogleg stone-quay canal towpath east, lined with wrought-iron balustrades and strings of festival lanterns, barges moored along it (rifle range), a slipper trail running east along the bank. Optional: two footbridges cross to the north bank path, which has a rifle, ammo and a medkit and stops at the embankment. At the railway embankment the street ends and the canal-side towpath ducks through a dark, three-wide arch under the tracks beside the water (no lamps, the chokepoint), coming out on Gumdrop Street.
+- **Where:** Lantern Canal: north out of the unlocked Food Court shutter onto a dogleg stone-quay canal towpath east, lined with wrought-iron balustrades, strings of festival lanterns, illuminated narrowboats moored along the water, and individual pitched canalfront townhouses rising on the far north terrace. Two wooden pedestrian footbridges cross to a continuous playable north-bank quay path stocked with an optional rifle, ammo, medkit and cocoa cache for cross-water firefights. At the railway embankment a short timber bridge turns into the dark, 100%-roofed Towpath Arch under the tracks (no lamps, the flashlight chokepoint), coming out onto Gumdrop Street.
 - **HUD:** `Follow the canal under the railway`
 - **Radio:**
   - Nori: "The lanterns are still lit. Someone strung these up for Sweet Dreams Night."
@@ -270,7 +270,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **1.13 · `reach` · River**
 
-- **Where:** East along Gumdrop Street, the canal still on its north side. A Dreamwell delivery truck has jack-knifed across it, so the way on is in one door of the Snoozle Sleep Shop on the south kerb and out of the other (pink shelves of Snoozle plushies, a staff memo about HX-9 testers). At the river, south onto the Bayfront Promenade. Across the water Dot's Dispatch Tower blinks red. Optional: a pier out over the river (the best view of the tower) and a saltwater taffy shop on the promenade's landward side.
+- **Where:** East along curved Gumdrop Street, the canal still on its north side behind a low stone quay parapet. A jack-knifed Dreamwell truck and spilled HX-9 crates block the street, so the way on is in one door of the Snoozle Sleep Shop on the south kerb and out the other (display beds, mattress racks, pillow bins, giant plush Snoozle sheep pedestal, glowing HX-9 diffuser tester counter and the staff memo). At the river, south onto the stepped Bayfront Promenade, broken mid-way by a timber harbor boardwalk hub and octagonal Harbor Gazebo pavilion. Across the water Dot's pale maritime Dispatch Tower glows with a blinking red beacon. Optional: a railed timber river pier out over the water (with twin-barrel binoculars aimed at Dot's tower) and a pass-through Saltwater Taffy boardwalk arcade (arcade cabinets, claw cranes and taffy puller) on the landward side.
 - **HUD:** `Head down to the river`
 - **Radio:**
   - Dot: "Down to the river. Look across. See a red light blinking? That's my tower."
@@ -280,7 +280,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **1.14 · `use` · Freight stairs**
 
-- **Where:** The Night Ferry Terminal at the south end of the promenade, where the river opens into Mallow Bay: in at its north doors, rows of benches, the white Night Ferry moored along its river side, "NO SAILINGS". The switch for the freight stairs shutter is in the ticket office behind the ticket windows at the west end. It's alarmed. Medkits, ammo and a firebomb by the shutter, in the south wall.
+- **Where:** The Night Ferry Terminal at the south end of the promenade, where the river opens into Mallow Bay: in at its north doors, rows of benches, glazed east harbor windows looking straight out at the illuminated white Night Ferry moored beside the quay ("NO SAILINGS"). The alarmed switch in the west ticket office rolls up both the south shutter into the Siding Yard and the interior Wharf Halt stair gate. Medkits, ammo and a firebomb wait by the shutter.
 - **HUD:** `Open the freight stairs`
 - **Radio:**
   - Dot: "The freight line runs right over Library Row to the junction behind the depot."
@@ -291,7 +291,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **1.15 · `reach` · Crescendo 3 (running fight)**
 
-- **Where:** The alarm brings a horde. Out through the shutter into the siding yard behind the terminal (Mallow Bay's open water beyond it), up the stairs to Wharf Halt on the terminal's roof (storey 1) with a stalled wagon on the platform, then west along the freight bridge, a three-wide deck high over Wash Alley, the Library Row rooftops and Library Row (one long elevated sightline back over the chapter's own alleys: the LATHER LAUNDRY sign, the junction box, the pigeon loft), the depot tower ahead. Stairs at its west end drop into Mallow Junction freight yard.
+- **Where:** The alarm brings a horde. Up either the newly opened interior terminal steel stairs or out through the shutter into the clear Siding Yard and up the exterior steel stairs onto Wharf Halt on the terminal's parapet-rimmed roof (storey 1), then west along the grounded steel-truss, timber-decked Freight Bridge with a widened mid-span passing bay high over Library Row (one long elevated sightline back over the chapter's own alleys: LATHER LAUNDRY, the junction box, the rooftop pigeon loft), the Art-Deco depot tower ahead. Grounded steel stairs at its west end drop into Mallow Junction freight yard.
 - **HUD:** `Cross the freight bridge`
 - **Radio:**
   - Taro: "There's the alarm. Up the stairs, everyone, and don't stop on the bridge."
@@ -301,7 +301,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **1.16 · `gather` · Checkpoint safe room**
 
-- **Where:** Mallow Junction, at the embankment's east foot, is dark. A stalled freight train splits the yard north to south: south down its east side, round its tail, north up the west side between the train and a second line of tank cars. Optional: the yard office corner north of the stairs. The signal box is built into the railway embankment, red door on the yard side; the old lever frame is still inside.
+- **Where:** Mallow Junction, at the embankment's east foot, is dark (a true flashlight stretch). A stalled freight train on twin sidings splits the yard north to south with a walk-through open boxcar cut mid-train and a wide loop round its south tail back up between the train and a second line of Snoozle tank cars. Optional: the yard office corner north of the stairs. The heritage brick Signal Box is embedded right into the railway embankment (red door on the yard side, old lever frame and track diagram inside, plus stairs up to a glazed 2F signal watch cabin with dual spotting scopes peering straight west down at Gerald in Depot Square and east over Mallow Junction!).
 - **HUD:** `Get to the signal box`
 - **Radio:**
   - Dot: "There's a signal box built into the embankment. Thick walls, red door."
@@ -321,7 +321,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **1.17 · `reach` · Brute**
 
-- **Where:** Depot Square, an open lot between the Guard's fence (north) and the Transit Depot fence (south), the depot tower in its north-east corner, Gerald's guard booth east of the depot gate, the Guard's two olive trucks parked against their own fence and "EVAC STAGING" painted on the asphalt. The Brute is **Gerald**, the depot's night gatekeeper, in a huge hi-vis vest.
+- **Where:** Depot Square, a clean open circular kiting arena between the Guard's north concertina fence (lined with Guard tents and field cots) and the Transit Depot fence (south), with Gerald's enclosed gatehouse tucked beside the depot gate, an olive Guard cargo truck centerpiece, and the Art-Deco depot tower rising behind the bay. The Brute is **Gerald**, the depot's night gatekeeper, in a huge hi-vis vest.
 - **HUD:** `Reach the Transit Depot`
 - **Radio:**
   - Dot: "Oh no. That's Gerald from the night gate. Gerald, honey, you've let yourself go."

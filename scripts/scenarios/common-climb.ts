@@ -148,15 +148,17 @@ export default [
       const room = new Room('LEDGE', 0, false);
       room.destroy();
       const p = room.addPlayer({ readyState: 3, send() {} } as never, 'Tester')!;
-      room.teleport(p, 143, 4.2, 249, 0);
-      const z = room.spawn(ZT.WALKER, 147, 3.5, 249);
+      // Garage Ramp 1 rises +z along x=72..74, z=127..131 (kerb wall on x=71 up to lv1 = 4.2 m):
+      // survivor stands on lv1 deck west of the ramp top (tile 70.5, 131.2), walker on ramp slope (tile 72.5, 131.2, y=3.5).
+      room.teleport(p, 141, 4.2, 262.4, 0);
+      const z = room.spawn(ZT.WALKER, 145, 3.5, 262.4);
       let lifted = false;
       for (let i = 0; i < 4 / DT && p.hp === 100; i++) {
         room.tick(DT);
         if (z.st === ZSTATE.CLIMB && z.y > 3.5) lifted = true;
       }
       t.expect(
-        lifted && z.y === p.gy && z.x < 146 && p.hp < 100,
+        lifted && z.y === p.gy && z.x < 144 && p.hp < 100,
         'climbed onto the deck and reached the survivor',
       );
     },

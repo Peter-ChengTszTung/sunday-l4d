@@ -39,8 +39,8 @@ export default {
     '「好夢之夜」。市政府的免費助眠活動，夢泉公司贊助。',
   'Free sleep. What could possibly go wrong.': '免費睡覺耶。能出什麼差錯呢。',
   'Get everyone into the library': '全員進入圖書館',
-  "Stair tower at the end of that pier goes down to the square. Library's across it.":
-    '觀景台盡頭的樓梯塔可以下到廣場。圖書館就在廣場對面。',
+  "Stair tower on the south edge of that roof goes down to the square. Library's across it.":
+    '頂樓南側的樓梯塔可以下到廣場。圖書館就在廣場對面。',
   "Library's got a safe room. Shush in there, it's a library.":
     '圖書館裡有安全屋。進去要小聲，那可是圖書館。',
   'Ten-minute delivery. Go go go!': '十分鐘使命必達！衝衝衝！',
@@ -136,6 +136,7 @@ export default {
   'RAMP UP: ROOF': '上坡道：頂樓',
   'ROOF DECK': '頂樓停車層',
   'SWEET DREAMS NIGHT VIEWPOINT': '好夢之夜觀景台',
+  VIEWPOINT: '觀景台',
   'STAIR TOWER': '樓梯塔',
   'EXIT: CITY HALL SQ': '出口：市政廳廣場',
   'SWEET DREAMS NIGHT': '好夢之夜',
@@ -166,6 +167,11 @@ export default {
   'MAINTENANCE BAY': '維修區',
   'COUNCIL LANE': '議會巷',
   'BELL ST': '鐘街',
+  'SNACKS & DRINKS': '零食與飲料',
+  'CITY HALL SQUARE': '市政廳廣場',
+  'FRESH PIES & COFFEE': '現烤派與咖啡',
+  'DEPOT GATE OVERRIDE': '總站大門覆控',
+  'NIGHT MARKET FOOD COURT': '夜市美食街',
   // The long way round to the depot: night market, canal, river, freight line, signal box, Big Hold On.
   "The depot's right behind this place. Easy delivery!": '總站就在這後面。輕鬆送達！',
   'Cut through the night market': '穿過夜市',
@@ -307,4 +313,27 @@ export default {
   duck: '鴨子',
   pigeon: '鴿子',
   DEPOT: '總站',
+  // Iteration 1 revamp: scripted holdout feed lines for Crescendo 1 (Forecourt) & Crescendo 2 (Cherry St Tram).
+  'Here they come down Crust Alley!': '他們從餅皮巷衝過來了！',
+  'Quick breather — reload!': '稍微喘口氣——快換彈！',
+  "Both sides! Gate's almost up!": '兩邊都來了！閘門快升好了！',
+  'Tram bell woke the whole block!': '電車鈴把整條街都吵醒了！',
+  "Bell's warming up — reload!": '鈴還在暖機——快換彈！',
+  'Pie Lane too — watch the ladder!': '派巷也來人了——盯緊梯子！',
+  'Almost rolling — hold the bridge!': '電車快動了——守住天橋！',
+  // Iteration 5 overhaul: storefront, civic, tunnel, arcade, ferry & depot bay lightboxes.
+  'KWIK MART 24H': '24小時快捷便利商店',
+  'PUBLIC LIBRARY': '市立圖書館',
+  'RAMEN & NOODLES': '拉麵與麵館',
+  'PIE LANE BAKERY': '派巷烘焙坊',
+  'EVAC CONTROL': '撤離管制站',
+  'BAY 1 — SERVICE': '1號車位——維修區',
+  'BAY 2 — SHUTTLE': '2號車位——接駁車',
+  'BAY 3 — TIRES': '3號車位——輪胎區',
+  'TOWPATH ARCH': '縴道拱洞',
+  'SWEET DREAMS — HX-9': '好夢之夜——HX-9',
+  'SALTWATER TAFFY & ARCADE': '鹽水太妃糖遊樂場',
+  'MALLOW BAY FERRY TERMINAL': '棉花糖灣渡輪站',
+  'DEPARTURES — CANCELLED': '航班——全面停航',
+  'GROUND EXIT': '地面出口',
 } satisfies Record<string, string>;
