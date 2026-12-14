@@ -16,13 +16,11 @@ import {
   ZTYPES,
   ZT,
   ZSTATE,
-  SLEEP_ACT,
   PSTATE,
   PSTATUS,
   SURVIVORS,
   ANIM,
   MEDS,
-  isCommon,
   isBoss,
   BUBBLE,
   PIGGY,
@@ -30,18 +28,28 @@ import {
 import { isIndoor, type Level } from '../../../shared/level';
 import type { RosterEntry } from '../../../shared/protocol';
 import { SNORER } from '../../../shared/bosses';
-import {
-  Chibi,
-  ActionTag,
-  survivorLook,
-  zombieLook,
-  nameTag,
-  type ChibiLook,
-  type Pose,
-} from './chibi';
+import { Chibi, ActionTag, survivorLook, zombieLook, nameTag, type ChibiLook } from './chibi';
 import { worldGun } from './viewmodel';
 import { app, setMateTorches, MATE_TORCHES, type MateTorch } from './gfx';
-import { Sight } from '../sight';
+import {
+  RAD,
+  AIM_TILT_UP,
+  AIM_TILT_DOWN,
+  CARRIED,
+  MATE_SWINGS,
+  MATE_TOSS,
+  TOSS_BACK,
+  MATE_SHOVE,
+  mateSwingPose,
+  hex,
+  FOG_CULL,
+  POOL_MAX,
+  ASLEEP_FAR,
+  ASLEEP_HZ,
+  zombiePose,
+  teammatePose,
+} from '../actor-motion';
+export { walls } from '../remote-state';
 import type { FX } from './fx';
 import type { Sfx } from './audio';
 import type { Hud } from './hud';
@@ -67,7 +75,7 @@ export interface Mate extends Companion<Chibi> {
   /** Body drawn (not swallowed by the fog); the name tag shows regardless. */ near: boolean;
   actTag: ActionTag;
 }
-const ACT_POSE: Pose[] = ['aim', 'reload', 'heal', 'revive'];
+
 /** Bar colours: reload yellow, meds pink, revive green (as on the HUD). */
 const ACT_COLOR = [0xffffff, 0xffd43b, 0xff7eb6, 0x6be675];
 export type Zed = Infected<Chibi>;
@@ -109,146 +117,8 @@ export interface RemotesDeps {
   inRange: () => boolean;
 }
 
-const RAD = 180 / Math.PI;
-/** How far a teammate's gun (and arms) tilt with their look pitch, radians: past this the pose stops reading as aiming. */
-const AIM_TILT_UP = 1.1,
-  AIM_TILT_DOWN = -1.0;
-/**
- * A teammate's close-in swing, as everyone else sees it: one pose at progress `k` (0..1): the gun pivot's yaw
- * (radians, + turns the business end to their left) and the weapon's pitch on it (degrees, + tips it up; 55 is
- * how it is carried).
- */
-type MateSwingKey = [k: number, yaw: number, pitch: number];
-const CARRIED = 55;
-const MATE_SWINGS: Partial<
-  Record<string, { secs: number; keys: MateSwingKey[]; alt?: MateSwingKey[] }>
-> = {
-  // Bonk Bat: a flat baseball swing. Wound up over the right shoulder, levelled out front, swept round to the left.
-  bat: {
-    secs: 0.46,
-    keys: [
-      [0, 0, CARRIED],
-      [0.22, -1.4, 80],
-      [0.5, 0, 6],
-      [0.68, 1.5, 18],
-      [0.8, 1.75, 50],
-      [1, 0, CARRIED],
-    ],
-  },
-  // Snip-Snap: quick diagonal cuts that alternate (as in first person): forehand top right to bottom left, then
-  // backhand bottom left to top right.
-  machete: {
-    secs: 0.3,
-    keys: [
-      [0, 0, CARRIED],
-      [0.2, -0.9, 85],
-      [0.55, 0.9, -25],
-      [1, 0, CARRIED],
-    ],
-    alt: [
-      [0, 0, CARRIED],
-      [0.2, 1.0, -15],
-      [0.55, -0.8, 80],
-      [1, 0, CARRIED],
-    ],
-  },
-};
 /** How far in front of the shoulder pivot a teammate holds their weapon (m). */
 const GUN_Z = -0.36;
-/** A teammate's throw (s), and the part of it spent with the arm drawn back. */
-const MATE_TOSS = 0.4,
-  TOSS_BACK = 0.3;
-/** A teammate's shove (s). */
-const MATE_SHOVE = 0.3;
-const _msw: MateSwingKey = [0, 0, 0];
-/** The swing pose at progress `k`, eased between the two keys around it (into `_msw`). */
-function mateSwingPose(keys: MateSwingKey[], k: number): MateSwingKey {
-  let i = 1;
-  while (i < keys.length - 1 && keys[i][0] < k) i++;
-  const a = keys[i - 1],
-    b = keys[i],
-    u = Math.min(1, Math.max(0, (k - a[0]) / (b[0] - a[0] || 1))),
-    e = u * u * (3 - 2 * u);
-  _msw[1] = a[1] + (b[1] - a[1]) * e;
-  _msw[2] = a[2] + (b[2] - a[2]) * e;
-  return _msw;
-}
-const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
-/** Chibis farther than this past the fog's far distance are fully fogged: not drawn (m). */
-const FOG_CULL = 2;
-/** Spare zombie chibis kept per look for reuse (a Big Hold On spawns and kills hundreds). */
-const POOL_MAX = 40;
-/** Asleep zombies farther than this (m) are posed at ASLEEP_HZ instead of every frame. */
-const ASLEEP_FAR = 18,
-  ASLEEP_HZ = 12;
-/**
- * Zombies behind walls (sight.ts) are neither posed nor drawn. In sight, one is looked at again every WALL_LOOK s and
- * only hidden once no sight line has reached it for WALL_GRACE s; hidden, it is looked at every WALL_EVERY frames.
- * Within WALL_NEAR m it is always drawn. Its sight lines go to its head, middle and feet and to either side of it,
- * WALL_SIDE m wider than its body: one about to step out from behind a corner is drawn a little early.
- * Signature bosses are always drawn. `?occ=off`: none hidden (to compare).
- */
-const WALL_LOOK = 0.2,
-  WALL_GRACE = 0.5,
-  WALL_EVERY = 2,
-  WALL_NEAR = 3,
-  WALL_SIDE = 0.6;
-/** Hide zombies behind walls (`?occ=off`, or `walls.on = false` from the console: never). */
-export const walls = { on: new URLSearchParams(location.search).get('occ') !== 'off' };
-// Indexed by ZSTATE.
-const POSE: Pose[] = [
-  'idle',
-  'run',
-  'attack',
-  'stagger',
-  'windup',
-  'leap',
-  'charge',
-  'pin',
-  'ring',
-  'alert',
-  'climb',
-  'stagger', // ZSTATE.BUBBLE (11): held suspended in bubble orb
-];
-const SLEEP_POSE: Record<number, Pose> = {
-  [SLEEP_ACT.SWAY]: 'idle',
-  [SLEEP_ACT.DOZE]: 'doze',
-  [SLEEP_ACT.RUB_EYES]: 'rubEyes',
-  [SLEEP_ACT.ROAM]: 'shuffle',
-};
-
-function zombiePose(z: Zed): Pose {
-  if (z.st !== ZSTATE.IDLE) return POSE[z.st] ?? 'idle';
-  if (z.type === ZT.WEEPER) return 'sit';
-  return isCommon(z.type) ? (SLEEP_POSE[z.aux] ?? 'idle') : 'idle';
-}
-/**
- * The first time each new kind of infected comes close, one line on how to deal with it (the campaign
- * introduces them one at a time, see shared/constants.ts INTRO). Once per page load.
- */
-const TIPS: Record<number, string> = {
-  [ZT.LEAPER]: 'New threat: Leaper — it pounces from range. Shove it or shoot it mid-crouch',
-  [ZT.PUFFER]: 'New threat: Puffer — pop it from a distance: its goo calls a horde',
-  [ZT.DROOLER]: 'New threat: Drooler — it spits goo pools. Keep moving',
-  [ZT.CHARGER]: 'New threat: Charger — sidestep the rush and it stuns itself on the wall',
-  [ZT.ALARM]: 'New threat: Alarm Clock — silence it before it rings out',
-  [ZT.SNATCHER]:
-    'New threat: Snatcher — it lassoes one of you from afar. Break line of sight, or free whoever it catches',
-  [ZT.PIGGYBACK]:
-    'New threat: Piggyback — it rides a survivor away from the team. Shove it off them',
-  [ZT.WEEPER]:
-    'You hear sobbing: a Weeper. Give her a wide berth and do not shoot her — or kill her fast',
-  [ZT.TINPOT]:
-    'New threat: Tinpot — its pots stop most of a bullet from the front. Shove it, flank it, or use a close-in weapon',
-  [ZT.RAINCOAT]: 'New threat: Raincoat — fire does nothing to it',
-  [ZT.UNDERBED]:
-    'New threat: Under-Bed — it hides under cars and beds and grabs ankles. Shoot the slippers, or shove a caught teammate free',
-  [ZT.HARDHAT]: 'New threat: Hardhat — its helmet shrugs off headshots. Aim for the body',
-  [ZT.TOOTH_FAIRY]:
-    'New threat: Tooth Fairy — shoves trip it and drop stolen items before it flees',
-  [ZT.FLOATIE]: 'New threat: Pool Floatie — pops loud on death and bounces shoves back',
-};
-
 const _a: V3 = { x: 0, y: 0, z: 0 },
   _b: V3 = { x: 0, y: 0, z: 0 };
 /** Teammates farther than this from the camera (m) do not light the world with their flashlight (the beam fades out by 30 m). */
@@ -266,18 +136,7 @@ const torchPool: (MateTorch & { d: number })[] = Array.from({ length: MATE_TORCH
 const torches: (MateTorch & { d: number })[] = [];
 
 export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
-  /** Awake infected within 22 m of the listener, for the horde murmur and tension bed (see main.ts `listen`). */
-  threat = 0;
   private readonly corpses: Corpse[] = [];
-  private readonly seenTypes = new Set<number>([ZT.WALKER, ZT.BRUTE]);
-  private tinpotTipped = false;
-  private groanT = 2;
-  /** Walls the zombies hide behind, for the level they were worked out for. */
-  private sight: Sight | null = null;
-  private sightOf: Level | null = null;
-  private frame = 0;
-  /** Zombies hidden behind walls last frame (for `?debug`). */
-  walled = 0;
 
   protected infected(type: number, id: number) {
     const rig = this.takeChibi(zombieLook(type, id));
@@ -505,26 +364,6 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
     list.push(c);
   }
 
-  /** Bullets bouncing off a Tinpot: say why, once. */
-  tinpotTip(): void {
-    if (this.tinpotTipped) return;
-    this.tinpotTipped = true;
-    this.deps.hud.feed(
-      t("A Tinpot's front soaks up most of a bullet — shove it first, or hit it from behind"),
-    );
-  }
-
-  private firstSight(z: Zed): void {
-    const { me, hud } = this.deps;
-    if (
-      this.deps.inRange() ||
-      Math.hypot(z.x - me.x, z.z - me.z) > (z.type === ZT.WEEPER ? 30 : 22)
-    )
-      return;
-    this.seenTypes.add(z.type);
-    if (TIPS[z.type]) hud.feed(t(TIPS[z.type]));
-  }
-
   // ----------------------------------------------------------------- frame
   /**
    * Teammates' flashlights light the world as yours does: the nearest MATE_TORCHES to the camera that are on.
@@ -569,10 +408,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
   update(dt: number, time: number, view: RemotesView): void {
     const { me, sfx, fx } = this.deps;
     const { cam, level: L } = view;
-    if (this.sightOf !== L) {
-      this.sightOf = L;
-      this.sight = new Sight(L, true);
-    }
+    this.useSight(L);
     const far = L.def.theme.fogFar + FOG_CULL,
       far2 = far * far;
     const inFog = (x: number, y: number, z: number) =>
@@ -627,36 +463,8 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       const busy = act !== ACT.NONE && m.swing <= 0 && m.toss <= 0;
       // Chapter 5: an ankle held by an Under-Bed (they still aim and fire), a drum on the shoulder, an eye to a scope.
       const carry = alive && (m.status & PSTATUS.CARRY) !== 0,
-        rooted = (m.status & PSTATUS.ROOTED) !== 0,
         riding = alive && (m.status & PSTATUS.RIDE) !== 0;
-      const pose: Pose =
-        m.st === PSTATE.DOWN || m.status & PSTATUS.KNOCKED
-          ? 'down'
-          : rooted
-            ? 'rooted'
-            : this.pinned.has(m.id)
-              ? 'stagger'
-              : m.swing > 0
-                ? wd?.id === 'machete'
-                  ? 'slash'
-                  : 'swing'
-                : m.shove > 0
-                  ? 'shove'
-                  : lob || (tossK >= 0 && tossK < TOSS_BACK)
-                    ? 'lob'
-                    : tossK >= 0
-                      ? 'toss'
-                      : busy
-                        ? ACT_POSE[act]
-                        : carry
-                          ? 'carry'
-                          : m.anim & ANIM.SCOPE && alive
-                            ? 'scope'
-                            : riding
-                              ? 'ride'
-                              : m.speed > 1
-                                ? 'run'
-                                : 'aim';
+      const pose = teammatePose(m, this.pinned.has(m.id), tossK, lob, busy ? act : ACT.NONE);
       // Gun up, it points where they look (up or down, as their torch does); otherwise it eases back to level.
       const up =
         m.mount < 0 && (pose === 'aim' || pose === 'run' || pose === 'scope' || pose === 'ride');
@@ -793,7 +601,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
           fx.rope(_a, _b);
         }
       }
-      if (!this.seenTypes.has(z.type)) this.firstSight(z);
+      this.firstSight(z);
       // A ringing Alarm Clock keeps rattling until it is shot (or rings out).
       if (z.st === ZSTATE.RING) {
         z.sfxT -= dt;
@@ -862,71 +670,5 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       }
     }
     this.audio(dt, cam, view.listenY);
-  }
-
-  /**
-   * Is zombie `z` (standing at `p`) hidden behind walls from the camera? Conservative (see sight.ts and the WALL_
-   * constants): only walls hide, a single sight line that gets through shows it, and it stays shown for a grace
-   * period after the last one did.
-   */
-  private hide(z: Zed, p: pc.Vec3, cam: V3, time: number): boolean {
-    const s = this.sight;
-    if (!s || !walls.on || isBoss(z.type)) return (z.walled = false);
-    const dx = p.x - cam.x,
-      dz = p.z - cam.z,
-      d = Math.hypot(dx, dz);
-    if (d < WALL_NEAR) {
-      z.sawT = time;
-      return (z.walled = false);
-    }
-    if (z.walled ? (this.frame + z.id) % WALL_EVERY !== 0 : time < z.lookT) return z.walled;
-    z.lookT = time + WALL_LOOK * (0.75 + 0.5 * ((z.id * 0.618) % 1)); // spread out, so the crowd is not all looked at on one frame
-    const sc = ZTYPES[z.type].scale,
-      side = 0.5 * sc + WALL_SIDE,
-      ux = (-dz / d) * side,
-      uz = (dx / d) * side,
-      mid = p.y + 0.85 * sc;
-    if (
-      s.clear(cam.x, cam.y, cam.z, p.x, mid, p.z) ||
-      s.clear(cam.x, cam.y, cam.z, p.x, p.y + 1.6 * sc, p.z) ||
-      s.clear(cam.x, cam.y, cam.z, p.x + ux, mid, p.z + uz) ||
-      s.clear(cam.x, cam.y, cam.z, p.x - ux, mid, p.z - uz) ||
-      s.clear(cam.x, cam.y, cam.z, p.x, p.y + 0.2, p.z)
-    )
-      z.sawT = time;
-    return (z.walled = time - z.sawT > WALL_GRACE);
-  }
-
-  /**
-   * Crowd voices, throttled: one walker voice at a time (more often in a crowd, at most ~5 a second;
-   * the horde murmur bed carries the mass), dozing walkers snore, and each special nearby makes its
-   * own presence cue on its own timer.
-   */
-  private audio(dt: number, cam: V3, ly: number): void {
-    const { sfx } = this.deps;
-    let awake = 0;
-    for (const z of this.zeds.values()) {
-      const d = Math.hypot(z.x - cam.x, z.y - ly, z.z - cam.z);
-      if (z.st !== ZSTATE.IDLE && d < 22) awake++;
-      if (!isCommon(z.type) && z.st !== ZSTATE.RING && d < 40) {
-        z.vox -= dt;
-        if (z.vox <= 0) z.vox = sfx.at(z.y).special(z.type, z.x, z.z, z.st);
-      }
-    }
-    this.threat = awake;
-    this.groanT -= dt;
-    if (this.groanT <= 0 && this.zeds.size) {
-      this.groanT = (0.4 + Math.random() * 1.3) / Math.min(2.5, 1 + awake / 8);
-      const near = [...this.zeds.values()].filter(
-        (z) =>
-          isCommon(z.type) &&
-          Math.hypot(z.x - cam.x, z.y - ly, z.z - cam.z) < (z.st === ZSTATE.IDLE ? 14 : 26),
-      );
-      if (near.length) {
-        const z = near[(Math.random() * near.length) | 0];
-        if (z.st === ZSTATE.IDLE) sfx.at(z.y).snore(z.x, z.z);
-        else sfx.at(z.y).groan(z.x, z.z);
-      }
-    }
   }
 }

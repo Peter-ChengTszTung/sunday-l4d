@@ -1,13 +1,68 @@
 // One roster, snapshot interpreter and interpolation law for both presentations.
 // The simulation reads these positions for traces, pickup prompts and revives.
 // The renderer supplies the figure and equipment for a newly seen actor.
+import type { Level } from '../../shared/level';
+import type { V3 } from './shots';
+import { Sight } from './sight';
+import { t } from './i18n';
 import type { Entity } from 'playcanvas';
 import type { RosterEntry, PlayerSnap, ZombieSnap } from '../../shared/protocol';
-import { ZTYPES, ZT, ZSTATE, PSTATE, ANIM, isBoss, WEAPONS, animMed } from '../../shared/constants';
+import {
+  ZTYPES,
+  ZT,
+  ZSTATE,
+  PSTATE,
+  ANIM,
+  isBoss,
+  isCommon,
+  WEAPONS,
+  animMed,
+} from '../../shared/constants';
 import type { Sfx as ClassicSound } from './classic/audio';
 import type { Sfx as SpatialSound } from './audio';
 import type { FX as ClassicFX } from './classic/fx';
 import type { FX as SpatialFX } from './fx';
+
+/**
+ * Zombies behind walls (sight.ts) are neither posed nor drawn. In sight, one is looked at again every WALL_LOOK s and
+ * only hidden once no sight line has reached it for WALL_GRACE s; hidden, it is looked at every WALL_EVERY frames.
+ * Within WALL_NEAR m it is always drawn. Its sight lines go to its head, middle and feet and to either side of it,
+ * WALL_SIDE m wider than its body: one about to step out from behind a corner is drawn a little early.
+ * Signature bosses are always drawn. `?occ=off`: none hidden (to compare).
+ */
+const WALL_LOOK = 0.2,
+  WALL_GRACE = 0.5,
+  WALL_EVERY = 2,
+  WALL_NEAR = 3,
+  WALL_SIDE = 0.6;
+/** Hide zombies behind walls (`?occ=off`, or `walls.on = false` from the console: never). */
+export const walls = { on: new URLSearchParams(globalThis.location?.search).get('occ') !== 'off' };
+/**
+ * The first time each new kind of infected comes close, one line on how to deal with it (the campaign
+ * introduces them one at a time, see shared/constants.ts INTRO). Once per page load.
+ */
+const TIPS: Record<number, string> = {
+  [ZT.LEAPER]: 'New threat: Leaper — it pounces from range. Shove it or shoot it mid-crouch',
+  [ZT.PUFFER]: 'New threat: Puffer — pop it from a distance: its goo calls a horde',
+  [ZT.DROOLER]: 'New threat: Drooler — it spits goo pools. Keep moving',
+  [ZT.CHARGER]: 'New threat: Charger — sidestep the rush and it stuns itself on the wall',
+  [ZT.ALARM]: 'New threat: Alarm Clock — silence it before it rings out',
+  [ZT.SNATCHER]:
+    'New threat: Snatcher — it lassoes one of you from afar. Break line of sight, or free whoever it catches',
+  [ZT.PIGGYBACK]:
+    'New threat: Piggyback — it rides a survivor away from the team. Shove it off them',
+  [ZT.WEEPER]:
+    'You hear sobbing: a Weeper. Give her a wide berth and do not shoot her — or kill her fast',
+  [ZT.TINPOT]:
+    'New threat: Tinpot — its pots stop most of a bullet from the front. Shove it, flank it, or use a close-in weapon',
+  [ZT.RAINCOAT]: 'New threat: Raincoat — fire does nothing to it',
+  [ZT.UNDERBED]:
+    'New threat: Under-Bed — it hides under cars and beds and grabs ankles. Shoot the slippers, or shove a caught teammate free',
+  [ZT.HARDHAT]: 'New threat: Hardhat — its helmet shrugs off headshots. Aim for the body',
+  [ZT.TOOTH_FAIRY]:
+    'New threat: Tooth Fairy — shoves trip it and drop stolen items before it flees',
+  [ZT.FLOATIE]: 'New threat: Pool Floatie — pops loud on death and bounces shoves back',
+};
 
 interface Figure {
   group: Entity;
@@ -41,6 +96,8 @@ export interface Companion<T extends Figure> extends Target {
   actT: number;
 }
 interface Bindings {
+  hud: { feed(message: string): void };
+  inRange(): boolean;
   me: { x: number; gy: number; z: number };
   sfx: ClassicSound | SpatialSound;
   fx: ClassicFX | SpatialFX;
@@ -95,7 +152,25 @@ export abstract class RemoteState<T extends Figure, M extends Companion<T>, D ex
   readonly zeds = new Map<number, Infected<T>>();
   readonly pinned = new Set<number>();
   readonly pinBy = new Map<number, number>();
+  /** Awake infected within 22 m of the listener, for the horde murmur and tension bed (see main.ts `listen`). */
+  threat = 0;
+  private readonly seenTypes = new Set<number>([ZT.WALKER, ZT.BRUTE]);
+  private tinpotTipped = false;
+  private groanT = 2;
+  /** Walls the zombies hide behind, for the level they were worked out for. */
+  protected sight: Sight | null = null;
+  protected sightOf: Level | null = null;
+  protected frame = 0;
+  /** Zombies hidden behind walls last frame (for `?debug`). */
+  walled = 0;
+
   private lastSwipe = 0;
+  protected useSight(L: Level) {
+    if (this.sightOf !== L) {
+      this.sightOf = L;
+      this.sight = new Sight(L);
+    }
+  }
 
   constructor(protected readonly deps: D) {}
   protected abstract addMate(r: RosterEntry): M;
@@ -262,5 +337,91 @@ export abstract class RemoteState<T extends Figure, M extends Companion<T>, D ex
   unpin(pid: number): void {
     this.pinned.delete(pid);
     for (const [zid, p] of this.pinBy) if (p === pid) this.pinBy.delete(zid);
+  }
+  /** Bullets bouncing off a Tinpot: say why, once. */
+  tinpotTip(): void {
+    if (this.tinpotTipped) return;
+    this.tinpotTipped = true;
+    this.deps.hud.feed(
+      t("A Tinpot's front soaks up most of a bullet — shove it first, or hit it from behind"),
+    );
+  }
+
+  protected firstSight(z: Infected<T>): void {
+    if (this.seenTypes.has(z.type)) return;
+    const { me, hud } = this.deps;
+    if (
+      this.deps.inRange() ||
+      Math.hypot(z.x - me.x, z.z - me.z) > (z.type === ZT.WEEPER ? 30 : 22)
+    )
+      return;
+    this.seenTypes.add(z.type);
+    if (TIPS[z.type]) hud.feed(t(TIPS[z.type]));
+  }
+
+  /**
+   * Is zombie `z` (standing at `p`) hidden behind walls from the camera? Conservative (see sight.ts and the WALL_
+   * constants): only walls hide, a single sight line that gets through shows it, and it stays shown for a grace
+   * period after the last one did.
+   */
+  protected hide(z: Infected<T>, p: V3, cam: V3, time: number): boolean {
+    const s = this.sight;
+    if (!s || !walls.on || isBoss(z.type)) return (z.walled = false);
+    const dx = p.x - cam.x,
+      dz = p.z - cam.z,
+      d = Math.hypot(dx, dz);
+    if (d < WALL_NEAR) {
+      z.sawT = time;
+      return (z.walled = false);
+    }
+    if (z.walled ? (this.frame + z.id) % WALL_EVERY !== 0 : time < z.lookT) return z.walled;
+    z.lookT = time + WALL_LOOK * (0.75 + 0.5 * ((z.id * 0.618) % 1)); // spread out, so the crowd is not all looked at on one frame
+    const sc = ZTYPES[z.type].scale,
+      side = 0.5 * sc + WALL_SIDE,
+      ux = (-dz / d) * side,
+      uz = (dx / d) * side,
+      mid = p.y + 0.85 * sc;
+    if (
+      s.clear(cam.x, cam.y, cam.z, p.x, mid, p.z) ||
+      s.clear(cam.x, cam.y, cam.z, p.x, p.y + 1.6 * sc, p.z) ||
+      s.clear(cam.x, cam.y, cam.z, p.x + ux, mid, p.z + uz) ||
+      s.clear(cam.x, cam.y, cam.z, p.x - ux, mid, p.z - uz) ||
+      s.clear(cam.x, cam.y, cam.z, p.x, p.y + 0.2, p.z)
+    )
+      z.sawT = time;
+    return (z.walled = time - z.sawT > WALL_GRACE);
+  }
+
+  /**
+   * Crowd voices, throttled: one walker voice at a time (more often in a crowd, at most ~5 a second;
+   * the horde murmur bed carries the mass), dozing walkers snore, and each special nearby makes its
+   * own presence cue on its own timer.
+   */
+  protected audio(dt: number, cam: V3, ly: number): void {
+    const { sfx } = this.deps;
+    let awake = 0;
+    for (const z of this.zeds.values()) {
+      const d = Math.hypot(z.x - cam.x, z.y - ly, z.z - cam.z);
+      if (z.st !== ZSTATE.IDLE && d < 22) awake++;
+      if (!isCommon(z.type) && z.st !== ZSTATE.RING && d < 40) {
+        z.vox -= dt;
+        if (z.vox <= 0) z.vox = sfx.at(z.y).special(z.type, z.x, z.z, z.st);
+      }
+    }
+    this.threat = awake;
+    this.groanT -= dt;
+    if (this.groanT <= 0 && this.zeds.size) {
+      this.groanT = (0.4 + Math.random() * 1.3) / Math.min(2.5, 1 + awake / 8);
+      const near = [...this.zeds.values()].filter(
+        (z) =>
+          isCommon(z.type) &&
+          Math.hypot(z.x - cam.x, z.y - ly, z.z - cam.z) < (z.st === ZSTATE.IDLE ? 14 : 26),
+      );
+      if (near.length) {
+        const z = near[(Math.random() * near.length) | 0];
+        if (z.st === ZSTATE.IDLE) sfx.at(z.y).snore(z.x, z.z, z.id);
+        else sfx.at(z.y).groan(z.x, z.z, false, z.id);
+      }
+    }
   }
 }

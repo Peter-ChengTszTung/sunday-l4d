@@ -49,7 +49,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     world = buildWorld(L),
     root = gfx.app.root.findByName('world') as PC.Entity;
   world.update(0, 0.016, -1, 0, -1);
-  const sight = new Sight(L, classic);
+  const sight = new Sight(L);
   // What can cover a point: every opaque triangle that is drawn back-face culled (lit panes left out: the safe side).
   const solid = new Set<PC.Material>([gfx.toonMat, gfx.ceilMat, gfx.toonTexMat]);
   const tris: number[] = [],

@@ -23,7 +23,7 @@ export class Sight {
 
   private readonly seams?: Uint8Array;
 
-  constructor(L: Level, classic = false) {
+  constructor(L: Level) {
     const def = L.def,
       { W, H, WH, levels } = L;
     this.W = W;
@@ -53,28 +53,26 @@ export class Sight {
     this.at = at;
     this.iv = Float32Array.from(iv);
 
-    if (classic) {
-      // Original architecture omits the vertical face between neighbouring
-      // walls that differ by at most 5 cm. An eye can see through such a
-      // step on a graded bank. If this would be the first blocker, keep
-      // drawing the actor. A farther wall may be inside the same bank.
-      let seams: Uint8Array | undefined;
-      for (let c = 0; c < WH; c++) {
-        for (let i = at[c]; i < at[c + 1]; i++) {
-          const h = iv[2 * i + 1];
-          for (let side = 0; side < 4; side++) {
-            if ((side === 0 && c % W === 0) || (side === 1 && c % W === W - 1)) continue;
-            const d = c + (side === 0 ? -1 : side === 1 ? 1 : side === 2 ? -W : W);
-            if (d < 0 || d >= WH) continue;
-            for (let j = at[d]; j < at[d + 1]; j++) {
-              const rise = h - iv[2 * j + 1];
-              if (rise > 0 && rise <= 0.05) (seams ??= new Uint8Array(WH))[c] = 1;
-            }
+    // The shared wall plan omits the vertical face between neighbouring
+    // walls that differ by at most 5 cm. An eye can see through such a
+    // step on a graded bank. If this would be the first blocker, keep
+    // drawing the actor. A farther wall may be inside the same bank.
+    let seams: Uint8Array | undefined;
+    for (let c = 0; c < WH; c++) {
+      for (let i = at[c]; i < at[c + 1]; i++) {
+        const h = iv[2 * i + 1];
+        for (let side = 0; side < 4; side++) {
+          if ((side === 0 && c % W === 0) || (side === 1 && c % W === W - 1)) continue;
+          const d = c + (side === 0 ? -1 : side === 1 ? 1 : side === 2 ? -W : W);
+          if (d < 0 || d >= WH) continue;
+          for (let j = at[d]; j < at[d + 1]; j++) {
+            const rise = h - iv[2 * j + 1];
+            if (rise > 0 && rise <= 0.05) (seams ??= new Uint8Array(WH))[c] = 1;
           }
         }
       }
-      this.seams = seams;
     }
+    this.seams = seams;
   }
 
   /** Is the straight line from (ax, ay, az) to (bx, by, bz) clear of every wall? */
