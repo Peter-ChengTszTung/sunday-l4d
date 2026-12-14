@@ -12,6 +12,8 @@ const install = `
  if(g.performanceSettings?.().target)throw Error('Use fixed resolution for held frame comparisons');
  const roots=engine.root.findComponents('camera').map(c=>c.renderTarget)
     .filter(rt=>rt?.depthBuffer&&rt?.colorBuffer&&rt.samples>1);
+ const lightCameras=engine.root.findComponents('camera').filter(c=>
+    c.enabled&&c.entity.enabled&&['Key visibility','Beam visibility','Pool visibility'].includes(c.entity.name));
  const active=[];
  const surfaces=new Map();
  const world=engine.scene.layers.getLayerByName('World');
@@ -333,6 +335,18 @@ const install = `
           m.shaderDesc={...current,uniqueName:current.uniqueName+mode,fragmentGLSL};
           m.update();
         }
+      }else if(mode.startsWith('held')){
+        // A frozen pose, shaken-out uniforms and the original sampled depth
+        // textures. Isolate the upper bound of reusing each shadow, including
+        // culling, without changing the light evaluation on the receiver.
+        // Run this on its own, never in combination with a variant shader.
+        const wanted=mode.slice(4);
+        for(const camera of lightCameras){
+          if(wanted!=='All'&&!camera.entity.name.startsWith(wanted))continue;
+          if(!camera.renderTarget?.depthBuffer?.compareOnRead)throw Error('Missing comparison target');
+          camera.enabled=false;
+          active.push(()=>{camera.enabled=true;});
+        }
       }else if(mode==='resolve'){
         if(roots.length!==2)throw Error('Expected two MSAA camera attachments, have '+roots.length);
         for(const rt of roots){
@@ -476,7 +490,7 @@ const install = `
  q.frozen=true;
  g.net.onMessage=msg=>{if(msg.t==='s')q.snaps++};
  if(gpu)gpu.enabled=false;
- return {msaa:roots.map(r=>[r.width,r.height,r.samples]),materials:[...surfaces.values()].map(({desc})=>desc.uniqueName),
+ return {lights:lightCameras.map(c=>c.entity.name),msaa:roots.map(r=>[r.width,r.height,r.samples]),materials:[...surfaces.values()].map(({desc})=>desc.uniqueName),
    leafAniso:atlas?.anisotropy,actors:g.horde?.bodies??0,stockDepth:depthPass.length,combinedResolve:roots.every(r=>!r.autoResolve),
    cameraConstant:[...surfaces.values()].some(s=>s.constant),
    wallShader:[...surfaces.keys()].some(m=>m.getDefine('ARCHITECTURE')),
@@ -491,6 +505,10 @@ export async function comparePass(p: Player, scene: string, options: string) {
     for (const change of v.split('+'))
       assert(
         [
+          'heldAll',
+          'heldKey',
+          'heldPool',
+          'heldBeam',
           'resolve',
           'world',
           'scenery',
@@ -531,6 +549,8 @@ export async function comparePass(p: Player, scene: string, options: string) {
           'cubic16',
         ].includes(change),
       );
+  for (const id of choices)
+    if (id.includes('held')) assert(!id.includes('+'), 'Measure one shadow cache bound at a time');
   const setup = await p.call(install);
   const blocks: Block[] = [];
   const images: Record<string, Image> = {};
@@ -543,6 +563,7 @@ export async function comparePass(p: Player, scene: string, options: string) {
         'return await q.experiment.image(' + JSON.stringify(view) + ')',
       );
       assert(image.lit > 1000, 'Black image or stale framebuffer');
+      if (id.startsWith('held')) assert.equal(image.pixels, 0, 'Depth comparison changed ' + id);
       images[id] = image;
       await p.shot(scene + '-' + id.replaceAll('+', '-'));
     }
