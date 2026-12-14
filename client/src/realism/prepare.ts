@@ -38,6 +38,8 @@ function gate() {
 export const preparation = {
   running: false,
   delivered: 0,
+  extras: 0,
+  extended: false,
   leaves: false,
   bytes: 0,
   waiting: 0,
@@ -82,10 +84,19 @@ function prepare() {
       if (d.art) setTimeout(() => sink?.leaves(), 10000);
     } else {
       route(d);
-      preparation.delivered++;
+      if (d.extra) preparation.extras++;
+      else preparation.delivered++;
       for (const a of Object.values(d.data)) preparation.bytes += a?.byteLength ?? 0;
     }
   };
+  // The extra CPU packets replace a synchronous build on first receipt.
+  // Keep the smaller cache for touch devices and memory-limited desktops.
+  const ram = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  preparation.extended =
+    (ram === undefined || ram > 4) &&
+    !matchMedia('(pointer: coarse)').matches &&
+    new URLSearchParams(location.search).get('costumes') !== '0';
+  worker.postMessage(preparation.extended);
   // Serve any pending module requests before the long world build.
   // Collect the transferred atlas immediately afterwards.
   async function pause(g: ReturnType<typeof gate>, limit: number) {

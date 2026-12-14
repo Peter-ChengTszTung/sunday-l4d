@@ -24,7 +24,8 @@ import { createHash } from 'node:crypto';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { PROP_TOP } from '../shared/level';
 import { merge, type Geo } from '../client/src/geo';
-import { garment, buffers } from '../client/src/realism/garment';
+import { buffers } from '../client/src/realism/garment';
+import { costume, costumeKey } from '../client/src/realism/costume';
 import { rankIndices } from '../client/src/realism/ranks';
 import { M, traceGrids, type Topology } from '../client/src/realism/forge';
 import { Forge, cross, dot, length, sub, type V, type Point } from '../client/src/realism/forge';
@@ -354,6 +355,7 @@ for (const [i, look] of looks.entries()) {
   if (i === 1 || i === 8) assert.deepEqual(near, verify(id, make(true)));
   record(id, 'client/src/realism/portrait.ts', 'head', { anchor: 'occipital hinge', near, far });
 }
+const costumeKeys = new Map<string, string>();
 for (const [i, look] of looks.entries()) {
   const boss = look.zombie;
   const id = 'actor/' + (look.zombie ?? 'survivor') + '-' + i;
@@ -365,7 +367,11 @@ for (const [i, look] of looks.entries()) {
     // Reference the full merged geometry and original byte packing. A
     // transferred actor must be identical, including its middle index set.
     const merged = merge(segments.map(([g]) => g));
-    const data = garment(recipe, !!trace);
+    const key = costumeKey(look, near);
+    const owner = id + (near ? '/near' : '/far');
+    assert.equal(costumeKeys.get(key) ?? owner, owner, 'Duplicate costume key ' + id);
+    costumeKeys.set(key, owner);
+    const data = costume(look, near);
     const transfers = buffers(data);
     const received = structuredClone(data, { transfer: transfers });
     assert(

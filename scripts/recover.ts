@@ -2,6 +2,7 @@
 // Inspect the actual resident colour/alpha after painting, transfer and restore.
 import assert from 'node:assert/strict';
 import type { CdpPage } from './cdp';
+import { isBossKind, SPECIAL_LOOKS, WALKER_LOOKS } from '../client/src/cast';
 export async function recover(
   page: CdpPage,
   capture: (k: string, pose: unknown) => Promise<void>,
@@ -11,7 +12,13 @@ export async function recover(
   const sample = () =>
     page.eval<{
       art: null | { digest: string; moment: number[] };
-      prep?: { delivered: number; running: boolean; leaves: boolean };
+      prep?: {
+        delivered: number;
+        running: boolean;
+        leaves: boolean;
+        extended: boolean;
+        extras: number;
+      };
       shaders: number;
       draws: number;
     }>(`(async()=>{
@@ -62,7 +69,12 @@ export async function recover(
   if (real) {
     assert.equal(before.prep?.running, false);
     assert.equal(before.prep?.leaves, !blocked);
-    assert.equal(before.prep?.delivered, blocked ? 0 : 12);
+    assert.equal(before.prep?.delivered, blocked ? 0 : 2 * WALKER_LOOKS.length);
+    const extra = SPECIAL_LOOKS.slice(1).reduce(
+      (n, look) => n + (isBossKind(look.zombie) ? 1 : 2),
+      0,
+    );
+    assert.equal(before.prep?.extras, !blocked && before.prep?.extended ? extra : 0);
     assert(before.art && after.art);
     const a = before.art.moment,
       b = after.art.moment;

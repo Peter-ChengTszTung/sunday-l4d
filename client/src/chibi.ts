@@ -15,15 +15,14 @@ import {
   CHIBI_PARTS,
   SURVIVOR_PARTS,
 } from './gfx';
-import { garment, outfit, type Garment } from './realism/garment';
-import type { Segment } from './realism/skeleton';
+import type { Garment } from './realism/garment';
+import { costume, costumeKey } from './realism/costume';
 import { Forge, tau } from './realism/forge';
 import type { Collapse } from './realism/collapse';
 import { B } from './realism/skeleton';
 import { identity, measure, type Measurements } from './realism/identity';
 import { Movement } from './realism/movement';
 import { signature } from './realism/signatures';
-import { citizen } from './realism/wardrobe';
 import { type ChibiLook, type Pose, SPECIAL_LOOKS } from './cast';
 import { Horde, type HordeItem } from './horde';
 import {
@@ -90,15 +89,11 @@ export function prepareActor(key: string, packet: Garment) {
   if (!cache.has(key)) clothes.set(key, packet);
 }
 /** One merged mesh for a look: [geometry, part index] pairs, each in its part's local space. */
-function cachedChibi(
-  key: string,
-  build: () => Segment[],
-  aabb = POSE_AABB,
-  ranks = false,
-): pc.Mesh {
+function cachedChibi(look: ChibiLook, near: boolean, aabb = POSE_AABB): pc.Mesh {
+  const key = costumeKey(look, near);
   let m = cache.get(key);
   if (!m) {
-    const data = clothes.get(key) ?? garment(build, ranks);
+    const data = clothes.get(key) ?? costume(look, near);
     clothes.delete(key);
     m = new pc.Mesh(device);
     m.setPositions(data.pos);
@@ -351,7 +346,6 @@ export class Chibi implements HordeItem {
     farOnly = false,
   ) {
     this.manner(look.skin ^ look.shirt);
-    const k = outfit(look);
     const z = look.zombie,
       boss = isBossKind(z) ? z : null,
       rig = boss ? BOSS_RIG[boss] : null;
@@ -361,15 +355,14 @@ export class Chibi implements HordeItem {
     this.motion =
       boss && boss !== 'nurse' && boss !== 'bell' ? null : new Movement(look, this.nodes);
     if (this.motion && boss === 'bell') this.motion.bell = this.bellAt;
-    const build = (): Segment[] => (boss ? signature(boss, look) : citizen(look, !farOnly));
-    this.far = instanced && z && !boss ? cachedChibi(`${k}|far`, () => citizen(look, false)) : null;
+    this.far = instanced && z && !boss ? cachedChibi(look, false) : null;
     const mesh = cachedChibi(
-      farOnly && !boss ? `${k}|far` : k,
-      build,
+      look,
+      !farOnly,
       boss === 'snorer' ? SNORER_AABB : boss ? BOSS_AABB : POSE_AABB,
-      !farOnly && z === 'walker',
     );
-    this.middle = z === 'walker' && !farOnly ? (cache.get(k + '|rank') ?? null) : null;
+    this.middle =
+      z === 'walker' && !farOnly ? (cache.get(costumeKey(look, true) + '|rank') ?? null) : null;
     this.bodyBaseY = rig?.bodyY ?? 0;
     this.headBaseY = rig?.headY ?? 0;
     this.headS = rig?.headS ?? 1;
