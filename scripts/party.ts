@@ -230,17 +230,18 @@ export async function party(
       await page.device(width, height, dpr);
       group.team.push(new Player(page, labels[i], capture));
     }
-    const map = timing
-      ? 5
-      : stage === 'checkpoint'
-        ? 0
-        : stage === 'campaign'
-          ? chapter
-          : stage === 'freight' || stage === 'ride'
-            ? 7
-            : stage === 'fuel' || stage === 'record-fuel'
-              ? 4
-              : undefined;
+    const map =
+      timing || stage === 'convoy'
+        ? 5
+        : stage === 'checkpoint'
+          ? 0
+          : stage === 'campaign'
+            ? chapter
+            : stage === 'freight' || stage === 'ride'
+              ? 7
+              : stage === 'fuel' || stage === 'record-fuel'
+                ? 4
+                : undefined;
     const flags = (map !== undefined ? 'god&calm&' : '') + query;
     const leader = full ? 4 : 0;
     group.room = await group.team[leader].start(url, flags, '', map);
@@ -269,6 +270,8 @@ export async function party(
         await import('./squad-benchmark')
       ).measureSquad(group, stage, profile, compare, isolate);
     else if (stage === 'checkpoint') await (await import('./crossing')).checkpoint(group);
+    else if (stage === 'yard') await (await import('./daydream')).daydream(group);
+    else if (stage === 'convoy') await (await import('./convoy')).convoy(group);
     else if (stage === 'ride') await (await import('./ride')).dreamWheel(group);
     else if (stage === 'freight') await (await import('./freight')).freight(group);
     else if (stage === 'casualty') await casualty(group);

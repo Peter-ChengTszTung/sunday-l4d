@@ -25,6 +25,7 @@ import type { World } from './world';
 import type { Sfx } from './audio';
 import type { FX } from './fx';
 
+import { testStand } from '../wheel-stand';
 import { cabin } from '../wheel-clock';
 import { anchor } from '../cue-anchor';
 import type { FairClock } from '../fair-clock';
@@ -279,6 +280,46 @@ export function buildSetPieces(
     const cyl = cylinder(12),
       cb = box(),
       wheelParts = [];
+    let stand: pc.Entity | undefined;
+    if (def.id === 'testroom') {
+      const palette = {
+        post: 0x2bb3c2,
+        tie: 0x54506e,
+        beam: 0x2bb3c2,
+        diagonal: 0x8878ab,
+        bearing: 0xf08fb2,
+        strap: 0xffd43b,
+      };
+      const truss: ReturnType<typeof make>[] = [];
+      testStand(L, r, (part, a, b, radius) => {
+        const x = b[0] - a[0],
+          y = b[1] - a[1],
+          z = b[2] - a[2];
+        const rx = Math.atan2(z, y),
+          rz = -Math.atan2(x, Math.hypot(y, z));
+        truss.push(
+          make(
+            cyl,
+            palette[part],
+            trs(
+              a[0] + x / 2,
+              a[1] + y / 2,
+              a[2] + z / 2,
+              rx,
+              0,
+              rz,
+              radius,
+              Math.hypot(x, y, z),
+              radius,
+            ),
+          ),
+        );
+      });
+      const mesh = toMesh(device, merge(truss));
+      meshes.push(mesh);
+      stand = meshEntity(mesh, toonMat, undefined, 'test-bearing');
+      wheelFrame.addChild(stand);
+    }
     const N = 12,
       halfW = 1.15;
     for (const sx of [-1, 1]) {
@@ -402,6 +443,7 @@ export function buildSetPieces(
     return ((t, dt, step, hold, qx, remaining, rider) => {
       const aboard = !!rider && step === i;
       if (aboard !== seated[0].enabled) {
+        stand?.setLocalPosition(0, aboard ? cabin.suspension : 0, 0);
         rotor.setLocalPosition(0, aboard ? cabin.suspension : 0, 0);
         for (let j = 0; j < N; j++) {
           gondolas[j].render!.enabled = !aboard;

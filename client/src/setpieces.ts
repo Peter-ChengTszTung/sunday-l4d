@@ -1,8 +1,8 @@
 import { spindles, yoke } from './blueprints/gallopers';
-import { railBase } from './blueprints/bogie';
+import { railBase, industrial } from './blueprints/bogie';
 import { shuttle, yawOf } from './blueprints/transit';
 import type { World } from './world';
-import { Supply } from './realism/supply';
+import { Supply, brass, graphite, iron } from './realism/supply';
 import { bulbs as festivalLamps } from './blueprints/festival';
 // Scripted moments on quest steps that carry a `cue` (shared/level.ts StepCue). Purely cosmetic and
 // client-side: they read the step index, whether a holdout is running, and optional `qx` progress.
@@ -32,6 +32,7 @@ import {
 import type { Sfx } from './audio';
 import type { FX } from './fx';
 
+import { testStand } from './wheel-stand';
 import { anchor } from './cue-anchor';
 import type { FairClock } from './fair-clock';
 import { bindCues, orbit, type SetPieces } from './step-cues';
@@ -157,6 +158,28 @@ export function buildSetPieces(
     wheelFrame.setPosition(r.cx, r.hubY, r.cz);
     wheelFrame.setLocalEulerAngles(0, r.yaw * RAD, 0);
     root.addChild(wheelFrame);
+    if (def.id === 'testroom') {
+      const f = new Supply(true);
+      const finish = {
+        post: industrial(0x2a635e),
+        tie: iron,
+        beam: industrial(0x4d756f),
+        diagonal: iron,
+        bearing: graphite,
+        strap: brass,
+      };
+      testStand(L, r, (part, a, b, radius) =>
+        f.tube(finish[part], [a, b], radius, part === 'bearing' ? 24 : 10),
+      );
+      const stand = meshEntity(
+        toMesh(device, f.orient().g, false),
+        toonMat,
+        undefined,
+        'test-bearing',
+      );
+      stand.setLocalPosition(0, suspension, 0);
+      wheelFrame.addChild(stand);
+    }
     const wheelSpin = new pc.Entity('ferris-spin');
     wheelFrame.addChild(wheelSpin);
     const ring = meshEntity(toMesh(device, rim(r.r), false), toonMat);

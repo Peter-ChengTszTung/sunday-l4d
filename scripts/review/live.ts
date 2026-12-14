@@ -166,6 +166,143 @@ export function live(cards: Card[], preview: boolean) {
       );
     }
   }
+  const convoyPath = 'convoy/party.json';
+  if (!preview || existsSync(join(root, 'convoy/arrived-nell.png'))) {
+    const { lineup, entry, route, trails } = raw<{
+      lineup: string[];
+      entry: { room: string }[];
+      route: { end: number; checked: number; distances: number[]; maxError: number; gap: number };
+      trails: { samples: unknown[]; events: unknown[][]; progress: number }[];
+    }>(convoyPath);
+    assert.deepEqual(lineup, ['classic', 'realistic', 'classic', 'realistic']);
+    assert.equal(entry.length, 4);
+    assert.equal(new Set(entry.map((e) => e.room)).size, 1);
+    assert.equal(trails.length, 4);
+    for (const trail of trails) {
+      assert.deepEqual(trail.events, trails[0].events);
+      assert(trail.samples.length > 240 && trail.progress >= 0.99);
+    }
+    assert(route.maxError < 0.001 && route.checked > 2880);
+    assert.equal(route.distances.length, 4);
+    assert(route.distances.every((n) => n > 400));
+    for (const [frame, title, left, right, detail] of [
+      [
+        'brakes',
+        'A survivor in the lane',
+        'Ivo',
+        'Mara',
+        'The bus stopped for Mara. The gap from her centre to the bumper was ' +
+          Math.round(route.gap * 100) +
+          ' cm.',
+      ],
+      [
+        'school-bus',
+        'On the shoulder',
+        'Ren',
+        'Nell',
+        'All four escorts left the checkpoint shelter on foot. One bus and two trucks follow a single track.',
+      ],
+      [
+        'first-bend',
+        'The first bend',
+        'Ivo',
+        'Mara',
+        'The drivers cleared the corner with all four survivors alongside.',
+      ],
+      [
+        'highway',
+        'Halfway along the highway',
+        'Ren',
+        'Nell',
+        'The server reports progress on the lead car. Each carriage follows the turning points at its own distance.',
+      ],
+      [
+        'last-bend',
+        'Leaving the highway',
+        'Ivo',
+        'Nell',
+        'The test checked ' +
+          route.checked.toLocaleString('en') +
+          ' car positions against the shared collision track. Every error was below 1 mm.',
+      ],
+      [
+        'arrived',
+        'Delivery',
+        'Ren',
+        'Mara',
+        'The driver reported arrival at ' +
+          route.end.toFixed(1) +
+          ' metres. All four clients received the same step change.',
+      ],
+    ]) {
+      pair(
+        cards,
+        'convoy',
+        frame,
+        'Chapter 5B · escort',
+        entry[0].room,
+        title,
+        left + ' · Classic',
+        right + ' · Realism',
+        detail + ' This run starts at the checkpoint with protected health and a quiet director.',
+        convoyPath,
+        [left.toLowerCase(), right.toLowerCase()],
+      );
+    }
+  }
+  const yardPath = 'yard/party.json';
+  if (!preview || existsSync(join(root, 'yard/empty-yard-nell.png'))) {
+    const { entry, alarm, deck } = raw<{
+      entry: { id: number; room: string }[];
+      alarm: { value: number[]; events: unknown[][] }[];
+      deck: { ids: number[]; y: number; progress: number }[];
+    }>(yardPath);
+    assert.equal(new Set(entry.map((e) => e.room)).size, 1);
+    assert.equal(alarm.length, 4);
+    assert.equal(deck.length, 4);
+    for (const observation of alarm) assert.deepEqual(observation, alarm[0]);
+    for (const observation of deck)
+      assert.deepEqual(
+        observation.ids,
+        entry.slice(0, 2).map((e) => e.id),
+      );
+    for (const [frame, title, detail] of [
+      ['calm', 'Quiet zone', 'Both styles display the same calm state.'],
+      [
+        'too-loud',
+        'The alarm trips',
+        'Gunfire fills the shared meter. All four clients receive the same warning and horde event.',
+      ],
+      [
+        'call',
+        'The test wheel',
+        'The yard is ready for boarding. The two observers stand outside the activation area.',
+      ],
+      [
+        'test-wheel',
+        'On the ride',
+        'The server carries the first two survivors around a seven-metre orbit.',
+      ],
+      [
+        'empty-yard',
+        'Back to idle',
+        'Both riders have been released. Clearing the active step also clears the wheel.',
+      ],
+    ])
+      pair(
+        cards,
+        'yard',
+        frame,
+        'Testing Room · Daydream',
+        entry[0].room,
+        title,
+        'Ren · Classic',
+        'Nell · Realism',
+        detail + ' These sandbox exercises use protected health and frozen enemy AI.',
+        yardPath,
+        ['ren', 'nell'],
+      );
+  }
   const orbitPath = 'ride/party.json';
   if (!preview || existsSync(join(root, 'ride/back-on-deck-nell.png'))) {
     const { lineup, entry, orbit } = raw<{

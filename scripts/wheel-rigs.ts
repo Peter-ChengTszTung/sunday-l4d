@@ -65,6 +65,26 @@ for (const { index, id } of [...CHAPTERS, { index: TESTROOM_CH, id: 'testroom' }
           rider ? seated : undefined,
         );
         assert(audible && wheel.parent!.enabled);
+        if (index === TESTROOM_CH && frame === 1) {
+          const bearing = app.root.findByName('test-bearing') as Entity;
+          const draw = bearing.render!.meshInstances[0];
+          const vertices: number[] = [];
+          draw.mesh!.getPositions(vertices);
+          const transform = bearing.getWorldTransform();
+          let feet = 0;
+          for (let k = 0; k < vertices.length; k += 3) {
+            const p = transform.transformPoint(
+              new Vec3(vertices[k], vertices[k + 1], vertices[k + 2]),
+            );
+            if (p.y >= 3) continue;
+            feet++;
+            assert(
+              L.solidAt(Math.floor(p.x / TILE), Math.floor(p.z / TILE), 0, 0),
+              'support in the aisle ' + p,
+            );
+          }
+          assert(feet > 10, mode + ' floating support');
+        }
         const ref = rider ? seated : ridePose(ride, progress);
         const p = cars[0].getPosition();
         max = Math.max(max, Math.hypot(ref.x - p.x, ref.y - p.y, ref.z - p.z));
