@@ -73,23 +73,35 @@ The default squad alternates Classic and Realism in join order. The tests inspec
 
 `--reference` extracts the pinned, unsplit Classic source from Git into temporary storage. `--checkpoint` builds that unmodified production client. `--geometry-control` on the reference viewer independently applies the four explicit corrections in [the fixture](../scripts/review/classic-geometry.patch). This keeps the historic renderer isolated from current imports. The primary sweep compares against the current clients with normal streaming and production visibility. The secondary `--paint-clock` pair holds the canvas paint clock constant inside each frame and uses live visibility on both sides. This isolates which paint or batch boundary produced a difference. Keep the raw evidence, repeat digests and strict pixel thresholds. Do not use a corrected viewer or a paint clock for performance.
 
+### Resolution and performance
+
+Realism starts at fixed quality. **Adaptive world resolution (60 FPS)** is optional in Graphics. You can toggle it during play. Its local preference (`chibi.realism.adaptive`, `60` or `0`) survives a change of renderer. A browser without durable storage shows the tab-only notice. The settings panel shows the effective world and display dimensions. The existing pixel cap and edge smoothing controls still apply.
+
+- `realism/world-scale.ts` measures intervals in the display loop. It ignores hidden-tab gaps and the worst interval of each window. Repeated misses reduce scale, while sustained recovery permits a one-step increase. A failed probe doubles the next wait up to 32 seconds. Exercise jitter, overload and recovery with `npm run check:adaptive`.
+- `realism/adaptive.ts` binds only to the live world camera. The controller can scale the colour, depth and dependent post-processing targets from full size down to two thirds per axis (960 × 540 on a 1440 × 810 display). Smaller canvases have a floor based on their actual dimensions. Keep the original projection aspect and allow the device to render the first-person layer at the full selected display size. DOM text stays at browser resolution. A scale change never adjusts the field of view, world LOD cutoffs, entity population, inputs, network events or any room clock.
+- The level and model viewers use fixed-size targets. The test-only `?adaptive=60` override selects the controller at startup. Disabling it restores full attachments immediately. Keep fixed and adaptive results in separate folders and read the actual per-frame target sequences. The final resolution alone can hide a resize in the middle of an encounter.
+
 ### Frame measurements
 
 Use the same production setup as the team suite. Close any other test browsers and let builds, bakes and other GPU work finish first. Give each set a fresh label. Check the true rendering device, recorded attachments, visible counts and incoming snapshots before interpreting FPS.
 
 ```sh
-npm run review:performance -- landing --cases=wave,maps,close,party,stress --runs=3
+npm run review:performance -- landing --cases=wave,maps,close,party,skirmish,stress --runs=3
+npm run review:performance -- paced --adaptive --cases=wave,maps,close,party,skirmish --runs=3
 npm run review:performance -- sharp --classic --cases=wave,maps --runs=3
 npm run review:performance -- endurance --cases=laps,close --seconds=180 --runs=1
 npm run review:realism -- cost --bench=5 --release --memory --width=1440 --costs
+npm run review:realism -- play --bench=5 --release --memory --width=1440 --play-costs
+npm run review:realism -- size --bench=0 --release --memory --width=1440 --resize=exercise
 npm run review:realism -- held --bench=5 --release --memory --width=1440 --isolate
 npm run review:realism -- ranks --encounter=formation --release --width=1440
 ```
 
 - `wave` follows the original 5B arrival, walk, 96-infected surge, contact and crowd. `maps` loads each listed chapter and pans inside and outside. A chapter ID selects just that route. `road` traverses and turns. `laps` revisits both ends twelve times, verifying the resource census after warm-up.
 - `close` follows and replenishes 96 live infected while firing. Report living, visible and nearby counts separately. Drawn bodies include falling actors. A long run resets the start of each leg to stay in the same clear lane.
-- `party` uses four Chromium profiles in one room. Peers continue to send input and receive snapshots. Only the monitored browser draws during each measured interval. `stress` keeps all four drawing on one GPU. Its frame rates describe a shared machine.
-- `--costs` instruments uploads, compiles, passes and CPU samples. `--isolate` alternates full renders with one omitted draw group on a held pose. Its drained blocks help distinguish GPU costs from queue latency. Never add these marginal differences or pool either diagnostic with normal gameplay. Use `formation` to inspect silhouettes, shading and crowd overlap.
+- `party` uses four Chromium profiles in one room against a wave and a boss. Peers continue to send input and receive snapshots. Only the monitored browser draws during each measured interval. `skirmish` keeps replenishing a group of twenty opponents for 15 seconds. `stress` keeps all four drawing on one GPU. Its frame rates describe a shared machine.
+- `--costs` instruments uploads, compiles, passes and CPU samples. `--play-costs` starts sampling after the first warm-up. `--isolate` alternates full renders with one omitted draw group on a held pose. Its drained blocks help distinguish GPU costs from queue latency. ANGLE on M1 has reported elapsed queries longer than the entire synchronised block. Check them against wall time and keep suspect readings labelled as raw driver data. Never add marginal differences or pool these diagnostics with normal gameplay.
+- Use `formation` to inspect silhouettes, shading and crowd overlap. `--resize=exercise` tests attachment lifetimes and projection, with repeated fixed and adaptive frames from a single pose. It requires a scene heavy enough to cause an actual resize.
 
 Raw frames and per-run distributions live in `docs/reviews/realism/<label>-<case>-<trial>`. See `runs/performance/<label>` under the same review root for the command arguments, build identity, host counters, logs, independent trial data and medians. The 1% low is the reciprocal of the average interval of the slowest 1% of frames. Reuse the exact command with `--read` for offline aggregation or `--resume` for a same-build interruption. Keep software rendering under a separate label with `--software`.
 

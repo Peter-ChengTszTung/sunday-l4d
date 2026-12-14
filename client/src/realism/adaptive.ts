@@ -60,8 +60,9 @@ export class AdaptiveWorld {
     };
     const advance = () => {
       const now = performance.now();
-      const elapsed = previous ? now - previous : 0;
-      previous = document.hidden ? 0 : now;
+      const active = !document.hidden && entity.enabled && camera.enabled;
+      const elapsed = active && previous ? now - previous : 0;
+      previous = active ? now : 0;
       if (this.scale.advance(elapsed)) update();
     };
     const reset = () => {
