@@ -20,6 +20,9 @@ export const lensTrials = [
   'volumeOff',
   'bloomOff',
   'noForeground',
+  'handsBox',
+  'handsOutput',
+  'handsResolve',
   'noDevelop',
   'holdIndirect',
   'holdFog',
@@ -51,6 +54,33 @@ export const lensProbe = String.raw`
  const sampleCounts=[gl.RGBA8,gl.DEPTH_COMPONENT32F].map(format=>
    Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER,format,gl.SAMPLES)));
  const oldShaders=new Map();
+ // Upper bound for a projected foreground scissor. Find the exact mask
+ // once outside timing while the pose is frozen. The live game cannot
+ // read back its framebuffer or rely on the previous frame's mask.
+ let sleeve;
+ const sleeveBox=()=>{
+   if(sleeve)return sleeve;
+   const rt=vm.renderTarget;
+   const before=gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+   const w=rt.width,h=rt.height;
+   const pixels=new Uint8Array(w*h*4);
+   gl.bindFramebuffer(gl.READ_FRAMEBUFFER,rt.impl._glResolveFrameBuffer);
+   gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+   gl.bindFramebuffer(gl.READ_FRAMEBUFFER,before);
+   let x0=w,y0=h,x1=0,y1=0;
+   for(let i=0;i<w*h;i++){
+     if((pixels[i*4]|pixels[i*4+1]|pixels[i*4+2]|pixels[i*4+3])===0)continue;
+     const x=i%w,y=(i/w)|0;
+     x0=Math.min(x0,x);x1=Math.max(x1,x);
+     y0=Math.min(y0,y);y1=Math.max(y1,y);
+   }
+   if(x0>x1)throw Error('Empty foreground');
+   x0=Math.max(0,x0-4);y0=Math.max(0,y0-4);
+   x1=Math.min(w,x1+5);y1=Math.min(h,y1+5);
+   sleeve={x0,y0,x1,y1,w,h};
+   q.experiment.sleeve=sleeve;
+   return sleeve;
+ };
  const disposeLens=()=>{delete q.oldLens;for(const s of oldShaders.values())s.destroy()};
  // Query the actual allocation after first draw and outside timed blocks.
  const checkMultisampling=mode=>{
@@ -73,6 +103,27 @@ export const lensProbe = String.raw`
  };
  const changeLens=mode=>{
    const stages=[...g.camera.camera.afterPasses,...(vm?.afterPasses||[])];
+   if(mode.startsWith('hands')){
+     const {x0,y0,x1,y1,w,h}=sleeveBox();
+     if(mode!=='handsOutput'){
+       const impl=vm.renderTarget.impl,resolve=impl.internalResolve;
+       active.push(()=>{impl.internalResolve=resolve});
+       impl.internalResolve=function(device,src,dst,target,mask){
+         device.setScissor(0,0,w,h);
+         gl.bindFramebuffer(gl.READ_FRAMEBUFFER,src);
+         gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,dst);
+         gl.blitFramebuffer(x0,y0,x1,y1,x0,y0,x1,y1,mask,gl.NEAREST);
+       };
+     }
+     if(mode!=='handsResolve'){
+       const pass=stages.find(p=>p.name==='Foreground');
+       const {viewport,scissor}=pass;
+       active.push(()=>{pass.viewport=viewport;pass.scissor=scissor});
+       pass.viewport={x:0,y:0,z:w,w:h};
+       pass.scissor={x:x0,y:y0,z:x1-x0,w:y1-y0};
+     }
+     return;
+   }
    if(['holdWorldDepth','holdHandsDepth','holdResolve'].includes(mode)){
      // Diagnostic only. Retain the already resolved image on this frozen
      // pose to bound the cost of the blit. All geometry still renders.

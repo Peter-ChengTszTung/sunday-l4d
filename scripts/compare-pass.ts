@@ -4,7 +4,9 @@
 import assert from 'node:assert/strict';
 import { reflectionTrials, reflectProbe } from './reflect-probe';
 import { lensProbe, lensTrials, loadLens } from './lens-probe';
-import { localFinishes } from './finish-probe';
+import { localFinishes, sceneryTrials } from './finish-probe';
+import { surfaceCosts, surfaceProbe } from './surface-cost';
+import { visibilityProbe, visibilityTrials } from './visibility-probe';
 import type { Player } from './cooperative';
 
 type Block = { trial: string; ms: number; submit: number; count: number };
@@ -41,6 +43,8 @@ const install = `
     while(active.length)active.pop()();
  };
  ${localFinishes}
+ ${surfaceProbe}
+ ${visibilityProbe}
  ${reflectProbe}
  ${lensProbe}
  const atlas=d.scope.resolve('uHerbarium').getValue();
@@ -250,10 +254,16 @@ const install = `
           active.push(()=>{m.shaderDesc=desc;m.update()});
           m.shaderDesc={...current,uniqueName:current.uniqueName+mode,fragmentGLSL:code};m.update();
         }
+      }else if(${JSON.stringify(visibilityTrials)}.includes(mode)){
+        clipDraws(mode);
       }else if(lensTrials.includes(mode)){
         changeLens(mode);
       }else if(mode.startsWith('ssr')){
         probeSSR(mode);
+      }else if(mode.startsWith('group')){
+        grouped(mode);
+      }else if(mode.startsWith('lit')){
+        litSurface(mode);
       }else if(mode.startsWith('local')){
         specialise(mode);
       }else if(['noGrid','noTorch','noShadowReads','noHeat','noFog','noSun','noDirect','noCloud'].includes(mode)){
@@ -529,8 +539,9 @@ const install = `
  // is frozen. Hold the time of each active animation across the PNGs.
  const animations=document.getAnimations().filter(a=>a.playState==='running');
  for(const a of animations)a.pause();
- q.experiment={image,trial,inventory,dispose(){
-    clean();restoreSSR();disposeLens();reference=null;
+ q.experiment={image,trial,inventory,splits,visibilityStats,dispose(){
+    releaseVisibility();
+    clean();restoreSSR();disposeLens();releaseScratch();releasePartitions();reference=null;
     for(const a of animations)if(a.playState==='paused')a.play();
     engine.autoRender=auto;q.frozen=frozen;
     g.net.onMessage=network;
@@ -563,6 +574,9 @@ export async function comparePass(p: Player, scene: string, options: string) {
           'heldKey',
           'heldPool',
           'heldBeam',
+          ...surfaceCosts,
+          ...visibilityTrials,
+          ...sceneryTrials,
           ...lensTrials,
           ...Object.keys(reflectionTrials),
           'ssrOriginal',
@@ -637,13 +651,33 @@ export async function comparePass(p: Player, scene: string, options: string) {
       assert(image.lit > 1000, 'Black image or stale framebuffer');
       if (id === 'ssrOriginal' || id === 'ssrHigh')
         assert.equal(image.pixels, 0, 'Default SSR changed');
+      if (id === 'clipOriginal') assert.equal(image.pixels, 0, 'Camera clipping changed shadows');
       if (id.startsWith('held')) assert.equal(image.pixels, 0, 'Depth comparison changed ' + id);
       images[id] = image;
       await p.shot(scene + '-' + id.replaceAll('+', '-'));
     }
-    if (choices.some((id) => id.includes('local')))
+    if (choices.some((id) => id.includes('clip'))) {
+      const stats = await p.call<Record<string, Record<string, { total: number }>>>(
+        'return q.experiment.visibilityStats',
+      );
+      for (const [choice, visits] of Object.entries(stats))
+        assert(
+          Object.values(visits).some((v) => v.total > 0),
+          'No draws for ' + choice,
+        );
+      setup.visibility = stats;
+    }
+    if (choices.some((id) => id.startsWith('hands')))
+      setup.sleeve = await p.call('return q.experiment.sleeve');
+    if (choices.some((id) => id.includes('group')))
+      setup.splits = await p.call('return q.experiment.splits');
+    if (choices.some((id) => id.includes('local') || id.includes('group')))
       setup.surfaces = await p.call('return q.experiment.inventory()');
     assert.equal(images.control.pixels, 0, scene + ' control changed during comparison');
+    if (process.argv.includes('--compare-images')) {
+      console.log('Image validation only', scene, images);
+      return { setup, images, blocks, results: {} };
+    }
     for (let i = 0; i < 6; i++) {
       blocks.push(await trial('complete', 9));
       for (const id of i % 2 ? [...choices].reverse() : choices) blocks.push(await trial(id, 9));
