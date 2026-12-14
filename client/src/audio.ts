@@ -1,3 +1,4 @@
+import { AudioOutput, type Bus, type Trip, type AudioHandoff } from './audio-output';
 import { register, roll } from './fair-music';
 // All sound is synthesised with WebAudio — no asset files to ship.
 //
@@ -171,45 +172,6 @@ interface Engine {
   occT: number;
 }
 
-/**
- * The sanitizer worklet, loaded from a Blob URL (no extra file for Vite to bundle). Stereo in, stereo out: non-finite
- * samples become 0 (`v - v` is 0 only for finite v), the rest are clamped to ±4. It posts how many it replaced, at most
- * once a second. No allocation in `process` (the post is a number, once a second at most).
- */
-const SANITIZE_SRC = `
-class SfxSanitize extends AudioWorkletProcessor {
-  constructor() { super(); this.bad = 0; this.sent = -1; this.closed = false;
-    this.port.onmessage = () => { this.closed = true; this.port.close(); };
-  }
-  process(inputs, outputs) {
-    if (this.closed) return false;
-    const inp = inputs[0], out = outputs[0];
-    if (inp && inp.length) {
-      let bad = 0;
-      for (let ch = 0; ch < out.length; ch++) {
-        const i = inp[ch < inp.length ? ch : 0], o = out[ch];
-        for (let n = 0; n < o.length; n++) {
-          const v = i[n];
-          if (v - v !== 0) { o[n] = 0; bad++; } else o[n] = v > 4 ? 4 : v < -4 ? -4 : v;
-        }
-      }
-      this.bad += bad;
-    } else for (let ch = 0; ch < out.length; ch++) out[ch].fill(0);
-    if (this.bad > 0 && currentTime - this.sent >= 1) { this.port.postMessage(this.bad); this.bad = 0; this.sent = currentTime; }
-    return true;
-  }
-}
-registerProcessor('sfx-sanitize', SfxSanitize);
-`;
-/** Where a sanitizer sits (the shared node it protects), or `out`/`pre` (analyser taps) and `stall` (the clock stopped). */
-type Bus = 'world' | 'verb' | 'amb' | 'ui' | 'master' | 'out' | 'pre' | 'stall';
-/** A sanitizer slot: `from` feeds `to` directly until the worklet has loaded, then through `node`. */
-interface Guard {
-  bus: Bus;
-  from: AudioNode;
-  to: AudioNode;
-  node: AudioWorkletNode | null;
-}
 /** One sound in the culprit ring: method, ctx time, arguments, and (for positional ones) distance and pitch jitter. */
 interface Recent {
   t: number;
@@ -220,20 +182,13 @@ interface Recent {
   bad?: string;
   err?: string;
 }
-interface Trip {
-  bus: Bus;
-  what: string;
-  t: number;
-  at: string;
-  state: string;
-  voices: number;
-  healed: string;
-}
 const RING = 40;
 /** Methods not wrapped for the culprit ring (cheap per-frame calls and the safety machinery itself). */
 const QUIET = new Set([
   'constructor',
   'unlock',
+  'retireAudio',
+  'adoptAudio',
   'setMuted',
   'setScene',
   'at',
@@ -250,16 +205,11 @@ const QUIET = new Set([
   'fresh',
   'graph',
   'teardown',
-  'guard',
-  'splice',
-  'loadWorklet',
   'report',
   'trip',
   'rebuild',
   'watch',
   'scan',
-  'armGesture',
-  'hook',
   'recent',
   'snapshot',
   'flag',
@@ -435,9 +385,13 @@ export class Sfx {
   private irs!: [AudioBuffer, AudioBuffer, AudioBuffer];
   /** The diffuse crowd sources (built with the graph, stopped when it is rebuilt). */
   private core: AudioScheduledSourceNode[] = [];
-  private guards: Guard[] = [];
-  /** The sanitizer module has loaded on this context. */
-  private sanOk = false;
+  private readonly output = new AudioOutput(
+    () => this.unlock(),
+    () => this.watch(),
+    (bus, n) => this.report(bus, n),
+  );
+  private readonly guards = this.output.guards;
+  private retired = false;
   private taps: { pre: AnalyserNode; post: AnalyserNode } | null = null;
   private tapBuf = new Float32Array(512);
   /** Bumped per AudioContext, so `onended` from a closed context's voices can't touch the count. */
@@ -459,8 +413,6 @@ export class Sfx {
   private wallAt = 0;
   private ctxAt = 0;
   private stalls = 0;
-  private hooked = false;
-  private armed = false;
   /** The culprit ring: the last RING sound calls. Only the outermost call is recorded; `rec` is the one running. */
   private log: Recent[] = [];
   private logI = 0;
@@ -600,8 +552,51 @@ export class Sfx {
     };
   }
 
+  /** Release graph ownership while the room keeps the same browser clock. */
+  retireAudio(): AudioHandoff {
+    const state = {
+      context: this.ctx,
+      muted: this.muted,
+      scene: this.scene,
+      tension: this.tension,
+      shell: this.shell,
+      trips: this.trips,
+      nonFinite: this.nonFinite,
+      rebuilds: this.rebuilds,
+      lastTrip: this.lastTrip,
+      sheetUntil: this.sheetUntil,
+      buzzUntil: this.buzzUntil,
+      rootUntil: this.rootUntil,
+      alarms: [...this.alarms.keys()],
+    };
+    this.retired = true;
+    this.epoch++;
+    this.bank?.stop();
+    this.teardown();
+    this.output.detach();
+    this.ctx = null;
+    return state;
+  }
+
+  adoptAudio(state: AudioHandoff) {
+    this.setMuted(state.muted);
+    this.scene = state.scene;
+    this.shell = state.shell;
+    this.tension = state.tension;
+    this.nonFinite = state.nonFinite;
+    this.trips = state.trips;
+    this.rebuilds = state.rebuilds;
+    this.lastTrip = state.lastTrip;
+    if (state.context && state.context.state !== 'closed') this.fresh(state.context);
+    this.sheetUntil = state.sheetUntil;
+    this.buzzUntil = state.buzzUntil;
+    this.rootUntil = state.rootUntil;
+    for (const key of state.alarms) this.alarms.set(key, null);
+  }
+
   /** Must be called from a user gesture. */
   unlock(): void {
+    if (this.retired) return;
     const c = this.ctx;
     if (c && c.state !== 'closed') {
       if (c.state !== 'running') void c.resume().catch(noop);
@@ -611,7 +606,8 @@ export class Sfx {
   }
 
   /** (Re)create the AudioContext, its buffers and the whole graph. Sticky user activation lets a new one start. */
-  private fresh(): void {
+  private fresh(reuse?: AudioContext): void {
+    if (this.retired) return;
     const Ctor =
       window.AudioContext ??
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -620,12 +616,13 @@ export class Sfx {
     if (old) {
       this.bank?.stop();
       this.teardown();
+      this.output.detach();
       this.ctx = null;
       void old.close().catch(noop);
     }
     let c: AudioContext;
     try {
-      c = new Ctor();
+      c = reuse ?? new Ctor();
     } catch (e) {
       console.warn('[audio] could not create an AudioContext', e);
       return;
@@ -652,14 +649,9 @@ export class Sfx {
     this.escQ = null;
     this.relief = null;
     this.ch6Fresh();
-    this.sanOk = false;
     this.stalls = 0;
     this.wallAt = performance.now();
-    this.ctxAt = 0;
-    c.onstatechange = () => {
-      console.info(`[audio] context ${c.state} at ${c.currentTime.toFixed(1)} s`);
-      if (c === this.ctx && c.state !== 'running' && c.state !== 'closed') this.armGesture();
-    };
+    this.ctxAt = c.currentTime;
     const noise = randomStream(0x85ee0e26);
     this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
     const d = this.noise.getChannelData(0);
@@ -686,12 +678,11 @@ export class Sfx {
       }
     }
     this.irs = [impulse(c, 'street'), impulse(c, 'room'), impulse(c, 'tunnel')];
-    this.loadWorklet(c);
+    this.output.attach(c);
     this.graph();
-    this.hook();
     if (c.state !== 'running') {
       void c.resume().catch(noop);
-      this.armGesture();
+      this.output.arm();
     }
   }
 
@@ -708,11 +699,11 @@ export class Sfx {
     lim.ratio.value = 8;
     lim.attack.value = 0.003;
     lim.release.value = 0.25;
-    this.guard('master', this.master, lim);
+    this.output.guard('master', this.master, lim);
     this.outputNode = ceiling(c);
     // A faulty compressor can emit a burst shorter than the watchdog
     // interval. Check before the soft ceiling can disguise the NaNs.
-    this.guard('out', lim, this.outputNode);
+    this.output.guard('out', lim, this.outputNode);
     this.outputNode.connect(c.destination);
     // Watchdog taps, read once a second: the master before the limiter, and the limiter's output.
     const pre = c.createAnalyser(),
@@ -727,11 +718,11 @@ export class Sfx {
     this.muffle.Q.value = 0.6;
     this.muffle.connect(this.master);
     this.muffleIn = this.gain(1);
-    this.guard('world', this.muffleIn, this.muffle);
+    this.output.guard('world', this.muffleIn, this.muffle);
     this.squeeze = this.gain(1, this.muffleIn);
     this.world = this.mix.bind(c, 'effects', this.squeeze);
     const direct = this.gain(1);
-    this.guard('ui', direct, this.master);
+    this.output.guard('ui', direct, this.master);
     this.ui = this.mix.bind(c, 'interface', direct);
     this.personal = this.mix.bind(c, 'effects', direct);
     this.radio = this.mix.bind(c, 'radio', direct);
@@ -741,7 +732,7 @@ export class Sfx {
     const verb = this.gain(1),
       street = c.createConvolver(),
       room = c.createConvolver();
-    this.guard('verb', send, verb);
+    this.output.guard('verb', send, verb);
     this.space = new Soundfield(c, verb, this.muffleIn);
     room.normalize = street.normalize = false;
     street.buffer = this.irs[0];
@@ -770,7 +761,7 @@ export class Sfx {
     this.ambLP.frequency.value = 18000;
     this.ambLP.connect(this.environment.dry);
     this.ambIn = this.gain(1);
-    this.guard('amb', this.ambIn, this.ambLP);
+    this.output.guard('amb', this.ambIn, this.ambLP);
 
     // Diffuse crowd mass. Individual calls and shuffling foot plants are
     // positioned independently, including those behind the listener.
@@ -853,14 +844,7 @@ export class Sfx {
     }
     for (const p of this.pending.values()) p.sources.forEach(stop);
     this.pending.clear();
-    for (const g of this.guards)
-      if (g.node) {
-        g.node.port.onmessage = null;
-        g.node.port.postMessage('close');
-        g.node.port.close();
-        g.node.disconnect();
-      }
-    this.guards = [];
+    this.output.clear();
     if (this.lim) {
       try {
         this.lim.disconnect();
@@ -869,63 +853,6 @@ export class Sfx {
       }
     }
     this.taps = null;
-  }
-
-  /** `from` feeds the shared node `to` through a sanitizer once the worklet is loaded; directly until then (or without one). */
-  private guard(bus: Bus, from: AudioNode, to: AudioNode): void {
-    const g: Guard = { bus, from, to, node: null };
-    this.guards.push(g);
-    if (this.sanOk) this.splice(g, false);
-    else from.connect(to);
-  }
-  private splice(g: Guard, direct: boolean): void {
-    let n: AudioWorkletNode;
-    try {
-      n = new AudioWorkletNode(this.ctx!, 'sfx-sanitize', {
-        numberOfInputs: 1,
-        numberOfOutputs: 1,
-        outputChannelCount: [2],
-        channelCount: 2,
-        channelCountMode: 'explicit',
-        channelInterpretation: 'speakers',
-      });
-    } catch (e) {
-      if (!direct) g.from.connect(g.to);
-      console.warn(`[audio] sanitizer node failed on ${g.bus}; left unguarded`, e);
-      return;
-    }
-    n.port.onmessage = (e: MessageEvent) => this.report(g.bus, Number(e.data) || 0);
-    if (direct) {
-      try {
-        g.from.disconnect(g.to);
-      } catch {
-        /* wasn't connected */
-      }
-    }
-    g.from.connect(n).connect(g.to);
-    g.node = n;
-  }
-  /** Load the sanitizer module (a Blob URL), then splice it into every guard already built on this context. */
-  private loadWorklet(c: AudioContext): void {
-    if (!c.audioWorklet || typeof AudioWorkletNode === 'undefined') {
-      console.info(
-        '[audio] AudioWorklet unavailable (needs https or localhost): no sanitizer, the watchdog still runs',
-      );
-      return;
-    }
-    const url = URL.createObjectURL(new Blob([SANITIZE_SRC], { type: 'application/javascript' }));
-    c.audioWorklet
-      .addModule(url)
-      .then(
-        () => {
-          if (c !== this.ctx) return;
-          this.sanOk = true;
-          for (const g of this.guards) if (!g.node) this.splice(g, true);
-        },
-        (e: unknown) =>
-          console.warn('[audio] sanitizer worklet failed to load; running without it', e),
-      )
-      .finally(() => URL.revokeObjectURL(url));
   }
 
   /** A sanitizer replaced `n` non-finite samples on `bus` in the last second. */
@@ -998,7 +925,7 @@ export class Sfx {
     if (st !== 'running') {
       // 'suspended' or Safari's 'interrupted'
       if (!document.hidden) void c.resume().catch(noop);
-      this.armGesture();
+      this.output.arm();
       this.wallAt = now;
       this.ctxAt = c.currentTime;
       this.stalls = 0;
@@ -1029,32 +956,6 @@ export class Sfx {
     for (let i = 0; i < b.length; i++) if (b[i] - b[i] !== 0) return true;
     return false;
   }
-  /** Resume (or recreate) on the next gesture anywhere on the page. */
-  private armGesture(): void {
-    if (this.armed) return;
-    this.armed = true;
-    const evs = ['pointerdown', 'keydown', 'touchend'] as const;
-    const go = (): void => {
-      this.armed = false;
-      for (const e of evs) window.removeEventListener(e, go, true);
-      this.unlock();
-    };
-    for (const e of evs) window.addEventListener(e, go, true);
-  }
-  /** Once per page: resume when the tab comes back, and start the watchdog. */
-  private hook(): void {
-    if (this.hooked) return;
-    this.hooked = true;
-    const wake = (): void => {
-      const c = this.ctx;
-      if (c && !document.hidden && (c.state as string) !== 'running' && c.state !== 'closed')
-        void c.resume().catch(noop);
-    };
-    document.addEventListener('visibilitychange', wake);
-    window.addEventListener('focus', wake);
-    setInterval(() => this.watch(), 1000);
-  }
-
   /**
    * Testing: push 256 NaN samples into the mix. `voice` (default): a positional voice next to you, through its own
    * filter into world/verb (contained: `nonFinite` climbs, nothing else changes). `ui`: onto the ui bus (contained).

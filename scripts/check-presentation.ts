@@ -78,6 +78,7 @@ for (const name of [
   'wheel-clock',
   'hud-status',
   'viewport',
+  'audio-output',
 ]) {
   const contract = find('/src/' + name + '.ts');
   assert(
