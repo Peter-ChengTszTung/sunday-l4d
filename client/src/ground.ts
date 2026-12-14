@@ -6,8 +6,8 @@ import { interiorFinishes } from './realism/venues';
 // curbs, lane dashes, sunken animated water and its banks.
 import type { Probe } from './realism/contact';
 import * as pc from 'playcanvas';
-import { TILE, STOREY, CEIL_H } from '../../shared/constants';
-import { F, isIndoor, hash2, type PropType } from '../../shared/level';
+import { TILE, STOREY } from '../../shared/constants';
+import { F } from '../../shared/level';
 import { type Geo } from './geo';
 import {
   Batch,
@@ -21,20 +21,17 @@ import {
   freeTexture,
   whiteTex,
   pixelAngle,
-  rgb,
-  type V3,
 } from './gfx';
-import { type Ctx, CHUNK, newGeo, quad, aabb, mul, mix3, css, storeyOfY } from './worldkit';
+import { type Ctx, newGeo, storeyOfY } from './worldkit';
 import type { Stock } from './realism/stock';
 import { permanentWay, railPlan, turn } from './blueprints/track';
 import { M as Finish } from './realism/forge';
 import { waterFragment } from './realism/tide';
 import { t } from './i18n';
-import { closedStoreys } from './sidedoors';
-import { AREA_STYLES, areaMap, ceilingUnder, wallCaps } from './areas';
 
+import { PX, groundPlan } from './ground-plan';
+export { floorColors } from './ground-plan';
 const T = TILE;
-const PX = 32; // ground texture pixels per tile (6 cm texels)
 /** Floor lettering and guide arrows are decals from their own atlas: pixels per tile (1.6 cm texels), and how high they lie over the floor (m). */
 const DPX = 128,
   DECAL_Y = 0.01;
@@ -47,30 +44,6 @@ import { inlet } from './realism/foreshore';
 import { waterLevelOf } from './water-level';
 /** How far (m) water that reaches the map edge carries on past it, out into the fog. */
 const WATER_RUN = 260; // past any chapter's fog: water carved to a map's very edge is open sea to the horizon
-const FLOOR_BASE: Record<number, number> = {
-  [F.ASPHALT]: 0x5a5d84,
-  [F.SIDEWALK]: 0x9a97bd,
-  [F.GRASS]: 0x5aae7a,
-  [F.INTERIOR]: 0x9d8fa5,
-  [F.SAFE]: 0xb1afa0,
-  [F.DIRT]: 0xa47e5e,
-  [F.CONCRETE]: 0x8b8a9c,
-  [F.TILES]: 0xc9d3dc,
-  [F.WOOD]: 0xb07f52,
-  [F.WATER]: 0x3f78b8,
-};
-const ROUND: Partial<Record<PropType, number>> = {
-  tree: 0.3,
-  pine: 0.3,
-  bush: 0.5,
-  rock: 0.55,
-  barrel: 0.5,
-  fountain: 1,
-  tank: 0.5,
-  valve: 0.3,
-  beacon: 0.35,
-};
-const INKC = 'rgba(26,18,38,';
 // Chunk textures are streamed: painted when a chunk comes within the fog distance plus LOAD metres of the
 // camera, and freed once it is DROP metres beyond it (the gap is hysteresis, so pacing a boundary is free).
 // Each chunk texture is ~5 MB with mips, so DROP stays tight: a chunk behind the fog is only worth a repaint.
@@ -114,11 +87,6 @@ interface Chunk {
   /** The floors of the storeys above the ground (one atlas for the chunk): streamed by horizontal distance. */ upper?: boolean;
   /** A decal mesh (lettering, arrows): hidden while its atlas is not loaded. */ decal?: boolean;
 }
-/** Base colour of each floor type under a chapter's theme. */
-export const floorColors =
-  (theme: { floors?: Partial<Record<number, number>> }) =>
-  (f: number): V3 =>
-    rgb(theme.floors?.[f] ?? FLOOR_BASE[f] ?? 0x9d8fa5);
 export interface Ground {
   probe(query: Probe): void;
   /** Loads / frees chunk textures around the camera. Call every frame before rendering. */
@@ -147,13 +115,30 @@ export function buildGround(
   const { def, W, H, theme } = ctx,
     { levels, WH } = ctx.S;
   const WATER_Y = waterLevelOf(def.id);
-  const floorBase = floorColors(theme);
   const schemes = interiorFinishes(def);
   const halls = [...new Set(schemes.values())];
-  const sideDoor = closedStoreys(ctx).door;
-  // Named areas (a parking garage, a fish market, a sleep clinic: areas.ts) paint their own floor. Read with every side
-  // door shut, as arch.ts reads it for their walls: a burst room behind its door is no part of the area outside it.
-  const area = areaMap(def, closedStoreys(ctx).S);
+
+  const { paintTiles, bevelAt, bevelHasFloor, streets, railBed } = groundPlan(ctx, {
+    sites: schemes,
+    markings: Finish.marking,
+    *inlay(g, lv, cx0, cz0, cx1, cz1) {
+      const o = lv * WH;
+      for (const site of halls) {
+        if (
+          site.lv !== lv ||
+          site.x > cx1 ||
+          site.z > cz1 ||
+          site.x + site.w < cx0 ||
+          site.z + site.d < cz0
+        )
+          continue;
+        inlay(g, site, PX, (x, z) => schemes.get(o + z * W + x) === site);
+        yield;
+      }
+      hospitalInlay(g, def, PX, lv, cx0, cz0, cx1, cz1);
+      paving(g, def, PX, lv, cx0, cz0, cx1, cz1);
+    },
+  });
   let hasWater = false;
   for (let i = 0; i < WH && !hasWater; i++) hasWater = def.floor[i] === F.WATER;
 
@@ -189,535 +174,6 @@ export function buildGround(
         yield* paintTiles(g, 0, box.x0, box.z0, box.x1, box.z1);
       })(),
     };
-  };
-  /**
-   * Paints the floor of storey `lv` over a tile rect into `g`, whose transform maps tile (x, z) to
-   * pixel (x * PX, z * PX). Also paints one tile of margin around the rect. Pauses after each row of
-   * tiles of each pass (see `Plan`).
-   */
-  const paintTiles = function* (
-    g: CanvasRenderingContext2D,
-    lv: number,
-    cx0: number,
-    cz0: number,
-    cx1: number,
-    cz1: number,
-  ): Generator<void, void, void> {
-    const floorOf = (x: number, z: number) => ctx.floorOf(x, z, lv),
-      o = lv * WH;
-    // What casts a contact shadow: walls (upstairs, open air does not).
-    // (A shut burst-room door's tile too: it has to look like the wall its look-alikes are.)
-    const wallish = (x: number, z: number) =>
-      (lv ? ctx.isWall(x, z, lv) : floorOf(x, z) === F.NONE) ||
-      (x >= 0 && z >= 0 && x < W && z < H && sideDoor[o + z * W + x] === 1);
-    const s = PX / 40; // decal strokes were authored for 40 px tiles
-    const hl = (x0: number, y: number, x1: number) => g.fillRect(x0, y, x1 - x0, 1);
-    const vl = (x: number, y0: number, y1: number) => g.fillRect(x, y0, 1, y1 - y0);
-    // Draw a margin of neighbouring tiles too, so decals and shadows that straddle a chunk edge match up.
-    for (let z = cz0 - 1; z <= cz1; z++, yield)
-      for (let x = cx0 - 1; x <= cx1; x++) {
-        let f = floorOf(x, z);
-        if (f === F.NONE) continue;
-        const st = AREA_STYLES[area[o + z * W + x]];
-        const ch6bPier =
-          def.id === 'ch6b' &&
-          lv === 1 &&
-          f === F.SIDEWALK &&
-          x >= 0 &&
-          z >= 0 &&
-          x < W &&
-          z < H &&
-          def.floor[z * W + x] === F.WATER;
-        const ch6bPavWell =
-          def.id === 'ch6b' &&
-          lv === 1 &&
-          f === F.CONCRETE &&
-          x >= 277 &&
-          x <= 340 &&
-          z >= 116 &&
-          z <= 140;
-        const r = hash2(x, z),
-          px = x * PX,
-          pz = z * PX,
-          site = schemes.get(o + z * W + x),
-          base = site
-            ? rgb(site.floor)
-            : ch6bPier
-              ? rgb(0x8f7a6e)
-              : ch6bPavWell
-                ? rgb(0xd4c2d8)
-                : st.floor !== undefined
-                  ? rgb(st.floor)
-                  : floorBase(f);
-        // (An area of bare concrete with a painted floor is poured, not lino: a garage deck gets slab joints.)
-        if (st.floor !== undefined && st.ceil === 'concrete' && f === F.INTERIOR) f = F.CONCRETE;
-        const flatTone = f === F.ASPHALT || f === F.GRASS || f === F.DIRT || f === F.WATER;
-        g.fillStyle = css(mul(base, flatTone ? 0.985 + r * 0.03 : 0.96 + r * 0.08));
-        g.fillRect(px, pz, PX, PX);
-        const H2 = PX / 2;
-        // The streamed canvas carries large stains and authored markings.
-        // Fine, world-aligned joints and chipped aggregate are evaluated
-        // directly at the pixel in the surface shader.
-        if (f === F.ASPHALT && r > 0.93 && r < 0.95) {
-          g.save();
-          g.fillStyle = css(mul(base, 0.76));
-          g.translate(px + H2, pz + H2);
-          g.rotate((hash2(x + 16, z) - 0.5) * 0.14);
-          g.fillRect(-10, -8, 20, 14);
-          g.restore();
-        } else if (f === F.GRASS || f === F.DIRT) {
-          g.fillStyle = css(mul(base, 0.95 + hash2(x >> 1, z >> 1) * 0.09));
-          g.fillRect(px, pz, PX, PX);
-        } else if (f === F.WATER) {
-          g.fillStyle = css(mul(base, 0.5));
-          g.fillRect(px, pz, PX, PX);
-        }
-        if (st.drains && z % 4 === 1) {
-          // A wet market's drain: a grated channel across the hall every 8 m, the floor darker where it falls to it,
-          // a square gully every 12 m along it.
-          const cy = pz + H2;
-          g.fillStyle = 'rgba(30,70,90,0.13)';
-          g.fillRect(px, cy - 8, PX, 16);
-          g.fillStyle = INKC + '0.62)';
-          g.fillRect(px, cy - 3, PX, 6);
-          g.fillStyle = css(mul(base, 0.6));
-          for (let i = 1; i < PX; i += 4) g.fillRect(px + i, cy - 2, 2, 4);
-          g.fillStyle = 'rgba(255,255,255,0.4)';
-          hl(px, cy + 3, px + PX);
-          if (x % 6 === 3) {
-            g.fillStyle = INKC + '0.7)';
-            g.fillRect(px + H2 - 6, cy - 6, 12, 12);
-            g.fillStyle = css(mul(base, 0.6));
-            for (let j = 0; j < 3; j++) g.fillRect(px + H2 - 4, cy - 4 + j * 3, 8, 2);
-          }
-        }
-        if (f === F.ASPHALT && !def.ramp[o + z * W + x]) {
-          // Road shoulder white edge lines along sidewalks/grass, plus multi-lane dividers on wide avenues.
-          const isEdge = (tx: number, tz: number) => {
-            const nf = floorOf(tx, tz);
-            return nf === F.SIDEWALK || nf === F.GRASS;
-          };
-          g.fillStyle = 'rgba(244,240,228,0.68)';
-          if (isEdge(x - 1, z)) g.fillRect(px + 2, pz, 2, PX);
-          if (isEdge(x + 1, z)) g.fillRect(px + PX - 4, pz, 2, PX);
-          if (isEdge(x, z - 1)) g.fillRect(px, pz + 2, PX, 2);
-          if (isEdge(x, z + 1)) g.fillRect(px, pz + PX - 4, PX, 2);
-
-          // Measure contiguous asphalt width across X and Z (up to 16 tiles) to paint lanes on 4-lane avenues.
-          // Skip tiles covered by an explicit crosswalk or median marking so explicit road markings stay clean.
-          const hasExplicitMarking = def.roadMarkings?.some((m) => {
-            if (m.lv !== lv) return false;
-            if (m.kind === 'crosswalk') {
-              return x >= m.x0 && x <= m.x1 && z >= m.z0 && z <= m.z1;
-            }
-            if (m.kind === 'median') {
-              // Skip legacy auto-median across the entire carriageway when an explicit median exists
-              return m.axis === 'z'
-                ? z >= m.z0 && z <= m.z1 && Math.abs(x - (m.x0 + m.x1) / 2) <= 7
-                : x >= m.x0 && x <= m.x1 && Math.abs(z - (m.z0 + m.z1) / 2) <= 7;
-            }
-            return false;
-          });
-          if (!hasExplicitMarking) {
-            let wl = 0,
-              wr = 0,
-              wu = 0,
-              wd = 0;
-            while (wl < 16 && floorOf(x - wl - 1, z) === F.ASPHALT) wl++;
-            while (wr < 16 && floorOf(x + wr + 1, z) === F.ASPHALT) wr++;
-            while (wu < 16 && floorOf(x, z - wu - 1) === F.ASPHALT) wu++;
-            while (wd < 16 && floorOf(x, z + wd + 1) === F.ASPHALT) wd++;
-            const spanX = wl + wr + 1;
-            const spanZ = wu + wd + 1;
-            if (spanX >= 8 && spanX <= 15 && spanZ >= 12) {
-              // N-S wide avenue (e.g. Marshmallow Ave): double yellow centre line + dashed white lane dividers
-              if (wl === wr) {
-                g.fillStyle = 'rgba(244,201,93,0.82)';
-                g.fillRect(px + H2 - 3, pz, 2, PX);
-                g.fillRect(px + H2 + 1, pz, 2, PX);
-              } else if ((wl === 2 || wr === 2) && z % 2 === 0) {
-                g.fillStyle = 'rgba(244,240,228,0.68)';
-                g.fillRect(px + H2 - 1, pz + 4, 2, PX - 8);
-              }
-            } else if (spanZ >= 8 && spanZ <= 15 && spanX >= 12) {
-              // E-W wide avenue
-              if (wu === wd) {
-                g.fillStyle = 'rgba(244,201,93,0.82)';
-                g.fillRect(px, pz + H2 - 3, PX, 2);
-                g.fillRect(px, pz + H2 + 1, PX, 2);
-              } else if ((wu === 2 || wd === 2) && x % 2 === 0) {
-                g.fillStyle = 'rgba(244,240,228,0.68)';
-                g.fillRect(px + 4, pz + H2 - 1, PX - 8, 2);
-              }
-            }
-          }
-        }
-      }
-    for (const site of halls) {
-      if (
-        site.lv !== lv ||
-        site.x > cx1 ||
-        site.z > cz1 ||
-        site.x + site.w < cx0 ||
-        site.z + site.d < cz0
-      )
-        continue;
-      inlay(g, site, PX, (x, z) => schemes.get(o + z * W + x) === site);
-      yield;
-    }
-    hospitalInlay(g, def, PX, lv, cx0, cz0, cx1, cz1);
-    paving(g, def, PX, lv, cx0, cz0, cx1, cz1);
-    // Parking garage markings (st.parking): driven by actual parked-car rows so bays align 100% with cars,
-    // empty stalls fill the rest of each bay row, drive aisles get yellow centre dashes, and pillars stay clear.
-    // Skip tiles already covered by explicit `parking_bay` roadMarkings (shared/roads.ts buildParkingDeck) so lines never double-draw.
-    {
-      const explicitBayCells = new Set<number>();
-      for (const m of def.roadMarkings ?? []) {
-        if (m.lv !== lv || m.kind !== 'parking_bay') continue;
-        for (let mz = m.z0; mz <= m.z1; mz++)
-          for (let mx = m.x0; mx <= m.x1; mx++) explicitBayCells.add(mz * W + mx);
-      }
-      const garageCars = def.props.filter((p) => {
-        if ((p.lv ?? 0) !== lv || (p.type !== 'car' && p.type !== 'van')) return false;
-        const mx = Math.min(W - 1, Math.max(0, p.x));
-        const mz = Math.min(H - 1, Math.max(0, p.z));
-        if (explicitBayCells.has(mz * W + mx)) return false;
-        return Boolean(AREA_STYLES[area[o + mz * W + mx]].parking);
-      });
-      if (garageCars.length) {
-        const pillarCells = new Set<number>();
-        const pillarRows = new Set<number>();
-        for (const p of def.props) {
-          if ((p.lv ?? 0) !== lv || p.type !== 'pillar') continue;
-          for (let pz = p.z; pz < p.z + p.d; pz++) {
-            pillarRows.add(pz);
-            for (let px = p.x; px < p.x + p.w; px++) pillarCells.add(pz * W + px);
-          }
-        }
-        const isGarageFloor = (tx: number, tz: number) =>
-          tx >= 0 &&
-          tz >= 0 &&
-          tx < W &&
-          tz < H &&
-          floorOf(tx, tz) !== F.NONE &&
-          !def.ramp[o + tz * W + tx] &&
-          Boolean(AREA_STYLES[area[o + tz * W + tx]].parking);
-        const nearPillar = (tx: number, tz: number) => {
-          for (let dz = -1; dz <= 1; dz++)
-            for (let dx = -1; dx <= 1; dx++)
-              if (pillarCells.has((tz + dz) * W + (tx + dx))) return true;
-          return false;
-        };
-
-        // 1. Identify N-S parking bay rows from parked cars (d >= w)
-        const bayRows = new Map<string, { z0: number; z1: number; cars: typeof garageCars }>();
-        const bayZ = new Set<number>();
-        for (const p of garageCars) {
-          if (p.d < p.w) continue;
-          const key = `${p.z}:${p.z + p.d - 1}`;
-          let row = bayRows.get(key);
-          if (!row) {
-            row = { z0: p.z, z1: p.z + p.d - 1, cars: [] };
-            bayRows.set(key, row);
-          }
-          row.cars.push(p);
-          for (let rz = p.z; rz < p.z + p.d; rz++) bayZ.add(rz);
-        }
-
-        const PAD = 5; // ~0.3 m door-opening clearance on each side of a 2 m car tile
-        g.fillStyle = 'rgba(244,240,228,0.8)';
-        for (const row of bayRows.values()) {
-          if (row.z1 < cz0 - 1 || row.z0 > cz1 + 1) continue;
-          const bz0 = row.z0 * PX;
-          const bz1 = (row.z1 + 1) * PX;
-          const bh = bz1 - bz0;
-          // Track which x tiles are covered by a car stall so empty stalls don't collide with them
-          const usedX = new Set<number>();
-          for (const p of row.cars) {
-            for (let tx = p.x; tx < p.x + p.w; tx++) usedX.add(tx);
-            if (p.x + p.w < cx0 - 1 || p.x > cx1 + 1) continue;
-            const bx0 = p.x * PX - PAD;
-            const bx1 = (p.x + p.w) * PX + PAD;
-            // Left & right stall lines with generous clearance around the car
-            g.fillRect(bx0, bz0 + 2, 2, bh - 4);
-            g.fillRect(bx1 - 2, bz0 + 2, 2, bh - 4);
-            // Back wheel-stop line on the wall side (within 2 tiles of wall), leaving the drive-aisle side open
-            const wallN =
-              !isGarageFloor(p.x, row.z0 - 1) ||
-              !isGarageFloor(p.x, row.z0 - 2) ||
-              pillarRows.has(row.z0 - 1);
-            const wallS =
-              !isGarageFloor(p.x, row.z1 + 1) ||
-              !isGarageFloor(p.x, row.z1 + 2) ||
-              pillarRows.has(row.z1 + 1);
-            if (wallN) g.fillRect(bx0, bz0 + 2, bx1 - bx0, 2);
-            else if (wallS) g.fillRect(bx0, bz1 - 4, bx1 - bx0, 2);
-            else g.fillRect(bx0, bz0 + 2, bx1 - bx0, 2);
-          }
-          // Fill empty bays in the same row (skipping cars and pillars)
-          for (let tx = Math.max(0, cx0 - 1); tx <= Math.min(W - 1, cx1 + 1); tx += 2) {
-            if (usedX.has(tx) || usedX.has(tx - 1) || usedX.has(tx + 1)) continue;
-            if (
-              !isGarageFloor(tx, row.z0) ||
-              !isGarageFloor(tx, row.z1) ||
-              nearPillar(tx, row.z0) ||
-              nearPillar(tx, row.z1)
-            )
-              continue;
-            const bx0 = tx * PX - PAD;
-            const bx1 = (tx + 1) * PX + PAD;
-            g.fillRect(bx0, bz0 + 2, 2, bh - 4);
-            g.fillRect(bx1 - 2, bz0 + 2, 2, bh - 4);
-            const wallN =
-              !isGarageFloor(tx, row.z0 - 1) ||
-              !isGarageFloor(tx, row.z0 - 2) ||
-              pillarRows.has(row.z0 - 1);
-            const wallS =
-              !isGarageFloor(tx, row.z1 + 1) ||
-              !isGarageFloor(tx, row.z1 + 2) ||
-              pillarRows.has(row.z1 + 1);
-            if (wallN) g.fillRect(bx0, bz0 + 2, bx1 - bx0, 2);
-            else if (wallS) g.fillRect(bx0, bz1 - 4, bx1 - bx0, 2);
-            else g.fillRect(bx0, bz0 + 2, bx1 - bx0, 2);
-          }
-        }
-
-        // 2. Drive-aisle amber centre dashes on open lanes between parking rows (never on bay/pillar rows)
-        g.fillStyle = 'rgba(244,201,93,0.75)';
-        for (let z = Math.max(0, cz0); z <= Math.min(H - 1, cz1); z++) {
-          if (bayZ.has(z) || pillarRows.has(z)) continue;
-          // Draw centre dash on the middle row of a multi-tile open aisle
-          const openN = !bayZ.has(z - 1) && !pillarRows.has(z - 1) && isGarageFloor(cx0 + 2, z - 1);
-          const openS = !bayZ.has(z + 1) && !pillarRows.has(z + 1) && isGarageFloor(cx0 + 2, z + 1);
-          if (!openN && !openS) continue;
-          if (openN && !openS) continue; // pick the northernmost middle tile of a 2-3 tile lane so only 1 line draws per lane
-          for (let x = Math.max(0, cx0); x <= Math.min(W - 1, cx1); x++) {
-            if (x % 2 !== 0) continue;
-            if (!isGarageFloor(x, z) || nearPillar(x, z)) continue;
-            // Keep clear of cross-aisle walls/ramps
-            if (!isGarageFloor(x - 1, z) || !isGarageFloor(x + 1, z)) continue;
-            g.fillRect(x * PX + 4, z * PX + PX / 2 - 1, PX - 8, 3);
-          }
-        }
-      }
-    }
-    // Explicit RoadMarking entries (shared/roads.ts): crosswalk zebra bars, stop bars, medians, lane arrows, parking bays.
-    // Clip drawing to walkable non-water floor tiles so markings never bleed onto walls/air gaps.
-    if (def.roadMarkings) {
-      const hasWalkableTile = (tx: number, tz: number) => {
-        const f = floorOf(tx, tz);
-        return f !== F.NONE && f !== F.WATER;
-      };
-      for (const m of def.roadMarkings) {
-        if (m.lv !== lv) continue;
-        if (m.kind === 'lane_arrow') {
-          if (m.x < cx0 - 1 || m.x > cx1 + 1 || m.z < cz0 - 1 || m.z > cz1 + 1) continue;
-          if (!hasWalkableTile(m.x, m.z)) continue;
-          const ax = (m.x + 0.5) * PX;
-          const az = (m.z + 0.5) * PX;
-          g.save();
-          g.translate(ax, az);
-          const ang =
-            m.dir === '+x'
-              ? Math.PI / 2
-              : m.dir === '-x'
-                ? -Math.PI / 2
-                : m.dir === '+z'
-                  ? Math.PI
-                  : 0;
-          g.rotate(ang);
-          g.fillStyle = 'rgba(244,240,228,0.78)';
-          g.fillRect(-2, -2, 4, 12);
-          g.beginPath();
-          g.moveTo(0, -11);
-          g.lineTo(-7, -1);
-          g.lineTo(7, -1);
-          g.closePath();
-          g.fill();
-          g.restore();
-          continue;
-        }
-        if (m.x1 < cx0 - 1 || m.x0 > cx1 + 1 || m.z1 < cz0 - 1 || m.z0 > cz1 + 1) continue;
-        const rx0 = m.x0 * PX,
-          rz0 = m.z0 * PX,
-          rw = (m.x1 - m.x0 + 1) * PX,
-          rh = (m.z1 - m.z0 + 1) * PX;
-        if (m.kind === 'crosswalk') {
-          g.fillStyle = 'rgba(244,240,228,0.85)';
-          if (m.axis === 'z') {
-            for (let tx = Math.max(m.x0, cx0 - 1); tx <= Math.min(m.x1, cx1 + 1); tx++) {
-              if (!hasWalkableTile(tx, m.z0)) continue;
-              const tx0 = tx * PX;
-              for (let x = tx0 + 4; x < tx0 + PX - 4; x += 14) g.fillRect(x, rz0 + 4, 8, rh - 8);
-            }
-          } else {
-            for (let tz = Math.max(m.z0, cz0 - 1); tz <= Math.min(m.z1, cz1 + 1); tz++) {
-              if (!hasWalkableTile(m.x0, tz)) continue;
-              const tz0 = tz * PX;
-              for (let z = tz0 + 4; z < tz0 + PX - 4; z += 14) g.fillRect(rx0 + 4, z, rw - 8, 8);
-            }
-          }
-        } else if (m.kind === 'stopbar') {
-          g.fillStyle = 'rgba(244,240,228,0.88)';
-          if (m.side === '-z' || m.side === '+z') {
-            const sy = m.side === '-z' ? rz0 + 2 : rz0 + rh - 6;
-            for (let tx = Math.max(m.x0, cx0 - 1); tx <= Math.min(m.x1, cx1 + 1); tx++) {
-              if (!hasWalkableTile(tx, m.z0)) continue;
-              g.fillRect(tx * PX + 2, sy, PX - 4, 4);
-            }
-          } else {
-            const sx = m.side === '-x' ? rx0 + 2 : rx0 + rw - 6;
-            for (let tz = Math.max(m.z0, cz0 - 1); tz <= Math.min(m.z1, cz1 + 1); tz++) {
-              if (!hasWalkableTile(m.x0, tz)) continue;
-              g.fillRect(sx, tz * PX + 2, 4, PX - 4);
-            }
-          }
-        } else if (m.kind === 'median') {
-          g.fillStyle = 'rgba(244,201,93,0.88)';
-          if (m.axis === 'z') {
-            const cx = rx0 + rw / 2;
-            for (let tz = Math.max(m.z0, cz0 - 1); tz <= Math.min(m.z1, cz1 + 1); tz++) {
-              if (!hasWalkableTile(m.x0, tz)) continue;
-              g.fillRect(cx - 3, tz * PX, 2, PX);
-              g.fillRect(cx + 1, tz * PX, 2, PX);
-            }
-          } else {
-            const cz = rz0 + rh / 2;
-            for (let tx = Math.max(m.x0, cx0 - 1); tx <= Math.min(m.x1, cx1 + 1); tx++) {
-              if (!hasWalkableTile(tx, m.z0)) continue;
-              g.fillRect(tx * PX, cz - 3, PX, 2);
-              g.fillRect(tx * PX, cz + 1, PX, 2);
-            }
-          }
-        } else if (m.kind === 'parking_bay') {
-          if (!hasWalkableTile(m.x0, m.z0)) continue;
-          g.fillStyle = 'rgba(244,240,228,0.82)';
-          if (m.open !== '-x') g.fillRect(rx0 + 1, rz0 + 1, 2, rh - 2);
-          if (m.open !== '+x') g.fillRect(rx0 + rw - 3, rz0 + 1, 2, rh - 2);
-          if (m.open !== '-z') g.fillRect(rx0 + 1, rz0 + 1, rw - 2, 2);
-          if (m.open !== '+z') g.fillRect(rx0 + 1, rz0 + rh - 3, rw - 2, 2);
-        }
-      }
-    }
-    // Baked contact shadow: two flat steps of darkening along walls (and water banks from the wet side).
-    for (let z = cz0 - 1; z <= cz1; z++, yield)
-      for (let x = cx0 - 1; x <= cx1; x++) {
-        const f = floorOf(x, z);
-        if (f === F.NONE || f === F.WATER) continue;
-        const px = x * PX,
-          pz = z * PX,
-          a = Math.round(PX * 0.11),
-          b = Math.round(PX * 0.27);
-        for (const [w, alpha] of [
-          [b, 0.13],
-          [a, 0.17],
-        ] as const) {
-          g.fillStyle = `rgba(20,12,44,${alpha})`;
-          const l = wallish(x - 1, z),
-            rr = wallish(x + 1, z),
-            u = wallish(x, z - 1),
-            d = wallish(x, z + 1);
-          if (l) g.fillRect(px, pz, w, PX);
-          if (rr) g.fillRect(px + PX - w, pz, w, PX);
-          if (u) g.fillRect(px + (l ? w : 0), pz, PX - (l ? w : 0) - (rr ? w : 0), w);
-          if (d) g.fillRect(px + (l ? w : 0), pz + PX - w, PX - (l ? w : 0) - (rr ? w : 0), w);
-          // Outer corners: a wall touching only diagonally still leaves a small shadow.
-          for (const [ox, oz] of [
-            [-1, -1],
-            [1, -1],
-            [-1, 1],
-            [1, 1],
-          ]) {
-            if (!wallish(x + ox, z + oz) || wallish(x + ox, z) || wallish(x, z + oz)) continue;
-            g.fillRect(ox < 0 ? px : px + PX - w, oz < 0 ? pz : pz + PX - w, w, w);
-          }
-        }
-      }
-    for (const p of def.props) {
-      if ((p.lv ?? 0) !== lv) continue;
-      if (p.x + p.w < cx0 - 1 || p.z + p.d < cz0 - 1 || p.x > cx1 + 1 || p.z > cz1 + 1) continue;
-      const round = ROUND[p.type];
-      for (const [grow, alpha] of [
-        [0.16, 0.12],
-        [0.05, 0.18],
-      ] as const) {
-        g.fillStyle = `rgba(20,12,44,${alpha})`;
-        if (round !== undefined) {
-          g.beginPath();
-          g.ellipse(
-            (p.x + p.w / 2) * PX,
-            (p.z + p.d / 2) * PX,
-            ((p.w / 2) * round + grow + 0.1) * PX,
-            ((p.d / 2) * round + grow + 0.1) * PX,
-            0,
-            0,
-            7,
-          );
-          g.fill();
-        } else {
-          const inset = p.type === 'bench' || p.type === 'desk' || p.type === 'bed' ? 0.12 : 0.02;
-          g.fillRect(
-            (p.x + inset - grow) * PX,
-            (p.z + inset - grow) * PX,
-            (p.w - inset * 2 + grow * 2) * PX,
-            (p.d - inset * 2 + grow * 2) * PX,
-          );
-        }
-      }
-    }
-    yield;
-    // Decals: puddles, scattered paper, drain stains. Deterministic per tile.
-    for (let z = cz0 - 1; z <= cz1; z++, yield)
-      for (let x = cx0 - 1; x <= cx1; x++) {
-        const f = floorOf(x, z);
-        if (
-          f === F.NONE ||
-          f === F.WATER ||
-          def.propCell[o + z * W + x] ||
-          def.doorCell[o + z * W + x] >= 0 ||
-          def.ramp[o + z * W + x]
-        )
-          continue;
-        const r = hash2(x * 13 + 5, z * 17 + 3),
-          q = hash2(x * 3 + 11, z * 5 + 29),
-          px = x * PX,
-          pz = z * PX;
-        const outdoor = !isIndoor(f);
-        if (f !== F.GRASS && f !== F.DIRT && q < (outdoor ? 0.035 : 0.022)) {
-          // A dropped sheet of paper (or two).
-          for (let i = 0; i < (r < 0.4 ? 2 : 1); i++) {
-            g.save();
-            g.translate(
-              px + PX * (0.25 + hash2(x + i, z * 3) * 0.5),
-              pz + PX * (0.25 + hash2(x * 3, z + i) * 0.5),
-            );
-            g.rotate(r * 6 + i * 1.3);
-            g.fillStyle = INKC + '0.55)';
-            g.fillRect(-3, -4, 6, 8);
-            g.fillStyle = i ? '#f4ecd8' : '#fffaf0';
-            g.fillRect(-2.5, -3.5, 5, 7);
-            g.fillStyle = INKC + '0.35)';
-            g.fillRect(-1.5, -2, 3, 0.7);
-            g.fillRect(-1.5, 0, 3, 0.7);
-            g.restore();
-          }
-        } else if (isIndoor(f) && f !== F.SAFE && r > 0.975) {
-          g.fillStyle = INKC + '0.08)';
-          g.beginPath();
-          g.ellipse(px + PX / 2, pz + PX / 2, PX * 0.42, PX * 0.28, q * 6, 0, 7);
-          g.fill(); // scuffed patch
-        }
-      }
-    // Hazard stripes under every door that a step opens (a burst-room door is no way forward, and has none; nor has a
-    // 'boss' door, which is no door but the Snorer's spilled load: world.ts).
-    for (const d of def.doors)
-      if ((d.lv ?? 0) === lv && d.kind !== 'side' && d.kind !== 'boss')
-        for (let z = d.z0; z <= d.z1; z++)
-          for (let x = d.x0; x <= d.x1; x++)
-            for (let i = 0; i < 4; i++) {
-              g.fillStyle = i % 2 ? '#1a1226' : '#ffd43b';
-              g.fillRect(x * PX + (i * PX) / 4, z * PX, PX / 4, PX);
-            }
   };
   const floorOf = (x: number, z: number) => ctx.floorOf(x, z, 0);
 
@@ -765,7 +221,7 @@ export function buildGround(
       for (let z = cz0; z < cz1; z++)
         for (let x = cx0; x < cx1; x++) {
           const f = floorOf(x, z);
-          if (f === F.NONE) continue;
+          if (f === F.NONE && !bevelAt(x, z, 0)) continue;
           const ax = x * T,
             az = z * T,
             bx = ax + T,
@@ -933,7 +389,7 @@ export function buildGround(
           bz1 = -1;
         for (let z = cz0; z < cz1; z++)
           for (let x = cx0; x < cx1; x++)
-            if (ctx.floorOf(x, z, lv) !== F.NONE) {
+            if (ctx.floorOf(x, z, lv) !== F.NONE || bevelHasFloor(x, z, lv)) {
               bx0 = Math.min(bx0, x);
               bz0 = Math.min(bz0, z);
               bx1 = Math.max(bx1, x + 1);
@@ -950,7 +406,7 @@ export function buildGround(
         const y = b.lv * STOREY;
         for (let z = b.z0; z < b.z1; z++)
           for (let x = b.x0; x < b.x1; x++) {
-            if (ctx.floorOf(x, z, b.lv) === F.NONE) continue;
+            if (ctx.floorOf(x, z, b.lv) === F.NONE && !bevelHasFloor(x, z, b.lv)) continue;
             const ax = x * T,
               az = z * T,
               bx = ax + T,
@@ -1008,176 +464,7 @@ export function buildGround(
 
   // ------------------------------------------------- curbs, banks, lane dashes
   // Runs of edge cells are merged into long boxes; each goes to the prop batch of its chunk.
-  const curbC = (f: number) => mul(mix3(floorBase(f), [1, 1, 1], 0.28), 1.02);
-  /** `y`: floor height of the storey the strip sits on. */
-  let y = 0;
-  const strip = (
-    c: V3,
-    xa: number,
-    ya: number,
-    za: number,
-    xb: number,
-    yb: number,
-    zb: number,
-    hull: boolean,
-  ) => {
-    const solid = newGeo();
-    aabb(solid, c, xa, y + ya, za, xb, y + yb, zb);
-    let h: Geo | undefined;
-    if (hull) {
-      h = newGeo();
-      const t = 0.02;
-      aabb(
-        h,
-        [1, 1, 1],
-        Math.min(xa, xb) - t,
-        y + (ya === 0 ? 0.015 : ya),
-        Math.min(za, zb) - t,
-        Math.max(xa, xb) + t,
-        y + yb + t,
-        Math.max(za, zb) + t,
-        true,
-      );
-    }
-    batchFor((xa + xb) / 2, (za + zb) / 2).raw(solid, h);
-  };
-  const CW = 0.2,
-    CH = 0.11;
-  /** kind of edge between cell `a` (this side) and `b` (other side): 1 = curb on a, 2 = bank on a, 0 = none */
-  const edgeKind = (a: number, b: number) =>
-    a === F.SIDEWALK && b === F.ASPHALT
-      ? 1
-      : a !== F.WATER && a !== F.NONE && a !== F.DIRT && a !== F.GRASS && b === F.WATER
-        ? 2
-        : 0;
-  for (let lv = 0; lv < levels; lv++)
-    for (const horiz of [true, false]) {
-      const N = horiz ? H : W,
-        M = horiz ? W : H;
-      const floorOf = (x: number, z: number) => ctx.floorOf(x, z, lv);
-      y = lv * STOREY;
-      for (let j = 0; j < N; j++)
-        for (const side of [-1, 1]) {
-          let start = -1,
-            kind = 0;
-          for (let i = 0; i <= M; i++) {
-            const a = i < M ? (horiz ? floorOf(i, j) : floorOf(j, i)) : F.NONE,
-              b = i < M ? (horiz ? floorOf(i, j + side) : floorOf(j + side, i)) : F.NONE;
-            const k = i < M ? edgeKind(a, b) : 0,
-              brk = i % CHUNK === 0;
-            if (start >= 0 && (k !== kind || brk)) {
-              const e = (side > 0 ? j + 1 : j) * T,
-                lo = start * T,
-                hi = i * T;
-              if (kind === 1) {
-                const n0 = side > 0 ? e - CW : e,
-                  n1 = side > 0 ? e : e + CW;
-                if (horiz) strip(curbC(F.SIDEWALK), lo, 0, n0, hi, CH, n1, true);
-                else strip(curbC(F.SIDEWALK), n0, 0, lo, n1, CH, hi, true);
-              } else {
-                // Bank: a stone lip on the dry side and a wall down to the water.
-                const n0 = side > 0 ? e - 0.16 : e - 0.03,
-                  n1 = side > 0 ? e + 0.03 : e + 0.16,
-                  c: V3 = mul(rgb(0x8f8aa6), 0.9);
-                if (horiz) strip(c, lo, WATER_Y - 0.1, n0, hi, 0.07, n1, true);
-                else strip(c, n0, WATER_Y - 0.1, lo, n1, 0.07, hi, true);
-              }
-              start = -1;
-            }
-            if (k && start < 0) {
-              start = i;
-              kind = k;
-            }
-          }
-        }
-    }
-  // Lane dashes down the middle of long, narrow asphalt runs.
-  const run = (x: number, z: number, dx: number, dz: number) => {
-    let n = 0;
-    while (n < 40 && floorOf(x + dx * (n + 1), z + dz * (n + 1)) === F.ASPHALT) n++;
-    return n;
-  };
-  const paint = rgb(0xe9e2c4);
-  for (let z = 0; z < H; z++)
-    for (let x = 0; x < W; x++) {
-      if (floorOf(x, z) !== F.ASPHALT) continue;
-      const u = run(x, z, 0, -1),
-        d = run(x, z, 0, 1),
-        l = run(x, z, -1, 0),
-        r = run(x, z, 1, 0),
-        wV = u + d + 1,
-        wH = l + r + 1;
-      if (!(wH >= wV * 3 && x % 2 === 0) && !(wV >= wH * 3 && z % 2 === 0)) continue;
-      const g = newGeo();
-      if (
-        wV >= 2 &&
-        wV <= 7 &&
-        wH >= wV * 3 &&
-        wH >= 10 &&
-        u === Math.floor(wV / 2) &&
-        x % 2 === 0 &&
-        l >= 1 &&
-        r >= 1
-      ) {
-        const zc = (z - u + wV / 2) * T,
-          xa = x * T + 0.2;
-        quad(
-          g,
-          paint,
-          [0, 1, 0],
-          [
-            xa,
-            0.014,
-            zc - 0.07,
-            xa,
-            0.014,
-            zc + 0.07,
-            xa + 1.6,
-            0.014,
-            zc + 0.07,
-            xa + 1.6,
-            0.014,
-            zc - 0.07,
-          ],
-        );
-      } else if (
-        wH >= 2 &&
-        wH <= 7 &&
-        wV >= wH * 3 &&
-        wV >= 10 &&
-        l === Math.floor(wH / 2) &&
-        z % 2 === 0 &&
-        u >= 1 &&
-        d >= 1
-      ) {
-        const xc = (x - l + wH / 2) * T,
-          za = z * T + 0.2;
-        quad(
-          g,
-          paint,
-          [0, 1, 0],
-          [
-            xc - 0.07,
-            0.014,
-            za,
-            xc - 0.07,
-            0.014,
-            za + 1.6,
-            xc + 0.07,
-            0.014,
-            za + 1.6,
-            xc + 0.07,
-            0.014,
-            za,
-          ],
-        );
-      }
-      if (g.idx.length) {
-        g.finish = Array(g.pos.length / 3).fill(Finish.marking);
-        batchFor((x + 0.5) * T, (z + 0.5) * T).raw(g);
-      }
-    }
-
+  streets(batchFor);
   // ------------------------------------------------- floor lettering and guide arrows
   // Painted in the ground texture (6 cm texels) these were a blur underfoot. Each is now a quad a centimetre over
   // the floor, cut from an atlas of its chunk at DPX pixels a tile: only the lettering is that sharp, and an atlas
@@ -1374,32 +661,7 @@ export function buildGround(
   // ------------------------------------------------- railway track
   // Three-tie units share instanced profiles along every rail deco.
   {
-    // No sleeper lies over floor lettering or an arrow (they are paint on the ballast between the rails): [x, z, cos, sin, half width, half height] in metres.
-    const paint: number[][] = [];
-    for (const a of def.arrows) paint.push([a.x * T, a.z * T, 1, 0, 1.5 * T, 1.5 * T, a.y]);
-    for (const l of def.labels) {
-      const tx = t(l.text);
-      paint.push([
-        l.x * T,
-        l.z * T,
-        Math.cos(l.rot),
-        Math.sin(l.rot),
-        ((tx.length * l.size * 0.8) / 80) * T + 1.3,
-        ((l.size * 1.3) / 80) * T + 1.3,
-        l.y,
-      ]);
-    }
-    const painted = (x: number, z: number, y: number) =>
-      paint.some(([px, pz, c, sn, hw, hh, py]) => {
-        const dx = x - px,
-          dz = z - pz;
-        return (
-          Math.abs(py - y) < 1 && Math.abs(dx * c + dz * sn) < hw && Math.abs(dz * c - dx * sn) < hh
-        );
-      });
-    const railCaps = def.decos.some((d) => d.kind === 'rail')
-      ? wallCaps(def, closedStoreys(ctx).S)
-      : new Float32Array(0);
+    const { painted, point } = railBed();
     for (const d of railPlan(def)) {
       if (d.bend) turn(stock, d.bend, d.y);
       const dx = d.x1 - d.x,
@@ -1410,20 +672,14 @@ export function buildGround(
         uz = dz / len,
         yaw = Math.atan2(ux, uz),
         lv = storeyOfY(d.y, levels);
-      // (No track on water, nor through the floor of a vehicle that stands on it: a room open to the sky or under a
-      // lowered ceiling is a flatcar's deck or a cab, and the rails are under it.)
-      const dry = (x: number, z: number) => {
-        const tx = Math.floor(x / T),
-          tz = Math.floor(z / T),
-          f = ctx.floorOf(tx, tz, lv);
-        if (f === F.NONE || f === F.WATER) return false;
-        // The leaf owns this run, including the bright rail top.
-        const id = def.doorCell[(lv * H + tz) * W + tx];
-        if (id >= 0 && def.doors[id]?.kind === 'bridge') return false;
-        if (!isIndoor(f) || tx < 0 || tz < 0 || tx >= def.W || tz >= def.H) return true;
-        return ceilingUnder(railCaps[lv * WH + tz * def.W + tx]) >= CEIL_H - 0.01;
+
+      const { dry, isStreetcar } = point(lv);
+      const fixed = (x: number, z: number) => {
+        if (!dry(x, z)) return false;
+        const id = def.doorCell[(lv * H + Math.floor(z / T)) * W + Math.floor(x / T)];
+        return id < 0 || def.doors[id]?.kind !== 'bridge';
       };
-      permanentWay(stock, d.x, d.y, d.z, len, yaw, dry, painted);
+      permanentWay(stock, d.x, d.y, d.z, len, yaw, fixed, painted, isStreetcar);
     }
   }
 

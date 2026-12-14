@@ -107,6 +107,7 @@ for (const p of [
   'cull',
   'worldkit',
   'structure',
+  'ground-plan',
   'closed-storeys',
   'storeys',
 ])

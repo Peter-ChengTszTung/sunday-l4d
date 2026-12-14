@@ -5,19 +5,42 @@ import assert from 'node:assert/strict';
 import { getLevel, chapterCount } from '../shared/chapters';
 import { TILE } from '../shared/constants';
 import { F } from '../shared/level';
+import { waterLevelOf } from '../client/src/water-level';
 import { residue, RESIDUE_SIZE } from '../client/src/realism/residue';
 import { signAtlas } from '../client/src/realism/sign-atlas';
 import { inlet } from '../client/src/realism/foreshore';
 import { paper } from '../client/src/realism/paper';
 await import('./headless');
 const { CHUNK, newGeo } = await import('../client/src/worldkit');
+const { grooved, rails } = await import('../client/src/blueprints/track');
+const { surfaceModel } = await import('../client/src/blueprints/surfaces');
+for (const near of [false, true]) {
+  const heights = [grooved, rails].map((bp) => {
+    const { pos } = surfaceModel(bp).build(near);
+    assert(pos.length > 0 && pos.every(Number.isFinite));
+    const y = pos.filter((_, i) => i % 3 === 1);
+    for (const side of [-1, 1]) {
+      const xs = pos.filter((v, i) => i % 3 === 0 && v * side > 0);
+      assert(
+        Math.min(...xs) < side * 0.72 && Math.max(...xs) > side * 0.72,
+        bp.id + ' misses gauge',
+      );
+    }
+    return Math.max(...y);
+  });
+  assert(
+    Math.abs(heights[0] - 0.031) < 1e-5 && heights[1] > 0.18,
+    'tram and ballast rail profiles',
+  );
+}
+let corners = 0;
 let points = 0,
   max = 0,
   pages = 0,
   area = 0,
   kept = 0;
 for (let i = 0; i < chapterCount(); i++) {
-  const { W, H, floor } = getLevel(i).def;
+  const { W, H, floor, bevel, id } = getLevel(i).def;
   const at = (x: number, z: number) =>
     x < 0 || x >= W || z < 0 || z >= H ? F.NONE : floor[z * W + x];
   for (let z0 = 0; z0 < H; z0 += CHUNK)
@@ -30,9 +53,17 @@ for (let i = 0; i < chapterCount(); i++) {
       for (let z = z0; z < z1; z++)
         for (let x = x0; x < x1; x++) {
           const f = at(x, z);
-          if (f === F.NONE) continue;
+          if (f === F.NONE) {
+            if (!bevel?.[z * W + x]) continue;
+            corners++;
+          }
           if (f === F.WATER) {
-            inlet(at, x, z)?.(g, newGeo(), (x + 0.5 - x0) / w, (z + 0.5 - z0) / h);
+            inlet(at, x, z, waterLevelOf(id))?.(
+              g,
+              newGeo(),
+              (x + 0.5 - x0) / w,
+              (z + 0.5 - z0) / h,
+            );
             continue;
           }
           for (const dx of [0, 1])
@@ -71,6 +102,8 @@ for (let i = 0; i < chapterCount(); i++) {
       kept += rw * rh;
     }
 }
+assert(corners > 0, 'missing cut floor coverage');
+console.log(corners, 'bevel corners and both rail profiles');
 console.log(
   pages,
   'pages,',

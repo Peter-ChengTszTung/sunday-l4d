@@ -190,6 +190,19 @@ export const rails = ornament('steelway', 1.668, 0.22, run, 13, steelway);
 export const sleepers = [0, 1, 2].map((k) =>
   ornament('track-' + k, 4, 0.22, run + 0.24, 12, (f) => bed(f, k)),
 );
+// Street running uses a recessed groove. Keep the gauge and head height
+// aligned with the painted tramway. Sleepers only belong on open ballast.
+export const grooved = ornament('grooved-rail', 1.59, 0.031, run, 15, (f) => {
+  for (const side of sides) {
+    const x = (side * gauge) / 2;
+    f.block(blackIron, [x, 0.011, 0], [0.144, 0.022, run]);
+    f.block(head, [x + side * 0.028, 0.025, 0], [0.064, 0.012, run]);
+    if (!f.near) continue;
+    f.block(machined(0x665e55), [x - side * 0.059, 0.024, 0], [0.022, 0.009, run]);
+    for (const z of [-0.97, 0.97])
+      f.block(oxide(0x453e37), [x - side * 0.026, 0.022, z], [0.023, 0.003, 0.081]);
+  }
+});
 export function permanentWay(
   stock: Stock,
   x: number,
@@ -199,6 +212,7 @@ export function permanentWay(
   yaw: number,
   dry: (x: number, z: number) => boolean,
   painted: (x: number, z: number, y: number) => boolean,
+  street: (x: number, z: number) => boolean,
 ) {
   const n = max(1, round(len / run)),
     l = len / n;
@@ -207,6 +221,10 @@ export function permanentWay(
       v = z + cos(yaw) * (j + 0.5) * l;
     if (!dry(u, v)) continue;
     const t = trs(u, y, v, 0, yaw, 0, 1, 1, l / run);
+    if (street(u, v)) {
+      stock.place(surfaceModel(grooved), t);
+      continue;
+    }
     stock.place(surfaceModel(rails), t);
     if (painted(u, v, y)) continue;
     const k = min(2, floor(hash2(round(u * 33), round(v * 35)) * 3));
