@@ -11,7 +11,7 @@ import { type Ctx, CHUNK, newGeo, quad, storeyOfY } from '../worldkit';
 import type { GlowSpot } from './atmo';
 import { closedStoreys } from './sidedoors';
 import { wallCaps, ceilingUnder, buildings, openSkyMap } from '../areas';
-import { dressAreaStyleZones } from './dressing/index';
+import { dressAreaStyleZones } from '../dressing/index';
 
 const T = TILE,
   HP = Math.PI / 2;

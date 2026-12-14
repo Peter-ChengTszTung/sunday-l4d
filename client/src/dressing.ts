@@ -39,8 +39,8 @@ import { type Geo, trs, box, sphere, cylinder } from './geo';
 import { type Batch, rgb, type V3 } from './gfx';
 import { type Ctx, CHUNK, newGeo, quad, storeyOfY } from './worldkit';
 import type { GlowSpot } from './atmo';
-import { closedStoreys } from './sidedoors';
-import { wallCaps, ceilingUnder } from './areas';
+import { closedStoreys } from './closed-storeys';
+import { wallCaps, ceilingUnder, openSkyMap } from './areas';
 import { dressAreaStyleZones } from './dressing/index';
 
 const T = TILE,
@@ -207,7 +207,9 @@ export function buildDressing(
     { levels, WH, wall: SW, top: STOP } = ctx.S;
   // How high the walls let each room's ceiling be (areas.ts; arch.ts hangs the ceilings from the same numbers). Read with
   // every side door shut, so a burst room's door and its look-alikes are the same wall to it.
-  const caps = wallCaps(def, closedStoreys(ctx).S);
+  const closedS = closedStoreys(ctx).S;
+  const caps = wallCaps(def, closedS);
+  const openSky = openSkyMap(def, closedS);
   const chap = Number(def.id.replace(/\D/g, '')) || 1;
   const stats: DressStats = {
     items: 0,
@@ -2416,13 +2418,15 @@ export function buildDressing(
     const wallTop = (c: number): number => (upper ? STOP[o + c] - yb : def.wallH[c]);
     /** Height over its floor of the ceiling above indoor cell `i`: CEIL_H, less in a hut, a bus or a cab, 0 where the room is open to the sky (or `i` is not a room). */
     const ceilAt = (i: number): number => ceilingUnder(caps[o + i]);
+    /** True iff cell `idx` on this storey is a genuinely enclosed indoor floor (never an open-sky wooden deck/pier). */
+    const isIn = (f: number, idx: number): boolean => isIndoor(f) && !openSky[o + idx];
     /**
      * How high the wall at cell `wc` shows over the floor of type `f` at cell `i` beside it: outdoors its own height;
      * indoors up to the ceiling there (lower in a hut, a bus, a cab), and in a room open to the sky (a flatcar with low
      * sides) its own height again.
      */
     const roomTop = (f: number, wc: number, i: number): number => {
-      if (!isIndoor(f)) return wallTop(wc);
+      if (!isIn(f, i)) return wallTop(wc);
       const ch = ceilAt(i);
       if (ch <= 0) return Math.min(CEIL_H, wallTop(wc));
       return upper ? ch : Math.min(ch, wallTop(wc));
@@ -2473,7 +2477,8 @@ export function buildDressing(
           [0, 1],
         ]) {
           const g = floorOf(x + ax, z + az);
-          if (g === F.NONE || g === F.WATER || g === f || !(isIndoor(f) || isIndoor(g))) continue;
+          const j = (z + az) * W + x + ax;
+          if (g === F.NONE || g === F.WATER || g === f || !(isIn(f, i) || isIn(g, j))) continue;
           rectMask(x - 1 + ax * 0, z - 1, x + 1 + ax, z + 1 + az, NO_FLOOR);
           mask[i] |= NO_WALL;
           mask[(z + az) * W + x + ax] |= NO_WALL;
@@ -2506,7 +2511,7 @@ export function buildDressing(
         for (let i = 0; i < n; i++)
           if (
             floor[i] !== F.NONE &&
-            !isIndoor(floor[i]) &&
+            !isIn(floor[i], i) &&
             (def.floor[o + WH + i] !== F.NONE || SW[o + WH + i])
           )
             mask[i] |= NO_FLOOR | NO_WALL;
@@ -2588,6 +2593,34 @@ export function buildDressing(
           rectMask(st.area.x0, st.area.z0, st.area.x1, st.area.z1, NO_PLANT);
     if (last?.area && (last.area.lv ?? 0) === lv)
       rectMask(last.area.x0 - 1, last.area.z0 - 1, last.area.x1 + 1, last.area.z1 + 1, NO_FLOOR);
+    // Never place sidewalk bins, planters, posters or clutter inside curved/angled PolyBuilding border tiles!
+    if (def.polyBuildings && def.polyBuildings.length) {
+      for (const pb of def.polyBuildings) {
+        const y0 = (pb.lv ?? 0) * STOREY;
+        if (yb + 1.6 <= y0 || yb >= y0 + pb.height - 0.05) continue;
+        let minX = Infinity,
+          maxX = -Infinity,
+          minZ = Infinity,
+          maxZ = -Infinity;
+        for (const [px, pz] of pb.points) {
+          if (px < minX) minX = px;
+          if (px > maxX) maxX = px;
+          if (pz < minZ) minZ = pz;
+          if (pz > maxZ) maxZ = pz;
+        }
+        const x0 = Math.max(0, Math.floor(minX) - 1);
+        const x1 = Math.min(W - 1, Math.ceil(maxX));
+        const z0 = Math.max(0, Math.floor(minZ) - 1);
+        const z1 = Math.min(H - 1, Math.ceil(maxZ));
+        for (let z = z0; z <= z1; z++) {
+          for (let x = x0; x <= x1; x++) {
+            if (ctx.L.nearPolyBuilding((x + 0.5) * T, yb, (z + 0.5) * T, T * 0.55)) {
+              mask[z * W + x] |= NO_FLOOR | NO_PLANT | NO_WALL | NO_PAINT;
+            }
+          }
+        }
+      }
+    }
     // The masks without the supplies' own wide clearings, for the burst rooms below (they keep a smaller one).
     const maskBare = mask.slice();
     for (const p of def.pickups)
@@ -2853,10 +2886,16 @@ export function buildDressing(
       NATURAL = 3;
     /** What arch.ts drew on the face of wall cell (wx, wz) looking out along DIRS[di]. Mirrors its hashes. */
     function faceKind(wx: number, wz: number, di: number, nf: number): number {
-      if (isIndoor(nf)) return PLAIN;
+      const [dx, dz] = DIRS[di];
+      const ox = wx + dx,
+        oz = wz + dz;
+      const ni = ox >= 0 && oz >= 0 && ox < W && oz < H ? oz * W + ox : -1;
+      if (ni >= 0 ? isIn(nf, ni) : isIndoor(nf)) return PLAIN;
       if (wallKind[wz * W + wx] !== WALL.BUILDING) return NATURAL;
-      const [dx, dz] = DIRS[di],
-        h = wallTop(wz * W + wx);
+      const h = wallTop(wz * W + wx);
+      // On Ch1 (`arch.ts`), every ground-floor exterior WALL.BUILDING face >= 3.8 m carries shopfronts, parlor windows,
+      // or stoops: never glue wall_pipes, corkboards, tool pegboards, or lifebuoys over exterior building glazing (`a2_27/29`, `a4_09`, `37`, `46`, `48`)!
+      if (def.id === 'ch1' && lv === 0 && h >= 3.8 && nf !== F.WATER) return WINDOW;
       const street = nf === F.ASPHALT || nf === F.SIDEWALK,
         bx = Math.floor(wx / 3),
         bz = Math.floor(wz / 3);
@@ -2873,7 +2912,7 @@ export function buildDressing(
       const h = hint[i];
       if (f === F.SAFE) return K_SAFE;
       if (SIGKIT[sig[i]]) return SIGKIT[sig[i]]!;
-      if (isIndoor(f)) {
+      if (isIn(f, i)) {
         if (K_HINT[h]) return K_HINT[h];
         if (f === F.TILES) return chap === 2 ? K_HOSP : chap === 6 ? K_AQUA : K_LAB;
         return chap === 2
@@ -3021,7 +3060,7 @@ export function buildDressing(
       }
       if (f === F.SAFE) return;
       // (A roof is swept by the wind and nobody walks it: a third of the street's litter.)
-      const indoor = isIndoor(f),
+      const indoor = isIn(f, i),
         p = (indoor ? 0.06 : roofCell(i, f) ? 0.02 : f === F.CONCRETE ? 0.055 : 0.07) * DENSITY;
       if (r > p) return;
       begin(px, pz, yaw);
@@ -3087,7 +3126,7 @@ export function buildDressing(
     }
 
     // ------------------------------------------------------------ burst rooms
-    // A burst room (docs/burst-rooms.html) is a few tiles with supplies along its back wall, and those keep all
+    // A burst room (docs/traps-and-bursts.html, "Burst rooms") is a few tiles with supplies along its back wall, and those keep all
     // other clutter two tiles off: it stood bare. So each gets up to three things of its chapter against its side
     // walls or beside its door, clear of the supplies and of the lane from the door to the back wall. Seen only
     // once the door is off: nothing here is as tall as the room's walls, and nothing glows.
@@ -3321,7 +3360,7 @@ export function buildDressing(
             if (
               doorCell[i] < 0 &&
               doorCell[j] < 0 &&
-              (floor[i] === floor[j] || !(isIndoor(floor[i]) || isIndoor(floor[j])))
+              (floor[i] === floor[j] || !(isIn(floor[i], i) || isIn(floor[j], j)))
             )
               continue;
             march(i, -ax, -az);
@@ -3884,7 +3923,7 @@ export function buildDressing(
             !(walls.includes(0) && walls.includes(1) && walls.length === 2) &&
             !(walls.includes(2) && walls.includes(3) && walls.length === 2);
           const base =
-            f === F.SAFE ? 0.5 : nature ? 0.17 : isIndoor(f) ? 0.16 : chap === 1 ? 0.29 : 0.2; // ch1 is the smallest map: spend its spare budget on the streets
+            f === F.SAFE ? 0.5 : nature ? 0.17 : isIn(f, i) ? 0.16 : chap === 1 ? 0.29 : 0.2; // ch1 is the smallest map: spend its spare budget on the streets
           if (r < base * (corner ? 1.8 : 1) * (narrow === 2 ? 0.5 : 1) * DENSITY) {
             const di = walls[Math.floor(r2 * walls.length)],
               [dx, dz] = DIRS[di],
@@ -3900,7 +3939,7 @@ export function buildDressing(
                 list = list.filter((it) => (!lowOnly || it.h <= 1.1) && it.d <= slim);
               if (list.length) {
                 const item = list[Math.floor(hash2(x * 29 + 7, z * 31 + 17) * list.length)];
-                const off = 1 - item.d / 2 - (isIndoor(f) ? 0.09 : 0.06),
+                const off = 1 - item.d / 2 - (isIn(f, i) ? 0.09 : 0.06),
                   u = (hash2(x * 3 + 9, z * 5 + 1) - 0.5) * 0.3;
                 const px = (x + 0.5) * T - dx * off - dz * u,
                   pz = (z + 0.5) * T - dz * off + dx * u;
@@ -4023,7 +4062,7 @@ export function buildDressing(
           !placed &&
           !walls.length &&
           narrow >= 2 &&
-          !isIndoor(f) &&
+          !isIn(f, i) &&
           !nature &&
           r < 0.07 * DENSITY
         ) {
@@ -4161,7 +4200,7 @@ export function buildDressing(
           if (wx < 0 || wz < 0 || wx >= W || wz >= H || !isWallC(wz * W + wx)) continue;
           const fk = faceKind(wx, wz, di, f);
           if (fk === DOOR || fk === WINDOW || fk === NATURAL) continue;
-          const indoor = isIndoor(f),
+          const indoor = isIn(f, i),
             h = roomTop(f, wz * W + wx, i);
           if (h < 2.4) continue;
           /** A height for something hung high on an indoor wall, brought down under a low ceiling. */
@@ -4483,9 +4522,19 @@ export function buildDressing(
             } else if (k < 0.74) vent(u, 0.75);
             else if (k < 0.86) fuseBox(u, 1.45);
             else if (k < 0.93) signPlate(u, 2.0, 3);
-            else {
-              mount(fittings[0], u, 1.27, 2.54, q > 0.59 ? 0x696854 : 0x797875);
-            } // conduit
+            else if (!veto && !below && ceiling > 2.4) {
+              // A grounded riser follows the exposed wall height. Keep the
+              // collar below any high fitting on this particular face.
+              const height = Math.min(ceiling - 0.35, 3.6);
+              const p = P(u, 0, 0.004);
+              const model = surfaceModel(fittings[0]);
+              stock.place(
+                model,
+                trs(p[0], p[1], p[2], 0, Math.atan2(dx, dz), 0, 1, height / 2.54, 1),
+                q > 0.59 ? 0x696854 : 0x797875,
+              );
+              if (observe) noteWall(fittings[0].id, P(u, height / 2, 0.004), 0, [model.key]);
+            }
           }
         }
       }

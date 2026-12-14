@@ -195,6 +195,11 @@ function drainpipe(f: Construction) {
     ],
     n,
   );
+  // Cast junction, rebated lid and four recessed screws around the conduit.
+  f.block(oxidised, [0, 1.298, 0.089], [0.215, 0.238, 0.178], 0.012);
+  f.block(c, [0, 1.298, 0.187], [0.212, 0.227, 0.023], 0.005);
+  if (f.near)
+    for (const x of [-0.083, 0.083]) for (const y of [1.212, 1.384]) f.pin(pr, x, y, 0.199, 0.009);
   for (const y of [0.296, 1.084, 1.802, 2.318]) {
     f.block(oxidised, [0, y, 0.026], [0.221, 0.057, 0.052], 0.007);
     f.block(iron, [0, y, 0.06], [0.057, 0.049, 0.095], 0.006);
