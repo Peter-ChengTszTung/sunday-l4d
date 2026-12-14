@@ -16,8 +16,7 @@ export const sources = /* glsl */ `
   }
 `;
 export const localRadiance = /* glsl */ `
-    for(int i=0;i<${IGNITIONS};i++){
-      if(i>=uHeatCount)break;
+    for(int i=0;i<uHeatCount;++i){
       vec3 path=uHeat[i].xyz-vW;
       if(dot(path,path)*uEmission[i].w<1.){
         vec3 lit=directLight(n,eye,path*inversesqrt(max(.00001,dot(path,path))),

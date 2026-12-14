@@ -155,58 +155,62 @@ export const gridEval = /* glsl */ `
     ivec4 cover=ivec4(texelFetch(uLightGrid,cell+ivec2(0,4),0)*255.+.5);
     vec3 reflected=reflect(-eye,n);
     vec3 top=vec3(0.);
-    float dominant=-1.;
-    for(int i=0;i<4;i++){
-      if(i>=uLightCount||cover[i]==0)break;
-      ivec4 pt=ivec4(texelFetch(uLightGrid,cell+ivec2(0,i),0)*255.+.5);
-      int payload=pt.a,tone=payload>>5,mode=pt.b>>6;
-      float strength=float(payload&31)*(1./24.);
-      float height=float(pt.b&63)*.125;
-      vec3 absolute=vec3((tile.x+.5)*2.+float(pt.r-128)*.125,slab*uLightLv.y+height,(tile.y+.5)*2.+float(pt.g-128)*.125);
-      vec3 path=absolute-samplePos;
-      float d2=dot(path,path);
-      bool accent=tone>=3&&tone<=5;
-      vec4 outputLight=uLocalOutput[tone];
-      if(d2>outputLight.a)continue;
-      // A clear ray to all four corners interpolates to one everywhere.
-      float clear=1.;
-      if(cover[i]!=15){
-        vec4 trans=vec4(ivec4(cover[i])&ivec4(1,2,4,8))*vec4(1.,.5,.25,.125);
-        clear=mix(mix(trans.x,trans.y,uv.x),mix(trans.z,trans.w,uv.x),uv.y);
-      }
-      vec3 energy=outputLight.rgb;
-      if(tone==6)energy*=vec3(.62,.91,.94)*current(uTime);
-      float fade=sqr(sat(1.-d2/outputLight.a));
-      float fall=accent?4.1/(d2+1.87):23.1/(d2+5.24);
-      vec3 radiance=energy*(strength*clear*fall*fade);
-      vec3 incoming=path*inversesqrt(max(.0001,d2));
-      float vis=1.-contact*.518;
-      if(uShadowStep.y>0.&&!accent&&worldLighting>.5&&distance(absolute,uPoolOrigin)<.24){
-        float shadow=visibility(uPoolDepth,uPoolClip,vW+normalize(vN)*.029,uShadowStep.y,.000381);
-        vis=min(vis,.094+.906*shadow);
-      }
-      float attenuation=1.-.87*sat(-incoming.y);
-      if(tone==0||tone==6)attenuation*=.76-.141*day;
+    // The grid builder packs influences from slot zero. Skip all radiance
+    // and BRDF work in an empty cell, retaining sky and ceiling bounce.
+    if(cover.r!=0){
+      float dominant=-1.;
+      for(int i=0;i<4;i++){
+        if(i>=uLightCount||cover[i]==0)break;
+        ivec4 pt=ivec4(texelFetch(uLightGrid,cell+ivec2(0,i),0)*255.+.5);
+        int payload=pt.a,tone=payload>>5,mode=pt.b>>6;
+        float strength=float(payload&31)*(1./24.);
+        float height=float(pt.b&63)*.125;
+        vec3 absolute=vec3((tile.x+.5)*2.+float(pt.r-128)*.125,slab*uLightLv.y+height,(tile.y+.5)*2.+float(pt.g-128)*.125);
+        vec3 path=absolute-samplePos;
+        float d2=dot(path,path);
+        bool accent=tone>=3&&tone<=5;
+        vec4 outputLight=uLocalOutput[tone];
+        if(d2>outputLight.a)continue;
+        // A clear ray to all four corners interpolates to one everywhere.
+        float clear=1.;
+        if(cover[i]!=15){
+          vec4 trans=vec4(ivec4(cover[i])&ivec4(1,2,4,8))*vec4(1.,.5,.25,.125);
+          clear=mix(mix(trans.x,trans.y,uv.x),mix(trans.z,trans.w,uv.x),uv.y);
+        }
+        vec3 energy=outputLight.rgb;
+        if(tone==6)energy*=vec3(.62,.91,.94)*current(uTime);
+        float fade=sqr(sat(1.-d2/outputLight.a));
+        float fall=accent?4.1/(d2+1.87):23.1/(d2+5.24);
+        vec3 radiance=energy*(strength*clear*fall*fade);
+        vec3 incoming=path*inversesqrt(max(.0001,d2));
+        float vis=1.-contact*.518;
+        if(uShadowStep.y>0.&&!accent&&worldLighting>.5&&distance(absolute,uPoolOrigin)<.24){
+          float shadow=visibility(uPoolDepth,uPoolClip,vW+normalize(vN)*.029,uShadowStep.y,.000381);
+          vis=min(vis,.094+.906*shadow);
+        }
+        float attenuation=1.-.87*sat(-incoming.y);
+        if(tone==0||tone==6)attenuation*=.76-.141*day;
 
-      vec3 diffuse=radiance*attenuation;
-      vec3 line=vec3(0.);
-      if(mode==3){
-        // The shade cuts light above its lip, leaving a weak ceiling bounce.
-        diffuse*=.19+.81*smoothstep(-.17,.42,incoming.y);
-      }else if(mode!=0){
-        vec3 t=mode==1?vec3(1.,0.,0.):vec3(0.,0.,1.);
-        vec3 closest=max(0.,dot(reflected,path))*reflected-path;
-        vec3 axis=t*clamp(dot(closest,t),-.723,.723);
-        float blur=(.051+rough*rough)*(.66+sqrt(d2)*.69);
-        line=radiance*(exp(-dot(closest-axis,closest-axis)/(blur*blur))*.28);
+        vec3 diffuse=radiance*attenuation;
+        vec3 line=vec3(0.);
+        if(mode==3){
+          // The shade cuts light above its lip, leaving a weak ceiling bounce.
+          diffuse*=.19+.81*smoothstep(-.17,.42,incoming.y);
+        }else if(mode!=0){
+          vec3 t=mode==1?vec3(1.,0.,0.):vec3(0.,0.,1.);
+          vec3 closest=max(0.,dot(reflected,path))*reflected-path;
+          vec3 axis=t*clamp(dot(closest,t),-.723,.723);
+          float blur=(.051+rough*rough)*(.66+sqrt(d2)*.69);
+          line=radiance*(exp(-dot(closest-axis,closest-axis)/(blur*blur))*.28);
+        }
+        float weight=value(diffuse);
+        if(weight>dominant){
+          l=incoming;dominant=weight;
+        }
+        c+=directLight(n,eye,incoming,albedo,specular,max(.281,rough))*diffuse*vis;
+        c+=line*specular*vis*(2.6-rough*2.4);
+        top+=radiance*(.108+.061*max(n.y,.0))*(.56+.44*vis);
       }
-      float weight=value(diffuse);
-      if(weight>dominant){
-        l=incoming;dominant=weight;
-      }
-      c+=directLight(n,eye,incoming,albedo,specular,max(.281,rough))*diffuse*vis;
-      c+=line*specular*vis*(2.6-rough*2.4);
-      top+=radiance*(.108+.061*max(n.y,.0))*(.56+.44*vis);
     }
     c+=(.117*glow+top)*albedo*ao;
     c+=uCeil*albedo*(.018+top*.596+glow*.067);

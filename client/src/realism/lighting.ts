@@ -689,8 +689,7 @@ ${foliage ? plantMask : ''}
           torch+=blocked*power*beamLight(n,eye,normalize(-delta),albedo,specular,rough);
         }
       }
-      for(int i=0;i<${mates};i++){
-        if(i>=uMateCount)break;
+      for(int i=0;i<uMateCount;++i){
         vec3 delta=vW-uMateTorch[i].xyz;
         float beam=flashlight(uMateTorch[i].xyz,uMateDir[i],delta);
         if(beam>0.)torch+=beam*beamLight(n,eye,normalize(-delta),albedo,specular,rough);
