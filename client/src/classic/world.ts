@@ -1,3 +1,4 @@
+import { plateSheet } from '../plates';
 import { routes } from '../crossing-plan';
 import { doorMotion, bossGateTravel, crossingTravel } from '../door-plan';
 import { infrastructure, strut } from '../infrastructure';
@@ -215,9 +216,6 @@ const prism: Geo = (() => {
   );
   return g;
 })();
-/** Lettered plates (billboards, logos, banners, lit box signs) share one atlas: pixels per metre, and the atlas width. */
-const SIGN_PX = 128,
-  SIGN_W = 1024;
 const hex = (c: number): string => '#' + c.toString(16).padStart(6, '0');
 
 /**
@@ -517,84 +515,12 @@ export function buildWorld(L: Level): World {
   /** Fog machines' nozzles (their plumes) and lamps that flash (a signal tower's beacon): the atmosphere animates both. */
   const fogSources: FogSource[] = [],
     blinks: GlowSpot[] = [];
-  // Lettered plates: a quad each, cut from one atlas for the chapter (unlit, so painted ones are dimmed by hand at night).
-  interface SignSprite {
-    text: string;
-    fg: number;
-    bg: number;
-    lit: boolean;
-    pw: number;
-    ph: number;
-    px: number;
-    py: number;
-    /** A picture of its own instead of a lettered plate (way signs, waysigns.ts): transparent where it paints nothing. */
-    paint?: SignPaint;
-    /** True for transparent-background painted decals (e.g. wall spray paint) so they render alpha-blended with zero black edge box. */
-    alpha?: boolean;
-  }
-  const signSprites = new Map<string, SignSprite>(),
-    signQuads: { sp: SignSprite; p: number[]; k: number }[] = [];
-  const paintK = 1 - 0.42 * ctx.night;
-  const _sv = new pc.Vec3();
-  /** A plate of `text`, `w` x `h` m, centred on `m`'s origin in its xy plane, read from the +z side. `lit`: a light box. */
-  const sign = (
-    text: string,
-    m: pc.Mat4,
-    w: number,
-    h: number,
-    fg: number,
-    bg: number,
-    lit = false,
-  ): void => {
-    const pw = Math.min(SIGN_W - 6, Math.round(w * SIGN_PX)),
-      ph = Math.max(8, Math.round((pw * h) / w));
-    const key = [text, pw, ph, fg, bg, lit].join('|');
-    let sp = signSprites.get(key);
-    if (!sp) signSprites.set(key, (sp = { text: tr(text), fg, bg, lit, pw, ph, px: 0, py: 0 }));
-    const p: number[] = [];
-    for (const [x, y] of [
-      [-w / 2, -h / 2],
-      [w / 2, -h / 2],
-      [w / 2, h / 2],
-      [-w / 2, h / 2],
-    ]) {
-      m.transformPoint(_sv.set(x, y, 0), _sv);
-      p.push(_sv.x, _sv.y, _sv.z);
-    }
-    signQuads.push({ sp, p, k: lit ? 1 : paintK });
-  };
-  /** A picture `w` x `h` m painted by `paint` (the same for every use of `key`), placed like `sign`; `k` its brightness. */
-  const signArt = (
-    key: string,
-    m: pc.Mat4,
-    w: number,
-    h: number,
-    paint: SignPaint,
-    k: number,
-  ): void => {
-    const pw = Math.min(SIGN_W - 6, Math.round(w * SIGN_PX)),
-      ph = Math.max(8, Math.round((pw * h) / w));
-    const isAlpha = key.startsWith('spray|');
-    key = `art|${key}|${pw}|${ph}`;
-    let sp = signSprites.get(key);
-    if (!sp)
-      signSprites.set(
-        key,
-        (sp = { text: '', fg: 0, bg: 0, lit: k >= 1, pw, ph, px: 0, py: 0, paint, alpha: isAlpha }),
-      );
-    const p: number[] = [];
-    for (const [x, y] of [
-      [-w / 2, -h / 2],
-      [w / 2, -h / 2],
-      [w / 2, h / 2],
-      [-w / 2, h / 2],
-    ]) {
-      m.transformPoint(_sv.set(x, y, 0), _sv);
-      p.push(_sv.x, _sv.y, _sv.z);
-    }
-    signQuads.push({ sp, p, k });
-  };
-  /** A thin square bar from a to b (any direction), `t` thick. */
+  const { sign, signArt, paintK, finish } = plateSheet(ctx.night, {
+    font: SIGN_FONT,
+    fraction: 0.56,
+    margin: 0.74,
+    inset: 16,
+  });
   const plan = fixtures(ctx);
   const { closedS, caps, areaAt } = plan;
   /** What a prop's look may ask for besides its batch (proplooks.ts): a painted plate, a lamp that flashes. */
@@ -837,94 +763,14 @@ export function buildWorld(L: Level): World {
   }
   if (glows.length) cull.put(merge(glows), mat(drawAs(DRAW.GLOW, makeUnlit({ fog: true }))), true);
   additions.clearance();
-  if (signQuads.length) {
-    // Pack the plates in rows (tallest first) with generous 6 px padding so mipmaps never bleed opaque
-    // neighbors into transparent-background spray sprites.
-    const PAD = 3;
-    const list = [...signSprites.values()].sort((a, b) => b.ph - a.ph);
-    let x = 0,
-      y = 0,
-      row = 0;
-    for (const sp of list) {
-      if (x + sp.pw + PAD * 2 > SIGN_W) {
-        x = 0;
-        y += row;
-        row = 0;
-      }
-      sp.px = x + PAD;
-      sp.py = y + PAD;
-      x += sp.pw + PAD * 2;
-      row = Math.max(row, sp.ph + PAD * 2);
-    }
-    const ah = y + row,
-      gOpaque: Geo = { pos: [], nor: [], col: [], uv: [], idx: [] },
-      gAlpha: Geo = { pos: [], nor: [], col: [], uv: [], idx: [] };
-    for (const q of signQuads) {
-      const target = q.sp.alpha ? gAlpha : gOpaque;
-      const b = target.pos.length / 3,
-        { sp } = q,
-        u0 = sp.px / SIGN_W,
-        u1 = (sp.px + sp.pw) / SIGN_W,
-        v0 = sp.py / ah,
-        v1 = (sp.py + sp.ph) / ah;
-      for (const v of q.p) target.pos.push(v);
-      for (let i = 0; i < 4; i++) target.col.push(q.k, q.k, q.k);
-      target.uv.push(u0, v1, u1, v1, u1, v0, u0, v0);
-      target.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
-    }
-    const tex = canvasTexture(() => {
-      const cv = document.createElement('canvas');
-      cv.width = SIGN_W;
-      cv.height = ah;
-      const c = cv.getContext('2d')!;
-      for (const sp of list) {
-        c.save();
-        c.translate(sp.px, sp.py);
-        if (sp.paint) {
-          c.beginPath();
-          c.rect(0, 0, sp.pw, sp.ph);
-          c.clip();
-          sp.paint(c, sp.pw, sp.ph);
-          c.restore();
-          continue;
-        }
-        // (A pixel of the plate's own colour all round, so the quad's edge never filters in a neighbour.)
-        c.fillStyle = hex(sp.bg);
-        c.fillRect(-1, -1, sp.pw + 2, sp.ph + 2);
-        const e = Math.max(2, Math.round(sp.ph * 0.05));
-        c.strokeStyle = sp.lit ? 'rgba(255,255,255,0.55)' : 'rgba(26,18,38,0.7)';
-        c.lineWidth = e;
-        c.strokeRect(e * 1.5, e * 1.5, sp.pw - e * 3, sp.ph - e * 3);
-        let size = sp.ph * 0.56;
-        c.font = `900 ${size}px ${SIGN_FONT}`;
-        c.textAlign = 'center';
-        c.textBaseline = 'middle';
-        const room = Math.min(sp.pw * 0.74, Math.max(sp.pw * 0.6, sp.pw - e * 16));
-        const measureW = () => {
-          const m = c.measureText(sp.text);
-          const bbox = (m.actualBoundingBoxLeft ?? 0) + (m.actualBoundingBoxRight ?? 0);
-          return Math.max(m.width, bbox);
-        };
-        const tw = measureW();
-        if (tw > room) {
-          size *= (room / tw) * 0.94;
-          c.font = `900 ${size}px ${SIGN_FONT}`;
-          const tw2 = measureW();
-          if (tw2 > room) {
-            size *= (room / tw2) * 0.88;
-            c.font = `900 ${size}px ${SIGN_FONT}`;
-          }
-        }
-        c.fillStyle = hex(sp.fg);
-        c.fillText(sp.text, sp.pw / 2, sp.ph / 2 + size * 0.04, room);
-        c.restore();
-      }
-      return cv;
-    });
+  const sheet = finish();
+  if (sheet) {
+    const tex = canvasTexture(sheet.paint);
     textures.push(tex);
-    if (gOpaque.idx.length) cull.put(gOpaque, mat(drawAs(DRAW.PIECE, makeUnlit({ tex }))), true);
-    if (gAlpha.idx.length)
-      cull.put(gAlpha, mat(makeUnlit({ tex, blend: 'normal', depthWrite: false })), true);
+    if (sheet.opaque.idx.length)
+      cull.put(sheet.opaque, mat(drawAs(DRAW.PIECE, makeUnlit({ tex }))), true);
+    if (sheet.sprays.idx.length)
+      cull.put(sheet.sprays, mat(makeUnlit({ tex, blend: 'normal', depthWrite: false })), true);
   }
 
   function drawProp(b: Batch, p: Prop): void {

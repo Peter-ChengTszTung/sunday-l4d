@@ -132,14 +132,14 @@ for (const limit of [4096, 2048]) {
   const { width, height } = signAtlas(cards, limit);
   assert(width <= limit && height <= limit);
   for (const [i, a] of cards.entries()) {
-    assert(a.px >= 1 && a.py >= 1 && a.px + a.pw < width && a.py + a.ph < height);
+    assert(a.px >= 3 && a.py >= 3 && a.px + a.pw + 3 <= width && a.py + a.ph + 3 <= height);
     assert(a.pw > 0 && a.ph > 0);
     for (const b of cards.slice(0, i))
       assert(
-        a.px + a.pw + 2 <= b.px ||
-          b.px + b.pw + 2 <= a.px ||
-          a.py + a.ph + 2 <= b.py ||
-          b.py + b.ph + 2 <= a.py,
+        a.px + a.pw + 6 <= b.px ||
+          b.px + b.pw + 6 <= a.px ||
+          a.py + a.ph + 6 <= b.py ||
+          b.py + b.ph + 6 <= a.py,
       );
   }
   const maxHeight = Math.max(...cards.map((r) => r.ph));

@@ -146,6 +146,19 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock) {
     frame: (base, entrance) =>
       mix3(base, rgb(entrance ? 0x55564f : 0x7f817b), entrance ? 0.796 : 0.737),
   });
+  // A wall-mounted direction reserves its actual face, including upper
+  // storeys. Keep adjacent faces available for notices and service runs.
+  const directions = new Set<number>();
+  for (const d of def.decos) {
+    if (d.kind !== 'waysign' || d.look === 'board') continue;
+    const angle = d.rot ?? 0,
+      dx = Math.round(Math.sin(angle)),
+      dz = Math.round(Math.cos(angle));
+    const face = DIRS.findIndex(([x, z]) => x === dx && z === dz);
+    const rn =
+      Math.round((d.y - 1.5) / STOREY) * WH + Math.floor(d.z / T) * W + Math.floor(d.x / T);
+    if (face !== -1) directions.add(rn * 4 + face);
+  }
   const outcrop = new Uint8Array(WH);
   const runs = supplyRuns(def, wall, doorNode);
   const suspended = counters(def, runs, ceilH);
@@ -423,6 +436,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock) {
               if (plain || h < 2.4 || site?.style === 'carriage') continue;
               if (st.strip !== undefined && h > 3.43)
                 rect(mix3(rgb(st.strip), c, 0.34), -1, 1, 2.37, 2.49, 0.012);
+              const hasDirection = directions.has(rn * 4 + di);
               if (h >= 3.1) {
                 const serviceY = h - (industrial ? 0.58 : 0.263);
                 // Surface-mounted trunking and a narrow raceway below it.
@@ -440,13 +454,13 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock) {
                   lbox(rgb(0x514539), -1, 1, serviceY - 0.135, serviceY - 0.095, 0.009, 0.047);
                 if (q < 0.66)
                   lbox(rgb(0x4e5047), -0.73, -0.692, serviceY - 0.012, serviceY + 0.105, 0, 0.096);
-                if (industrial && r < 0.29) {
+                if (!hasDirection && industrial && r < 0.29) {
                   lbox(rgb(0x55514b), 0.756, 0.895, 0.009, serviceY, 0.002, 0.115);
                   for (let i = 0.19; i < serviceY; i += 1.4)
                     lbox(rgb(0x292c2b), 0.732, 0.919, i, i + 0.036, 0, 0.126);
                 }
               }
-              if (cut) continue;
+              if (cut || hasDirection) continue;
               if (
                 fit({
                   rn,

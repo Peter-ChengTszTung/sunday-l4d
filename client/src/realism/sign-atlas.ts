@@ -1,6 +1,6 @@
 // First-fit shelves in decreasing height order. The width of an entry
 // (and hence its painted text resolution) is independent of sheet width.
-// Keep one texel all around each insert for the edge of the plate.
+// Keep three texels all around each insert for the edge of the plate.
 interface Rect {
   pw: number;
   ph: number;
@@ -22,18 +22,18 @@ export function signAtlas(list: Rect[], maxTextureSize: number) {
     let h = 0,
       width = 0;
     for (const plate of list) {
-      const dx = plate.pw + 2;
+      const dx = plate.pw + 6;
       if (dx > w) return;
       let row = rows.find((r) => r.x + dx <= w);
       if (!row) {
         row = { x: 0, y: h };
         rows.push(row);
-        h += plate.ph + 2;
+        h += plate.ph + 6;
         if (h > limit) return;
       }
       if (commit) {
-        plate.px = row.x + 1;
-        plate.py = row.y + 1;
+        plate.px = row.x + 3;
+        plate.py = row.y + 3;
       }
       row.x += dx;
       width = Math.max(width, row.x);
