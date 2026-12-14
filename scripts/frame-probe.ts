@@ -1,0 +1,130 @@
+// Inject only in the production benchmark driver. PlayCanvas release builds
+// omit frame.primitives. Count actual submitted instances and multi-draw
+// ranges at the WebGL2 device boundary, where bucket packing has finished.
+// Pass queries and CPU timings are deliberately a separate diagnostic run.
+export const frameProbe = (costs: boolean) => `
+{
+ const detail=${costs};
+ const d=engine.graphicsDevice, gl=d.gl;
+ const ext=detail?gl.getExtension('EXT_disjoint_timer_query_webgl2'):null;
+ const timer=window.frameProbe={detail, totals:{}, ready:[], pending:[], targets:{}, uploads:window.transferCosts};
+ const totals=timer.totals;
+ let name='other',query, triangles=0, ranges=0, draws=0, stageStart=0;
+ const bump=(k,t)=>{totals[k]=(totals[k]||0)+t};
+ const draw=d.draw;
+ d.draw=function(primitive,buffer,n,multi,first,last,base){
+   const ret=draw.call(this,primitive,buffer,n,multi,first,last,base);
+   if(n===0&&!multi)return ret;
+   const type=primitive.type;
+   let count=0;
+   if(multi){
+     const counts=multi.impl.glCounts,instances=multi.impl.glInstanceCounts;
+     for(let i=0;i<multi.count;i++){
+       const copies=n>0?instances[i]:1;
+       count+=copies*(type===4?counts[i]/3:type===5||type===6?Math.max(0,counts[i]-2):0);
+     }
+   }else{
+     count=(n>0?n:1)*(type===4?primitive.count/3:type===5||type===6?Math.max(0,primitive.count-2):0);
+   }
+   draws++;
+   triangles+=count;
+   ranges+=multi?multi.count:1;
+   if(detail){
+     bump('calls/'+name,1);bump('tri/'+name,count);
+     const k=this.shader?.name||'anonymous';
+     bump('shader/'+k,1);bump('vertices/'+k,3*count);
+   }
+   return ret;
+ };
+ if(detail){
+   const open=d.startRenderPass, close=d.endRenderPass;
+   d.startRenderPass=function(pass){
+     const rt=pass.renderTarget;
+     name=rt?.colorBuffer?.name||rt?.depthBuffer?.name||pass.name||'backbuffer';
+     if(!timer.targets[name])timer.targets[name]=[rt?.width??d.width,rt?.height??d.height,rt?.samples??d.samples];
+     if(ext&&!gl.getQuery(ext.TIME_ELAPSED_EXT,gl.CURRENT_QUERY)){
+       query=gl.createQuery();
+       gl.beginQuery(ext.TIME_ELAPSED_EXT,query);
+     }
+     stageStart=performance.now();
+     return open.call(this,pass);
+   };
+   d.endRenderPass=function(pass){
+     const ret=close.call(this,pass);
+     bump('passCPU/'+name,performance.now()-stageStart);
+     if(query) {
+       gl.endQuery(ext.TIME_ELAPSED_EXT);
+       timer.pending.push([name,query]);
+       query=undefined;
+     }
+     name='other';
+     return ret;
+   };
+   const wrap=(obj,key,label)=>{
+     if(!obj?.[key])return;
+     const fn=obj[key];
+     obj[key]=function(...a){const before=performance.now();const v=fn.apply(this,a);bump(label,performance.now()-before);return v};
+   };
+   for(const [system,obj] of [['world',g.world],['effects',g.fx],['hud',g.hud],['sound',g.sound],['horde',g.hordeView?.()]])wrap(obj,'update','system/'+system);
+   const seen=new WeakSet();
+   engine.on('update',()=>{
+     for (const crew of [g.mates,g.zeds])for (const a of crew.values()){
+       const proto=Object.getPrototypeOf(a.chibi);
+       if(seen.has(proto))break;
+       seen.add(proto);
+       wrap(proto,'animate','system/animation');
+     }
+   });
+ }
+ // No waits or readbacks on the drawing path.
+ let lastBuffer=timer.uploads?.bytes||0,lastTime=timer.uploads?.ms||0;
+ engine.on('frameend',()=>{
+   totals.primitives=triangles;totals.ranges=ranges;totals.submitted=draws;
+   triangles=0;ranges=0;draws=0;
+   if(detail){
+     if(ext){
+       const lost=gl.getParameter(ext.GPU_DISJOINT_EXT);
+       while(timer.pending.length){
+         const [key,slot]=timer.pending[0];
+         if(!lost&&!gl.getQueryParameter(slot,gl.QUERY_RESULT_AVAILABLE))break;
+         timer.pending.shift();
+         if(!lost)bump('passGPU/'+key,gl.getQueryParameter(slot,gl.QUERY_RESULT)*1e-6);
+         gl.deleteQuery(slot);
+       }
+       if(lost)timer.disjoint=(timer.disjoint||0)+1;
+     }
+     totals.bufferBytes=timer.uploads.bytes-lastBuffer;lastBuffer=timer.uploads.bytes;
+     totals.bufferTime=timer.uploads.ms-lastTime;lastTime=timer.uploads.ms;
+   }
+   for(const k of Object.keys(totals)){
+     if(!(k in timer))timer.ready.push(k);
+     timer[k]=totals[k];totals[k]=0;
+   }
+ });
+}
+`;
+
+export const transfers = `
+{
+  const p=WebGL2RenderingContext.prototype;
+  const out=window.transferCosts={bytes:0,ms:0,store:0,updates:0,textures:0,textureMs:0,links:0,linkMs:0};
+  for (const method of ['bufferData','bufferSubData','texImage2D','texSubImage2D','texImage3D','texSubImage3D','linkProgram']) {
+    const fn=p[method];
+    p[method]=function(...a){
+      const t=performance.now();
+      const v=fn.apply(this,a);
+      const elapsed=performance.now()-t;
+      if(method==='linkProgram'){out.linkMs+=elapsed;out.links++}
+      else if(method.startsWith('tex')) {out.textures++;out.textureMs+=elapsed}
+      else {
+        const store=method==='bufferData';
+        const src=a[store?1:2];
+        if(typeof src==='number')out.store+=src;
+        else if(src) out.bytes+=a[4]?a[4]*(src.BYTES_PER_ELEMENT||1):src.byteLength-(a[3]||0)*(src.BYTES_PER_ELEMENT||1);
+        out.ms+=elapsed;out.updates++;
+      }
+      return v;
+    };
+  }
+}
+`;

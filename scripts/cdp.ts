@@ -17,7 +17,20 @@ export interface CPUProfile {
   samples: number[];
   timeDeltas: number[];
 }
+interface HeapUsage {
+  usedSize: number;
+  totalSize: number;
+  embedderHeapUsedSize: number;
+  backingStorageSize: number;
+}
+interface AllocationSite {
+  selfSize: number;
+  callFrame: { functionName: string; url: string; lineNumber: number; columnNumber: number };
+  children: AllocationSite[];
+}
 export interface CdpPage {
+  heap(): Promise<HeapUsage>;
+  allocations(): Promise<() => Promise<{ bytes: number; sites: [string, number][] }>>;
   profile(): Promise<() => Promise<CPUProfile>>;
   init(source: string): Promise<void>;
   device(width: number, height: number, ratio: number, touch?: boolean): Promise<void>;
@@ -258,6 +271,41 @@ export async function launchChromium(
   }
 
   const page: CdpPage = {
+    heap: () => send<HeapUsage>('Runtime.getHeapUsage'),
+    async allocations() {
+      await send('HeapProfiler.enable');
+      // Include short-lived objects as well as survivors. This is V8's
+      // statistical estimate, separate from retained/backing store bytes.
+      await send('HeapProfiler.startSampling', {
+        samplingInterval: 32768,
+        includeObjectsCollectedByMajorGC: true,
+        includeObjectsCollectedByMinorGC: true,
+      });
+      return async () => {
+        const { profile } = await send<{ profile: { head: AllocationSite } }>(
+          'HeapProfiler.stopSampling',
+        );
+        await send('HeapProfiler.disable');
+        const out = new Map<string, number>();
+        let bytes = 0;
+        function visit(node: AllocationSite) {
+          const f = node.callFrame;
+          const k =
+            (f.functionName || 'anonymous') +
+            ' ' +
+            f.url.split('/').at(-1) +
+            ':' +
+            (1 + f.lineNumber) +
+            ':' +
+            (1 + f.columnNumber);
+          bytes += node.selfSize;
+          if (node.selfSize) out.set(k, (out.get(k) || 0) + node.selfSize);
+          for (const child of node.children) visit(child);
+        }
+        visit(profile.head);
+        return { bytes, sites: [...out].sort((a, b) => b[1] - a[1]).slice(0, 32) };
+      };
+    },
     async profile() {
       await send('Profiler.enable');
       await send('Profiler.setSamplingInterval', { interval: 750 });

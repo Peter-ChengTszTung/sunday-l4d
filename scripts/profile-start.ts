@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CdpPage, CPUProfile } from './cdp';
 
-function breakdown(trace: CPUProfile) {
+export function breakdown(trace: CPUProfile) {
   const parent = new Map<number, number>();
   const frames = new Map<number, string>();
   for (const { id, children, callFrame: f } of trace.nodes) {

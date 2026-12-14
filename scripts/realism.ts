@@ -187,6 +187,10 @@ try {
   if (opt('bench') || opt('profile')) {
     const { meter } = await import('./live-benchmark');
     await page.init(meter);
+    if (args.includes('--costs')) {
+      const { transfers } = await import('./frame-probe');
+      await page.init(transfers);
+    }
   }
   const settings =
     reference || original || args.includes('--classic') || args.includes('--quality')
@@ -232,6 +236,9 @@ try {
     await profileStart(page, url, Number(opt('profile')), dir, opt('query'));
   } else if (opt('bench')) {
     const { benchmark } = await import('./live-benchmark');
+    const costs = args.includes('--costs');
+    const cpu = costs ? await page.profile() : null;
+    const allocations = costs ? await page.allocations() : null;
     const data = await benchmark(
       page,
       url,
@@ -246,7 +253,28 @@ try {
       args.includes('--tight'),
       args.includes('--tailor'),
       args.includes('--paper-cost'),
+      costs,
+      args.includes('--isolate'),
+      args.includes('--explore'),
     );
+    if (cpu && allocations) {
+      const { breakdown } = await import('./profile-start');
+      const trace = await cpu();
+      const bytes = await allocations();
+      const collected = trace.nodes
+        .filter((n) => n.callFrame.functionName === '(garbage collector)')
+        .map((n) => n.id);
+      let gc = 0;
+      trace.samples.forEach((id, i) => {
+        if (collected.includes(id)) gc += trace.timeDeltas[i] / 1000;
+      });
+      writeFileSync(join(dir, 'render.cpuprofile'), JSON.stringify(trace));
+      writeFileSync(
+        join(dir, 'costs.json'),
+        JSON.stringify({ cpu: breakdown(trace), sampledGcMs: gc, allocations: bytes }, null, 2) +
+          '\n',
+      );
+    }
     writeFileSync(join(dir, 'benchmark.json'), JSON.stringify(data, null, 2) + '\n');
   } else if (args.includes('--quality')) {
     const { checkQuality } = await import('./quality');

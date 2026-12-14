@@ -2,6 +2,7 @@
 // debug commands. The horde is spawned by Room, moves and attacks normally,
 // and arrives via the regular 15 Hz snapshots. No synthetic pose playback.
 import assert from 'node:assert/strict';
+import { frameProbe } from './frame-probe';
 import type { CdpPage } from './cdp';
 import { Player } from './cooperative';
 import { WEAPONS } from '../shared/constants';
@@ -39,6 +40,11 @@ export interface Sample {
   frames: number;
   ms: number;
   fps: number;
+  low1: number;
+  spikes: [number, number, number, number, number][];
+  memory?: Awaited<ReturnType<CdpPage['heap']>>;
+  effective: { width: number; height: number; minimum: number[]; maximum: number[] };
+  settings?: unknown;
   snapshots: number;
   data: Record<
     string,
@@ -51,15 +57,23 @@ export interface Sample {
   cull: string;
   voices?: number;
 }
-async function sample(p: Player, name: string, n: number, skip: number, cmd = '', end = '') {
+export async function sample(p: Player, name: string, n: number, skip: number, cmd = '', end = '') {
   const v = await p.call<Sample>(`
     const device=g.app.graphicsDevice, gpu=device.gpuProfiler, prev=gpu?.enabled;
-    if(gpu)gpu.enabled=true;
+    const probe=window.frameProbe;
+    const detail=probe?.detail;
+    if(gpu)gpu.enabled=!detail;
     const data={}, emit=(key,value)=>{
       if(Number.isFinite(value))(data[key]??=[]).push(value);
     };
     await frames(${skip});
     const before=q.snaps;
+    const spikes=[];
+    const dimensions=()=>{
+      const rt=g.camera.camera.renderTarget;
+      return [rt?.width??device.width,rt?.height??device.height];
+    };
+    const minimum=[Infinity,Infinity],maximum=[0,0];
     const start=q.events.length;
     const xz=[m.x,m.z];
     let previous=-1;
@@ -73,8 +87,19 @@ async function sample(p: Player, name: string, n: number, skip: number, cmd = ''
           const now=performance.now();
           const s=engine.stats, f=s.frame;
           emit('interval',now-last);
+          if(now-last>=25)spikes.push([data.interval.length,now-last,f.updateTime,f.renderTime,g.zeds.size]);
           last=now;
-          emit('draws',s.drawCalls.total);emit('primitives',f.primitives);
+          emit('draws',s.drawCalls.total);
+          if(probe)for(const key of probe.ready)emit(key,probe[key]);
+          const rt=g.camera.camera.renderTarget;
+          const w=rt?.width??device.width,h=rt?.height??device.height;
+          minimum[0]=Math.min(w,minimum[0]);minimum[1]=Math.min(h,minimum[1]);
+          maximum[0]=Math.max(w,maximum[0]);maximum[1]=Math.max(h,maximum[1]);
+          emit('width',w);emit('height',h);
+          emit('shaders',programs.length);
+          emit('vram',s.vram.totalUsed);
+          emit('materials',f.materials);emit('shaderChanges',f.shaders);
+          emit('cullTime',f.cullTime);emit('sortTime',f.sortTime);
           emit('update',f.updateTime);emit('render',f.renderTime);
           emit('cpu',f.updateTime+f.renderTime);
           if(${JSON.stringify(name)}==='crowd' && g.presentation==='realistic') {
@@ -93,7 +118,7 @@ async function sample(p: Player, name: string, n: number, skip: number, cmd = ''
           emit('far',g.horde?.far||0);emit('middle',g.horde?.middle||0);emit('hordeTris',g.horde?.tris);
           emit('casterTris',g.horde?.casters??g.horde?.tris);
           emit('shadowRings',g.horde?.shadows);emit('voices',s.audio?.voices);
-          if(gpu&&gpu.renderVersion!==previous && Number.isFinite(gpu.frameTime)){
+          if(!detail&&gpu&&gpu.renderVersion!==previous && Number.isFinite(gpu.frameTime) && gpu.frameTime>0){
             previous=gpu.renderVersion;
             emit('gpu',gpu.frameTime);
             for(const [pass,time] of gpu.passTimings??[])if(pass!=='GpuFrame')emit('pass/'+pass,time);
@@ -119,13 +144,23 @@ async function sample(p: Player, name: string, n: number, skip: number, cmd = ''
       const pick=q=>values[Math.ceil(q*values.length)-1];
       summary[key]={min:values[0],mean:values.reduce((a,b)=>a+b,0)/values.length,median:pick(.5),p95:pick(.95),p99:pick(.99),peak:pick(1),count:values.length};
     }
-    return {name:${JSON.stringify(name)},frames:count,ms,fps:1000*count/ms,snapshots:q.snaps-before,events,xz:[...xz,m.x,m.z],over25,over50,data:summary,cull:g.world.culled().mode};
+    const worst=data.interval.slice(-Math.ceil(count*.01));
+    const low1=1000*worst.length/worst.reduce((a,b)=>a+b,0);
+    const [width,height]=dimensions();
+    return {name:${JSON.stringify(name)},frames:count,ms,fps:1000*count/ms,low1,
+      spikes:spikes.sort((a,b)=>b[1]-a[1]).slice(0,12),effective:{width,height,minimum,maximum},
+      settings:g.performanceSettings?.(),snapshots:q.snaps-before,events,xz:[...xz,m.x,m.z],over25,over50,data:summary,cull:g.world.culled().mode};
   `);
+  v.memory = await p.page.heap();
   const t = v.data;
   console.log(
     name,
     'fps',
     v.fps.toFixed(2),
+    '1% low',
+    v.low1.toFixed(2),
+    'render',
+    v.effective.width + 'x' + v.effective.height,
     'p95',
     t.interval.p95.toFixed(2),
     'gpu',
@@ -158,10 +193,14 @@ export async function benchmark(
   tight = false,
   tailor = false,
   paperCost = false,
+  costs = false,
+  isolate = false,
+  field = false,
 ) {
   const p = new Player(page, 'Rain', capture);
   await p.start(url, 'calm&god&' + query, '', chapter);
   await p.until('window.loadTimes.play && g.world.culled().mode!=="loading"', 'steady world');
+  await p.call(frameProbe(costs));
   const startup = await p.call<{
     presentation: string;
     chapter: string;
@@ -178,7 +217,7 @@ export async function benchmark(
    const ext=gl.getExtension('WEBGL_debug_renderer_info');
    const files=performance.getEntriesByType('resource').filter(it=>it.name.startsWith(location.origin+'/'));
    if(${mode === 'checkpoint'}&&'presentation' in g)throw Error('Checkpoint has a presentation selector');
-   return {menu,enter,play,readyMs:menu,playMs:play-enter,long,origin:location.origin,
+   return {menu,enter,play,costs:${costs},uploads:window.transferCosts,readyMs:menu,playMs:play-enter,long,origin:location.origin,
      presentation:g.presentation??'checkpoint',chapter:g.level.def.id,screen:[d.width,d.height],
      samples:g.camera.camera.renderTarget?.samples??d.samples,backBuffer:d.samples,
      renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),
@@ -214,10 +253,21 @@ export async function benchmark(
         if(!['Ground','Distant ground','Floor inlays','Upper floors'].includes(k))continue;
         const r=surface[k]??={pages:0,bytes:0}; r.pages++;r.bytes+=t.gpuSize;
       }
-      return {surface,preparation:g.preparation,stock:g.world.stockStats?.(),gl:window.census?.(),heap:performance.memory?.usedJSHeapSize,vram:{...engine.graphicsDevice._vram},shaders:programs.length}`,
+      return {surface,spawn:window.spawnTimes,uploads:window.transferCosts,targets:frameProbe.targets,disjoint:frameProbe.disjoint??0,preparation:g.preparation,stock:g.world.stockStats?.(),gl:window.census?.(),heap:performance.memory?.usedJSHeapSize,vram:{...engine.graphicsDevice._vram},shaders:programs.length}`,
     );
   await log(await sample(p, 'arrival', 120, 32));
   const initial = await memory();
+  const marginal: Record<string, unknown> = {};
+  if (isolate) {
+    assert(!costs && !field && mode === 'realistic', 'Run --isolate separately');
+    const { passCost } = await import('./pass-cost');
+    marginal.arrival = await passCost(p, 'arrival');
+  }
+  if (field) {
+    const { explore } = await import('./field-study');
+    await explore(p, chapter, log);
+    return { startup, initial, final: await memory(), samples };
+  }
   if (injury) {
     assert.equal(chapter, 0);
     // First use and rapid overlapping damage. Isolate the feedback from
@@ -282,6 +332,17 @@ export async function benchmark(
      Object.assign(m,{x:431,z:92,gy:0,y:0,jy:0,yaw:-Math.PI/2,pitch:0});
      await frames(6);
      const count=g.zeds.size;
+     // Include first exposure separately from the warm steady-state run.
+     const seen=window.spawnTimes=[];
+     let last=performance.now();
+     const recordSpawn=()=>{
+       const now=performance.now(), f=engine.stats.frame;
+       seen.push({delta:now-last,update:f.updateTime,render:f.renderTime,n:g.zeds.size,programs:programs.length,
+         triangles:frameProbe.primitives,bytes:frameProbe.bufferBytes});
+       last=now;
+       if(seen.length>=36)engine.off('frameend',recordSpawn);
+     };
+     engine.on('frameend',recordSpawn);
      for(let j=0;j<12;j++){
        for(let i=0;i<8;i++)g.spawn(0,445+j*1.27,92+(i-3.5)*.98+.14*(j%2));
        if(j%4===3)await frames(1);
@@ -295,6 +356,10 @@ export async function benchmark(
     assert(samples.at(-1)!.events.shot > 0, 'no combat');
     await p.key('KeyR');
     await log(await sample(p, 'crowd', 151, 48));
+    if (isolate) {
+      const { passCost } = await import('./pass-cost');
+      marginal.crowd = await passCost(p, 'crowd');
+    }
     if (tight || depthOrder || study || tailor || paperCost) {
       // The normal moving benchmark ends above. During the optional GPU
       // comparisons leave the server running and count incoming packets,
@@ -402,5 +467,5 @@ export async function benchmark(
     }
   }
   const final = await memory();
-  return { startup, initial, final, samples };
+  return { startup, initial, final, samples, marginal };
 }
