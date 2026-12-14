@@ -212,6 +212,29 @@ for (const m of [gfx.makeGlow(), gfx.makeUnlit({ blend: 'add', vertexAlpha: true
 // The active grid drives the desktop program. The reduced count and
 // unloaded/preview paths keep a dynamic count. Check transitions too.
 const checkLights = (count: number) => {
+  // Table rows follow the original three-bit fixture codes even when
+  // a preview or a reduced-quality client has fewer active slots.
+  const uniform = (k: string) => gfx.device.scope.resolve(k).getValue();
+  const packed = uniform('uLocalOutput[0]') as Float32Array;
+  const warm = uniform('uLampWarm') as number[],
+    cool = uniform('uLampCool') as number[];
+  const rows = [
+    [...cool, 9.625],
+    [2.04, 1.12, 0.596, 9.625],
+    [...warm, 11.75],
+    [2.68, 0.394, 0.112, 4.625],
+    [0.274, 1.11, 1.15, 4.625],
+    [1.97, 1.13, 0.496, 4.625],
+    [...cool, 9.625],
+    [1.26, 1.71, 1.94, 9.625],
+  ];
+  if (packed.length !== 32) fail('Bad local lamp table');
+  rows.forEach((row, i) =>
+    row.forEach((value, j) => {
+      if (packed[i * 4 + j] !== Math.fround(j === 3 ? value * value : value))
+        fail('Incorrect fixture row ' + i + ' channel ' + j);
+    }),
+  );
   if (gfx.device.scope.resolve('uLightCount').getValue() !== count) fail('Incorrect fixture count');
   for (const mat of [
     gfx.toonMat,

@@ -20,6 +20,7 @@ import { residue, RESIDUE_SIZE } from './realism/residue';
 import { makeLoam, LOAM_SIZE } from './realism/loam';
 import { makeGrain, GRAIN_SIZE } from './realism/grain';
 import { fogSource as FOG, surfaceShader } from './realism/lighting';
+import { lampTable } from './realism/gridlights';
 import { antialias, anisotropyFor, renderScale } from './gfxsettings';
 
 export const INK = 0x1a1226;
@@ -1056,8 +1057,12 @@ scope.resolve('uAmbLo').setValue([0.4, 0.34, 0.5]);
 scope.resolve('uAmbHi').setValue([0.56, 0.58, 0.72]);
 scope.resolve('uSunCol').setValue([0.4, 0.34, 0.3]);
 scope.resolve('uGrade').setValue([1, 1, 1]);
-scope.resolve('uLampWarm').setValue([0.64, 0.45, 0.22]);
-scope.resolve('uLampCool').setValue([0.36, 0.44, 0.5]);
+function setLampColours(warm: V3, cool: V3) {
+  scope.resolve('uLampWarm').setValue(warm);
+  scope.resolve('uLampCool').setValue(cool);
+  scope.resolve('uLocalOutput[0]').setValue(lampTable(warm, cool));
+}
+setLampColours([0.64, 0.45, 0.22], [0.36, 0.44, 0.5]);
 sTime.setValue(0);
 scope.resolve('uCeilLight').setValue([0.56, 0.56, 0.58]);
 /**
@@ -1149,8 +1154,7 @@ export function setAtmosphere(
   // Lamps fade as the sky brightens (dawn chapters).
   const wk = lampK * (trim.warm ?? 1),
     ck = lampK * (trim.cool ?? 1);
-  scope.resolve('uLampWarm').setValue([2.86 * wk, 1.32 * wk, 0.53 * wk]);
-  scope.resolve('uLampCool').setValue([1.26 * ck, 1.55 * ck, 1.66 * ck]);
+  setLampColours([2.86 * wk, 1.32 * wk, 0.53 * wk], [1.26 * ck, 1.55 * ck, 1.66 * ck]);
   scope.resolve('uTorchK').setValue(trim.torch ?? 1);
   const sd = trim.sunDir,
     sl = sd ? Math.hypot(sd[0], sd[1], sd[2]) : 0;
