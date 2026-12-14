@@ -21,6 +21,7 @@ import {
 } from './level';
 import { wandererRegions } from './regions';
 import { VEHICLES, SPLIT, carOffset, carPose } from './quests';
+import { findLookIssues } from './validate-look';
 
 export interface StepReport {
   index: number;
@@ -1209,6 +1210,11 @@ export function validateChapter(L: Level): ChapterReport {
   checkCh5(L, errors, warnings);
   checkPropSizes(L, warnings);
   checkLongStraightRoads(L, warnings, all);
+  // Look checks (shared/validate-look.ts): warnings only; new or reworked maps should carry none.
+  for (const f of findLookIssues(L))
+    warnings.push(
+      `look ${f.kind}: ${f.msg} at tile ${f.x},${f.z}${f.lv ? ` (storey ${f.lv})` : ''}`,
+    );
 
   const usedDoors = new Set(def.steps.flatMap((s) => [...s.opens, ...(s.bossOpens ?? [])]));
   // A lift may stay shut for good (a faulted car is set dressing); any other door that never opens is a mistake.
