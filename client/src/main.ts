@@ -3473,8 +3473,8 @@ const PIN_TOP = 64,
  */
 function screenPin(x: number, y: number, z: number, m = 36): typeof _pin {
   _wp.set(x, y, z);
-  const w = canvas.clientWidth,
-    h = canvas.clientHeight;
+  // Use the same CSS rectangle as CameraComponent.worldToScreen.
+  const { width: w, height: h } = app.graphicsDevice.clientRect;
   const ahead = (x - cam.x) * cam.fx + (y - cam.y) * cam.fy + (z - cam.z) * cam.fz;
   camera.camera!.worldToScreen(_wp, _scr);
   let sx = _scr.x,

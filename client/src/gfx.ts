@@ -1,3 +1,4 @@
+import { fitWindow } from './viewport';
 import { printLedger } from './realism/ledger';
 // WebGL2 forward renderer. Legacy toon* exports keep the map and tool API
 // stable. All solid surfaces share the linear model in realism/lighting.
@@ -44,22 +45,16 @@ export const app = new pc.Application(canvas, {
     powerPreference: 'high-performance',
   },
 });
-app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
-app.setCanvasResolution(pc.RESOLUTION_AUTO);
-// Render scale cap (see gfxsettings.ts): a player setting, applied live by setRenderScale. Never changed automatically.
-app.graphicsDevice.maxPixelRatio = renderScale();
-app.resizeCanvas(); // size the backbuffer to the cap now, so the settings readout is right from the start
+const applyScale = fitWindow(app, renderScale());
 /** Change the render scale cap now (the engine still takes min(cap, devicePixelRatio)) and resize the backbuffer to match, and the anisotropy that goes with it. */
 export function setRenderScale(cap: number): void {
-  app.graphicsDevice.maxPixelRatio = cap;
-  app.resizeCanvas();
+  applyScale(cap);
   aniso = Math.min(anisotropyFor(cap), app.graphicsDevice.maxAnisotropy);
   for (const t of anisoTextures) t.anisotropy = aniso;
 }
 /** Anisotropy for canvas textures (see `anisotropyFor`), and the textures that use it, to retune live. */
 let aniso = Math.min(anisotropyFor(renderScale()), app.graphicsDevice.maxAnisotropy);
 const anisoTextures = new Set<pc.Texture>();
-window.addEventListener('resize', () => app.resizeCanvas());
 // Longest step any update sees (after a hitch or a background tab), so nothing tunnels or overshoots.
 app.maxDeltaTime = 0.05;
 export const device = app.graphicsDevice;
