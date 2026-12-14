@@ -1,19 +1,7 @@
 // Field stores. Metres, Y up, positive Z toward the label. Every generator
 // starts on the ground plane, so a case, a shelf or a character can share it.
 import type { Geo } from '../geo';
-import {
-  Forge,
-  M,
-  add,
-  mul,
-  mixPaint,
-  tint,
-  tau,
-  samplePath,
-  type V,
-  type Paint,
-  type Point,
-} from './forge';
+import { Forge, M, mixPaint, tint, tau, samplePath, type V, type Paint, type Point } from './forge';
 import { letter } from './lettering';
 import { canvas, weave, steel, rubber, seam, patch, tailor, leather } from './garments';
 import { machined, oxide, grip } from './workshop';
@@ -99,13 +87,29 @@ export class Supply extends Forge {
       sx = sin(pitch),
       cz = cos(roll),
       sz = sin(roll);
-    const rotate = ([x, y, z]: V): V => {
+    const rotate = (v: V): V => {
+      const x = v[0],
+        y = v[1],
+        z = v[2];
       const a = x * cz - y * sz,
         b = x * sz + y * cz,
         c = b * sx + z * cx;
-      return [a * co + c * si, b * cx - z * sx, c * co - a * si];
+      v[0] = a * co + c * si;
+      v[1] = b * cx - z * sx;
+      v[2] = c * co - a * si;
+      return v;
     };
-    this.place(g, (v) => add(center, mul(rotate(v), scale)), rotate);
+    this.place(
+      g,
+      (v) => {
+        rotate(v);
+        v[0] = center[0] + v[0] * scale;
+        v[1] = center[1] + v[1] * scale;
+        v[2] = center[2] + v[2] * scale;
+        return v;
+      },
+      rotate,
+    );
   }
   /** Offset lid, corner protectors, web handle, and two closure straps. */
   case(

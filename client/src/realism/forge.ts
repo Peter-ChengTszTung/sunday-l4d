@@ -529,16 +529,26 @@ export class Forge {
     const n1 = this.vertex([p[0], p[1] + r[1], p[2]], [0, 1, 0], c);
     for (let i = 0; i < seg; i++) this.tri(n1, n1 - seg + i, n1 - seg + ((i + 1) % seg));
   }
-  /** Append a local model with optional position/normal transforms. */
+  /** Append a local model. The two transforms can edit their scratch
+   * triples in place. Copy any value that needs to outlive the callback. */
   place(src: Geo, position: (p: V) => V, normal: (p: V) => V = (p) => p, reverse = false) {
     const b = this.g.pos.length / 3;
     if (trace?.has(src))
       for (const k of trace.get(src)!) record(this.g, b + k.base, k.u, k.v, k.loop, k.loopV);
+    const point: V = [0, 0, 0],
+      axis: V = [0, 0, 0];
     for (let i = 0, j = 0; i < src.pos.length; i += 3, j++) {
-      const p = position([src.pos[i], src.pos[i + 1], src.pos[i + 2]]);
-      const n = unit(normal([src.nor[i], src.nor[i + 1], src.nor[i + 2]]));
-      this.g.pos.push(...p);
-      this.g.nor.push(...n);
+      point[0] = src.pos[i];
+      point[1] = src.pos[i + 1];
+      point[2] = src.pos[i + 2];
+      const p = position(point);
+      this.g.pos.push(p[0], p[1], p[2]);
+      axis[0] = src.nor[i];
+      axis[1] = src.nor[i + 1];
+      axis[2] = src.nor[i + 2];
+      const n = normal(axis);
+      const inv = 1 / (length(n) || 1);
+      this.g.nor.push(n[0] * inv, n[1] * inv, n[2] * inv);
       this.g.col.push(src.col[i] ?? 1, src.col[i + 1] ?? 1, src.col[i + 2] ?? 1);
       this.g.finish.push(src.finish?.[j] ?? M.bare);
     }
