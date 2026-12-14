@@ -1,4 +1,4 @@
-import { register, roll } from './sound/organ';
+import { register, roll } from './fair-music';
 // All sound is synthesised with WebAudio — no asset files to ship.
 //
 // The mix has separate effects, environmental, music, radio and UI trims.

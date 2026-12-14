@@ -23,6 +23,7 @@
 // water-jet loop + drown splash + steam wash, Pool Floatie boing/pop, Tooth Fairy jingle/giggle/trip/escape, Counting
 // Sheep bleats/hop/windup/count/clink, `quiet` stealth tension drone + trip klaxon, Dream Wheel Ferris creak/hum, and
 // Chapter 6 coastal boardwalk (`ch6a`) + foggy Snoozeland (`ch6b`) beds.
+import { roll } from '../fair-music';
 import type { BossCue } from '../view-events';
 import { WEAPONS, ZT, ZSTATE, FEAT, MEDS, TRAP, DUCK } from '../../../shared/constants';
 import { ESCORT_ST, CARRY_ST, SPLIT_ST, SPLIT, ESCORT } from '../../../shared/quests';
@@ -2985,6 +2986,16 @@ export class Sfx {
         );
       this.tone('square', 118, 118, 0.09, 0.01, 1.4, 0.35);
       this.tone('square', 236, 236, 0.04, 0.01, 1.4, 0.35);
+    });
+  }
+  /** The shared carousel roll, through Classic's positional oscillator bus. */
+  organ(x: number, z: number, beat: number) {
+    this.emit([x, z], { reach: 3.1, wet: 0.39, jit: 0.003 }, () => {
+      roll(beat, (step, vol, at) => {
+        const hz = 220 * 2 ** (step / 12);
+        this.tone('triangle', hz * 1.006, hz, vol * 0.8, 0.012, 0.23, at);
+        this.tone('sine', hz * 2, hz * 2, vol * 0.19, 0.009, 0.15, at);
+      });
     });
   }
   /** Heritage tram bell: a bright double clang. */

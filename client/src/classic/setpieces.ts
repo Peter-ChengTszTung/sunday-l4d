@@ -6,8 +6,8 @@
 //   carousel: canopy marquee & ring spin during its cue.
 //   ferris: full Dream Wheel (rims, spokes, 12 level pastel gondolas) rotates synced to `ridePose` / `qx[1]`.
 import * as pc from 'playcanvas';
-import { TILE, STOREY } from '../../../shared/constants';
-import { type Level, type RideDef } from '../../../shared/level';
+import { TILE } from '../../../shared/constants';
+import { type Level, type RideDef, type Door, type Prop } from '../../../shared/level';
 import { box, cylinder, ring, make, merge, trs, toMesh } from '../geo';
 import {
   app,
@@ -21,16 +21,24 @@ import {
   setTint,
   toonMat,
 } from './gfx';
+import type { World } from './world';
 import type { Sfx } from './audio';
 import type { FX } from './fx';
 
 import { cabin } from '../wheel-clock';
+import { anchor } from '../cue-anchor';
+import type { FairClock } from '../fair-clock';
 import { bindCues, orbit, type SetPieces } from '../step-cues';
 export type { SetPieces };
 const T = TILE;
 const RAD = 180 / Math.PI;
 
-export function buildSetPieces(L: Level, sfx: Sfx, fx: FX): SetPieces {
+export function buildSetPieces(
+  L: Level,
+  sfx: Sfx,
+  fx: FX,
+  world: Pick<World, 'obstacle'>,
+): SetPieces {
   const def = L.def;
   const root = new pc.Entity('setpieces');
   app.root.addChild(root);
@@ -54,18 +62,9 @@ export function buildSetPieces(L: Level, sfx: Sfx, fx: FX): SetPieces {
   );
 
   /** Headlamps, cabin lights, pantograph sparks and the bell on the tram or monorail nearest the lever. */
-  function tramPiece(i: number, lx: number, lz: number, look?: 'monorail') {
-    const all = def.props.filter((p) => p.type === 'bus');
-    const pool = look ? all.filter((p) => p.look === look) : all;
-    const trams = pool.length ? pool : all;
-    const mid = (p: (typeof trams)[number]) => [(p.x + p.w / 2) * T, (p.z + p.d / 2) * T] as const;
-    const p = trams.sort(
-      (a, b) =>
-        Math.hypot(mid(a)[0] - lx, mid(a)[1] - lz) - Math.hypot(mid(b)[0] - lx, mid(b)[1] - lz),
-    )[0];
-    if (!p) return () => {};
-    const [cx, cz] = mid(p),
-      base = (p.lv ?? 0) * STOREY;
+  function tramPiece(_i: number, p: Prop) {
+    const { x: cx, z: cz, base } = anchor(p);
+    const look = p.look;
     const ry = p.rot ?? (p.w > p.d ? Math.PI / 2 : 0);
     const len = Math.max(p.w, p.d) * T,
       wid = Math.min(p.w, p.d) * T,
@@ -97,127 +96,38 @@ export function buildSetPieces(L: Level, sfx: Sfx, fx: FX): SetPieces {
       y: base + 2.85,
       z: cz + (Math.random() - 0.5) * 2,
     });
-    let on = false,
-      bellT = 0,
-      sparkT = 0;
-    const powerUp = (live: boolean) => {
-      on = true;
-      cabin.enabled = true;
-      for (const e of lamps) setTint(e, look === 'monorail' ? 0xe0fcff : 0xfff6d0);
-      if (live) {
-        sfx.tramPower(cx, cz);
-        for (let k = 0; k < 2; k++) fx.burst(roof(), 0x9bf6ff, 10, 4, 0.07, true, 0.4, 6);
-      }
-    };
-    return (_t: number, dt: number, step: number, hold: boolean) => {
-      if (!on && (step > i || (step === i && hold))) powerUp(step === i);
-      if (!(step === i && hold)) return;
-      bellT -= dt;
-      sparkT -= dt;
-      if (bellT <= 0) {
-        bellT = 2.4;
-        sfx.tramBell(cx, cz);
-      }
-      if (sparkT <= 0) {
-        sparkT = 1.4 + Math.random() * 2.2;
-        fx.burst(roof(), 0x9bf6ff, 6, 3.5, 0.06, true, 0.35, 6);
-      }
+    return {
+      roof,
+      power(lit: boolean) {
+        if (cabin.enabled === lit) return;
+        cabin.enabled = lit;
+        for (const lamp of lamps)
+          setTint(lamp, !lit ? 0x3a3a46 : look === 'monorail' ? 0xe0fcff : 0xfff6d0);
+      },
     };
   }
 
-  /** Parade float festoon lights, speaker pulse rings & celebration sparkles on either a Door or Prop float. */
-  function floatPiece(i: number, lx: number, lz: number) {
-    const floatDoors = def.doors.filter((d) => d.look === 'float');
-    const floatProps = def.props.filter((p) => p.look === 'float');
-    const dMid = (d: (typeof floatDoors)[number]) =>
-      [((d.x0 + d.x1 + 1) / 2) * T, ((d.z0 + d.z1 + 1) / 2) * T] as const;
-    const pMid = (p: (typeof floatProps)[number]) =>
-      [(p.x + p.w / 2) * T, (p.z + p.d / 2) * T] as const;
-    const door = floatDoors.sort(
-      (a, b) =>
-        Math.hypot(dMid(a)[0] - lx, dMid(a)[1] - lz) - Math.hypot(dMid(b)[0] - lx, dMid(b)[1] - lz),
-    )[0];
-    const prop = floatProps.sort(
-      (a, b) =>
-        Math.hypot(pMid(a)[0] - lx, pMid(a)[1] - lz) - Math.hypot(pMid(b)[0] - lx, pMid(b)[1] - lz),
-    )[0];
-    if (!door && !prop) return () => {};
-
-    let cx: number,
-      cz: number,
-      base: number,
-      yawDeg: number,
-      len: number,
-      wid: number,
-      dx = 0,
-      dz = 0,
-      isDoor = false;
-    if (door) {
-      isDoor = true;
-      [cx, cz] = dMid(door);
-      const lv = door.lv ?? 0;
-      base = lv * STOREY;
-      const alongX = door.x1 - door.x0 >= door.z1 - door.z0;
-      len = (alongX ? door.x1 - door.x0 + 1 : door.z1 - door.z0 + 1) * T;
-      wid = Math.min(2.5, (alongX ? door.z1 - door.z0 + 1 : door.x1 - door.x0 + 1) * T - 0.2);
-      // Mirror world.ts rollers slide direction (toward low landing props -> away from tall props -> wall -> +)
-      const LOW = new Set(['barrier', 'pallet', 'crate', 'barrel']);
-      const W = def.W,
-        H = def.H,
-        WH = W * H;
-      const propAt = (tx: number, tz: number): boolean =>
-        tx >= 0 &&
-        tz >= 0 &&
-        tx < W &&
-        tz < H &&
-        !!def.propCell[lv * WH + tz * W + tx] &&
-        def.props.some(
-          (q) =>
-            (q.lv ?? 0) === lv &&
-            LOW.has(q.type) &&
-            tx >= q.x &&
-            tx < q.x + q.w &&
-            tz >= q.z &&
-            tz < q.z + q.d,
-        );
-      const tallAt = (tx: number, tz: number): boolean =>
-        tx >= 0 &&
-        tz >= 0 &&
-        tx < W &&
-        tz < H &&
-        !!def.propCell[lv * WH + tz * W + tx] &&
-        !propAt(tx, tz);
-      const lo: [number, number] = alongX ? [door.x0 - 1, door.z0] : [door.x0, door.z0 - 1];
-      const hi: [number, number] = alongX ? [door.x1 + 1, door.z0] : [door.x0, door.z1 + 1];
-      const pl = propAt(lo[0], lo[1]),
-        ph = propAt(hi[0], hi[1]);
-      const sgn =
-        pl !== ph
-          ? pl
-            ? -1
-            : 1
-          : tallAt(hi[0], hi[1]) && !tallAt(lo[0], lo[1])
-            ? -1
-            : tallAt(lo[0], lo[1]) && !tallAt(hi[0], hi[1])
-              ? 1
-              : 1;
-      yawDeg = (alongX ? 0 : -90) + (sgn > 0 ? 180 : 0);
-      dx = alongX ? sgn * len : 0;
-      dz = alongX ? 0 : sgn * len;
-    } else {
-      const p = prop!;
-      [cx, cz] = pMid(p);
-      base = (p.lv ?? 0) * STOREY;
-      yawDeg = (p.rot ?? (p.w > p.d ? Math.PI / 2 : 0)) * RAD;
-      len = Math.max(p.w, p.d) * T;
-      wid = Math.min(Math.min(p.w, p.d) * T - 0.15, 2.8);
-    }
-
+  /** Follow the same entity as the body, including when a checkpoint
+   * opens the gate immediately, the camera jumps, or a chapter rewinds. */
+  function floatPiece(i: number, host: Door | Prop) {
     const frame = new pc.Entity('float-cue');
-    frame.setPosition(cx, base, cz);
-    frame.setEulerAngles(0, yawDeg, 0);
-    root.addChild(frame);
-
+    const isDoor = 'x0' in host;
+    let len: number, wid: number;
+    const { x: cx, z: cz, base } = anchor(host);
+    if (isDoor) {
+      const carrier = world.obstacle(host.id)!;
+      carrier.addChild(frame);
+      const w = host.x1 - host.x0 + 1,
+        d = host.z1 - host.z0 + 1;
+      len = Math.max(w, d) * T;
+      wid = Math.min(2.5, Math.min(w, d) * T - 0.2);
+    } else {
+      root.addChild(frame);
+      frame.setPosition(cx, base, cz);
+      frame.setEulerAngles(0, (host.rot ?? (host.w > host.d ? Math.PI / 2 : 0)) * RAD, 0);
+      len = Math.max(host.w, host.d) * T;
+      wid = Math.min(Math.min(host.w, host.d) * T - 0.15, 2.8);
+    }
     const bulbs: pc.Entity[] = [];
     const bulbBox = boxMesh(trs(0, 0, 0, 0, 0, 0, 0.16, 0.16, 0.16));
     if (isDoor) {
@@ -266,19 +176,10 @@ export function buildSetPieces(L: Level, sfx: Sfx, fx: FX): SetPieces {
     wave.enabled = false;
     frame.addChild(wave);
 
-    let slideP = 0,
-      sparkT = 0;
+    let sparkT = 0;
     return (t: number, dt: number, step: number, hold: boolean) => {
       const active = step === i && hold,
         litUp = active || step > i;
-      if (isDoor) {
-        const goal = step > i ? 1 : 0;
-        if (slideP !== goal) {
-          slideP = goal > slideP ? Math.min(1, slideP + dt / 3.2) : Math.max(0, slideP - dt / 1.2);
-          const k = slideP * slideP * (3 - 2 * slideP);
-          frame.setPosition(cx + dx * k, base, cz + dz * k);
-        }
-      }
       for (let k = 0; k < bulbs.length; k++) {
         const pulse = active
           ? Math.floor(t * 7 + k) % 2 === 0
@@ -320,17 +221,9 @@ export function buildSetPieces(L: Level, sfx: Sfx, fx: FX): SetPieces {
   }
 
   /** Carousel spinning marquee lights & pastel sparkles while active. */
-  function carouselPiece(i: number, lx: number, lz: number) {
-    const props = def.props.filter((p) => p.look === 'carousel');
-    const mid = (p: (typeof props)[number]) => [(p.x + p.w / 2) * T, (p.z + p.d / 2) * T] as const;
-    const p = props.sort(
-      (a, b) =>
-        Math.hypot(mid(a)[0] - lx, mid(a)[1] - lz) - Math.hypot(mid(b)[0] - lx, mid(b)[1] - lz),
-    )[0];
-    if (!p) return () => {};
-    const [cx, cz] = mid(p),
-      base = (p.lv ?? 0) * STOREY,
-      R = Math.min(p.w, p.d) * T * 0.48;
+  function carouselPiece(_i: number, p: Prop) {
+    const { x: cx, z: cz, base } = anchor(p);
+    const R = Math.min(p.w, p.d) * T * 0.48;
     const ringPivot = new pc.Entity('carousel-cue');
     ringPivot.setPosition(cx, base + 3.45, cz);
     root.addChild(ringPivot);
@@ -344,13 +237,9 @@ export function buildSetPieces(L: Level, sfx: Sfx, fx: FX): SetPieces {
       ringPivot.addChild(e);
       flags.push(e);
     }
-    let ang = 0,
-      moteT = 0;
-    return (t: number, dt: number, step: number, hold: boolean) => {
-      const active = step === i && hold;
-      if (active) ang = (ang + dt * 52) % 360;
-      else if (step > i) ang = (ang + dt * 16) % 360;
-      ringPivot.setLocalEulerAngles(0, ang, 0);
+    let moteT = 0;
+    return (clock: FairClock, t: number, dt: number, active: boolean) => {
+      ringPivot.setLocalEulerAngles(0, clock.angle % 360, 0);
       for (let k = 0; k < flags.length; k++)
         setTint(
           flags[k],
@@ -509,7 +398,7 @@ export function buildSetPieces(L: Level, sfx: Sfx, fx: FX): SetPieces {
       gondolas.push(g);
     }
 
-    const tick = orbit(i, r, wheelSpin, gondolas, sfx, rotor);
+    const tick = orbit(i, r, wheelSpin, gondolas, sfx, rotor, def.id === 'testroom');
     return ((t, dt, step, hold, qx, remaining, rider) => {
       const aboard = !!rider && step === i;
       if (aboard !== seated[0].enabled) {

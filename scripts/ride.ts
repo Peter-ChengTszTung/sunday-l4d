@@ -83,7 +83,7 @@ export async function dreamWheel(g: Party) {
   await g.wait(running + '&&g.state().qx[1]>=.13', 'rising');
   await g.capture('rising');
   await g.wait(
-    running + '&&g.state().qx[1]>=' + RIDE.cueRange[0],
+    running + '&&g.state().qx[1]>=' + (RIDE.cueRange[0] + 0.04),
     'freight sightline',
     RIDE.duration * 600,
   );

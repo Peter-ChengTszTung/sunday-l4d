@@ -1,6 +1,7 @@
 // Compile both renderers against the live gameplay vocabulary, including
 // definitions absent from today's maps. Exercise the same factories and
 // animation sampling paths the web clients use. No display required.
+import { cueAnchor } from '../client/src/cue-anchor';
 import assert from 'node:assert/strict';
 import type { Entity, Mesh, RenderComponent } from 'playcanvas';
 import {
@@ -241,6 +242,24 @@ for (const ch of maps) {
   }
   for (const n of d.notes) assert(!n.look || notes.includes(n.look), d.id + ' note ' + n.id);
   for (const s of d.steps) {
+    if (s.cue || s.kind === 'ride') {
+      const match = cueAnchor(d, s);
+      assert(match, d.id + ' missing host for ' + s.cue);
+      assert(
+        s.target !== undefined && d.pickups[s.target]?.kind === 'obj',
+        d.id + ' cue has no control',
+      );
+      assert(s.hold && s.hold > 0, d.id + ' missing hold duration');
+      assert.equal(
+        s.kind,
+        match.cue === 'ferris' ? 'ride' : 'use',
+        d.id + ' cue for unrelated objective',
+      );
+      if (match.cue === 'float' && 'x0' in match.host)
+        assert(s.opens.includes(match.host.id), d.id + ' float not opened by cue');
+      if (match.cue === 'ferris')
+        assert(match.ride.r > 0 && match.ride.hubY > match.ride.r, d.id + ' invalid wheel track');
+    }
     if (s.kind === 'carry' || s.gates?.some((g) => g.carry !== undefined)) {
       const cargo = d.pickups.filter((q) => q.kind === 'item' && q.group === s.group);
       assert(cargo.length > 0, d.id + ' has no load for ' + s.group);

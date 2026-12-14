@@ -47,11 +47,10 @@ export async function liveRide(
     place(b, x, y, z, yaw, pitch),
   ]);
   const ear = expected[1] === 'realistic' ? b : a;
-  const record = expected.includes('realistic');
-  if (record) {
-    await ear.until('window.__audio?.sanitizer && __audio.state==="running"', 'audio safeguards');
-    await listenAtOutput(ear.page);
-  }
+  await both(async (v) => {
+    await v.until('window.__audio?.sanitizer && __audio.state==="running"', 'audio safeguards');
+    await listenAtOutput(v.page);
+  });
   await both((v) =>
     v.call(`
     q.beats=[];q.maxZ=0;q.turn=0;q.maxLift=-1;q.minLift=99
@@ -68,19 +67,19 @@ export async function liveRide(
   `),
   );
   await shot('idle');
-  if (record) await ear.call("rec.mark('motor')");
+  await both((v) => v.call("rec.mark('motor')"));
   await a.key('KeyE');
   await both((v) => v.until('g.state().holdout>0', 'start hold', 4600));
   await both((v) => v.call('await frames(74)'));
   await shot('start');
   await a.until('g.state().holdout<=' + (s.hold - 7), 'seventh second');
-  if (record) await ear.call("rec.mark('running')");
+  await both((v) => v.call("rec.mark('running')"));
   await shot('working');
   await a.until('g.state().holdout<=' + (s.hold - 15), 'fifteenth second');
-  if (record) {
-    const result = await saveOutput(ear.page, join(dir, 'master'));
+  await both(async (v) => {
+    const result = await saveOutput(v.page, join(dir, v === ear ? 'master' : 'master-companion'));
     assert.equal(result.summary.clips, 0);
-  }
+  });
   await shot('hold');
   // Keep each CDP wait under its transport deadline, even on longer holds.
   if (s.hold >= 105) {
@@ -119,10 +118,10 @@ export async function liveRide(
       d.low,
       d.high,
     );
-    if (stage === 'carousel' && expected[index] === 'realistic') {
+    if (stage === 'carousel') {
       assert(d.beats.length >= s.hold * 3.8);
       assert.equal(new Set(d.beats).size, d.beats.length);
-      assert(d.low < 1.37 && d.high > 1.705);
+      if (expected[index] === 'realistic') assert(d.low < 1.37 && d.high > 1.705);
     }
   }
 }

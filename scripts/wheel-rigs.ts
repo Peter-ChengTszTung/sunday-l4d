@@ -6,10 +6,11 @@ import { PLAYER, STOREY, TILE } from '../shared/constants';
 import type { SetPieces } from '../client/src/step-cues';
 import assert from 'node:assert/strict';
 import { CHAPTERS, getLevel } from '../shared/chapters';
+import { TESTROOM_CH } from '../shared/testroom';
 import { ridePose, RIDE_ST, RIDE } from '../shared/quests';
 
 await import('./headless');
-for (const { index, id } of CHAPTERS) {
+for (const { index, id } of [...CHAPTERS, { index: TESTROOM_CH, id: 'testroom' }]) {
   const L = getLevel(index),
     step = L.def.steps.findIndex((s) => s.kind === 'ride');
   if (step < 0) continue;
@@ -27,7 +28,12 @@ for (const { index, id } of CHAPTERS) {
       },
     } as never;
     const pieces = classic
-      ? (await import('../client/src/classic/setpieces')).buildSetPieces(L, sound, {} as never)
+      ? (await import('../client/src/classic/setpieces')).buildSetPieces(
+          L,
+          sound,
+          {} as never,
+          {} as never,
+        )
       : (await import('../client/src/setpieces')).buildSetPieces(
           L,
           sound,
@@ -41,6 +47,7 @@ for (const { index, id } of CHAPTERS) {
       let max = 0;
       pieces.update(0, 0, step - 1, true, [1, 0.8]);
       assert(!audible);
+      assert.equal(wheel.parent!.enabled, index !== TESTROOM_CH);
       const hz = 60,
         dt = 1 / hz;
       for (let frame = 1; frame < hz * RIDE.duration; frame++) {
@@ -57,7 +64,7 @@ for (const { index, id } of CHAPTERS) {
           Math.ceil(RIDE.duration - t),
           rider ? seated : undefined,
         );
-        assert(audible);
+        assert(audible && wheel.parent!.enabled);
         const ref = rider ? seated : ridePose(ride, progress);
         const p = cars[0].getPosition();
         max = Math.max(max, Math.hypot(ref.x - p.x, ref.y - p.y, ref.z - p.z));

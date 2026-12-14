@@ -69,8 +69,8 @@ for (const index of [...CHAPTERS.map((_, i) => i), 99]) {
 }
 assert(found > 0);
 
-import { FairClock } from '../client/src/realism/fair-clock';
-import { register, roll } from '../client/src/sound/organ';
+import { FairClock } from '../client/src/fair-clock';
+import { register, roll } from '../client/src/fair-music';
 for (const hz of [24, 30, 60, 90, 144]) {
   const clock = new FairClock(60);
   const heard = new Set<number>();
@@ -111,3 +111,4 @@ for (const hz of [24, 30, 60, 90, 144]) {
 }
 
 await import('./wheel-rigs');
+await import('./cue-rigs');

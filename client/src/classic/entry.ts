@@ -43,7 +43,7 @@ export function start(L: Level) {
       L = next;
       world = buildWorld(L);
     }
-    const pieces = buildSetPieces(L, sfx, fx),
+    const pieces = buildSetPieces(L, sfx, fx, world),
       mounts = buildMounts(L),
       traps = buildTraps(L, sfx);
     function flash(id: number, out: V3, wi: number, pitch: number, yaw: number) {

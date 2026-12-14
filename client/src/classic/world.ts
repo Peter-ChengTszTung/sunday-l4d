@@ -426,6 +426,7 @@ export interface World {
   /** Dev scripts (bake-cull.ts, check-cull.ts). */ cull: WorldCull;
   pickups: PickupView[];
   notes: NoteView[];
+  obstacle(id: number): pc.Entity | undefined;
   setDoors(mask: number, instant?: boolean): void;
   /**
    * Burst room `burstId`'s side door `doorId` comes off its frame (the 'burst' event). `setDoors` does the same when that
@@ -4210,6 +4211,7 @@ export function buildWorld(L: Level): World {
     notes,
     culled: cull.stats,
     cull,
+    obstacle: (id) => rollers.find((v) => v.d.id === id)?.e,
     setDoors(mask, instant) {
       if (moonOn && moonOff && moonDoor) {
         moonOn.enabled = !!(mask & (1 << moonDoor.id));

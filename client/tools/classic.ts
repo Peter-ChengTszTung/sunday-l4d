@@ -44,7 +44,7 @@ let level = getLevel(Number(new URLSearchParams(location.search).get('ch') || 0)
 const ch5 = new Ch5View({ fx, world: () => world, mates: new Map() });
 function build() {
   const world = buildWorld(level),
-    pieces = buildSetPieces(level, sfx, fx),
+    pieces = buildSetPieces(level, sfx, fx, world),
     mounts = buildMounts(level),
     traps = buildTraps(level, sfx);
   return { world, pieces, mounts, traps };

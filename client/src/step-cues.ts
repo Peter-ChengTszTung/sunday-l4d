@@ -1,9 +1,11 @@
 // Bind map cues once. Both presentations consume the same step, switch,
 // orbit and holdout samples. The renderer owns the art and its lifetime.
 import type * as pc from 'playcanvas';
-import { TILE as T, CEIL_H, STOREY } from '../../shared/constants';
-import type { ChapterDef, Step, RideDef, Pos3 } from '../../shared/level';
+import { CEIL_H } from '../../shared/constants';
+import type { ChapterDef, Step, RideDef, Pos3, Prop, Door } from '../../shared/level';
 import { trs } from './geo';
+import { cueAnchor, anchor } from './cue-anchor';
+import { FairClock } from './fair-clock';
 import { WheelClock } from './wheel-clock';
 
 export interface SetPieces {
@@ -22,6 +24,9 @@ type Tick = SetPieces['update'];
 interface Machinery {
   at(y: number): {
     ferris(moving: boolean, x: number, z: number): void;
+    tramPower(x: number, z: number): void;
+    tramBell(x: number, z: number): void;
+    organ(x: number, z: number, beat: number): void;
     liftFault(x: number, z: number): void;
     liftDing(x: number, z: number): void;
   };
@@ -48,58 +53,101 @@ interface Indicator {
   };
 }
 interface Builders {
-  tram: (id: number, x: number, z: number, look?: 'monorail') => Tick;
-  float: (id: number, x: number, z: number) => Tick;
-  carousel: (id: number, x: number, z: number) => Tick;
-  ferris: (id: number, r: RideDef) => Tick;
+  tram(
+    id: number,
+    p: Prop,
+  ): {
+    roof(): Pos3;
+    power(lit: boolean, charge: number): void;
+  };
+  float(id: number, host: Door | Prop): Tick;
+  carousel(id: number, p: Prop): (clock: FairClock, t: number, dt: number, active: boolean) => void;
+  ferris(id: number, r: RideDef): Tick;
 }
 
 export function bindCues(def: ChapterDef, kit: Indicator, build: Builders) {
   const { root, textures, canvasTexture, meshEntity, boxMesh, unlit, sfx, fx } = kit;
   const pieces: Tick[] = [];
   def.steps.forEach((s, i) => {
-    if (!s.cue) return;
-    const obj = s.target === undefined ? undefined : def.pickups[s.target];
-    const x = obj?.x ?? s.at.x,
-      z = obj?.z ?? s.at.z;
-    switch (s.cue) {
+    const match = cueAnchor(def, s);
+    if (!match) return;
+    switch (match.cue) {
       case 'lift':
-        if (obj) pieces.push(liftPiece(i, s, x, z));
+        pieces.push(liftPiece(i, s, match.door, match.at.x, match.at.z));
         break;
       case 'tram':
-        if (obj) pieces.push(build.tram(i, x, z));
-        break;
       case 'monorail':
-        pieces.push(build.tram(i, x, z, 'monorail'));
+        pieces.push(tramPiece(i, match.prop));
         break;
       case 'float':
-        pieces.push(build.float(i, x, z));
+        pieces.push(build.float(i, match.host));
         break;
       case 'carousel':
-        pieces.push(build.carousel(i, x, z));
+        pieces.push(carouselPiece(i, match.prop));
         break;
       case 'ferris':
-        pieces.push(build.ferris(i, s.ride ?? { cx: x, hubY: 14.5, cz: z, r: 8.5, yaw: 0 }));
+        pieces.push(build.ferris(i, match.ride));
         break;
       default:
-        s.cue satisfies never;
+        match satisfies never;
     }
   });
   return pieces;
 
+  function tramPiece(i: number, p: Prop): Tick {
+    const { x, z, base } = anchor(p);
+    const { roof, power } = build.tram(i, p);
+    let on = false,
+      bellT = 0,
+      sparkT = 0,
+      charge = 0;
+    return (_t, dt, step, hold) => {
+      const live = step === i && hold,
+        lit = step > i || live;
+      if (lit !== on) {
+        on = lit;
+        bellT = sparkT = 0;
+        charge = lit && !live ? 1 : 0;
+        power(lit, charge);
+        if (live) {
+          sfx.at(base).tramPower(x, z);
+          for (let k = 0; k < 2; k++) fx.burst(roof(), 0x9bf6ff, 10, 4, 0.07, true, 0.4, 6);
+        }
+      }
+      if (!on) return;
+      if (charge < 1) {
+        charge = Math.min(1, charge + dt * 1.817);
+        power(true, charge * (1 - (0.05 + 0.05 * Math.cos(28 * charge)) * (1 - charge)));
+      }
+      if (!live) return;
+      bellT -= dt;
+      sparkT -= dt;
+      if (bellT <= 0) {
+        bellT = 2.4;
+        sfx.at(base).tramBell(x, z);
+      }
+      if (sparkT <= 0) {
+        sparkT = 1.4 + Math.random() * 2.2;
+        fx.burst(roof(), 0x9bf6ff, 6, 3.5, 0.06, true, 0.35, 6);
+      }
+    };
+  }
+
+  function carouselPiece(i: number, p: Prop): Tick {
+    const { x, z, base } = anchor(p),
+      clock = new FairClock(def.steps[i].hold ?? 60);
+    const play = build.carousel(i, p);
+    return (t, dt, step, hold, _qx, remaining) => {
+      const active = step === i && hold;
+      clock.advance(dt, active, step > i, remaining);
+      play(clock, t, dt, active);
+      if (clock.beat >= 0) sfx.at(base + 1.86).organ(x, z, clock.beat);
+    };
+  }
+
   /** Elevator floor indicator over the lift door nearest the call button. */
-  function liftPiece(i: number, s: Step, bx: number, bz: number) {
-    const lifts = def.doors.filter((d) => d.kind === 'lift');
-    const centre = (d: (typeof lifts)[number]) =>
-      [((d.x0 + d.x1 + 1) / 2) * T, ((d.z0 + d.z1 + 1) / 2) * T] as const;
-    const d = lifts.sort(
-      (a, b) =>
-        Math.hypot(centre(a)[0] - bx, centre(a)[1] - bz) -
-        Math.hypot(centre(b)[0] - bx, centre(b)[1] - bz),
-    )[0];
-    if (!d) return () => {};
-    const [cx, cz] = centre(d),
-      base = (d.lv ?? 0) * STOREY;
+  function liftPiece(i: number, s: Step, d: Door, bx: number, bz: number): Tick {
+    const { x: cx, z: cz, base } = anchor(d);
     const alongX = d.x1 - d.x0 >= d.z1 - d.z0;
     const side = alongX ? Math.sign(bz - cz) || 1 : Math.sign(bx - cx) || 1;
     const px = alongX ? cx : cx + side * 0.24,
@@ -125,18 +173,21 @@ export function bindCues(def: ChapterDef, kit: Indicator, build: Builders) {
     root.addChild(panel);
     const show = (k: string) => panel.render!.meshInstances[0].setParameter('uTex', faces[k]);
     let shown = '3',
-      holdT = -1,
-      faulted = false,
-      seen = -1;
-    return (t: number, dt: number, step: number, hold: boolean) => {
+      elapsed = 0,
+      holding = false;
+    return (t, dt, step, hold, _qx, remaining) => {
+      const active = step === i && hold;
       let want = '3';
-      if (step === i && hold) {
-        if (holdT < 0) holdT = 0;
-        holdT += dt;
-        const per = (s.hold ?? 60) / 4;
-        want = ['3', '2', '1', 'G'][Math.min(3, Math.floor(holdT / per))];
+      if (active) {
+        const duration = s.hold ?? 60;
+        // Whole seconds remaining also anchor the panel for late joins.
+        elapsed =
+          remaining !== undefined && remaining >= 0
+            ? Math.max(0, duration - remaining)
+            : elapsed + dt;
+        want = ['3', '2', '1', 'G'][Math.min(3, Math.floor((elapsed * 4) / duration))];
       } else if (step > i) {
-        if (!faulted && seen === i) {
+        if (holding) {
           sfx.at(base).liftFault(cx, cz);
           for (let k = 0; k < 3; k++)
             fx.burst(
@@ -150,15 +201,16 @@ export function bindCues(def: ChapterDef, kit: Indicator, build: Builders) {
               9,
             );
         }
-        faulted = true;
+
         want = Math.sin(t * 5) > -0.2 ? 'FAULT' : '';
       }
-      if (step === i) seen = i;
+      if (!active) elapsed = 0;
       if (want !== shown) {
-        if (step === i && hold && want !== '3') sfx.at(base).liftDing(cx, cz);
+        if (active && holding && want !== '3') sfx.at(base).liftDing(cx, cz);
         show(want);
         shown = want;
       }
+      holding = active;
     };
   }
 }
@@ -168,13 +220,17 @@ export function orbit(
   wheel: pc.Entity,
   cars: pc.Entity[],
   sfx: Machinery,
-  drive?: pc.Entity,
+  drive: pc.Entity,
+  training: boolean,
 ): Tick {
   const clock = new WheelClock(r);
+  const rig = wheel.parent!;
+  if (training) rig.enabled = false;
   return (_t, dt, step, hold, qx, _remaining, rider) => {
+    if (training) rig.enabled = step === i;
     const angle = clock.sync(dt, step === i, step > i, hold, qx, rider) * 360;
     wheel.setLocalEulerAngles(angle, 0, 0);
-    drive?.setLocalEulerAngles(angle, 0, 0);
+    drive.setLocalEulerAngles(angle, 0, 0);
     for (const e of cars) e.setLocalEulerAngles(-angle, 0, 0);
     sfx.at(r.hubY - r.r).ferris(clock.moving, r.cx, r.cz);
   };

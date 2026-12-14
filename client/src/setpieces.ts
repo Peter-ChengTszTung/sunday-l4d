@@ -1,5 +1,4 @@
 import { spindles, yoke } from './blueprints/gallopers';
-import { FairClock } from './realism/fair-clock';
 import { railBase } from './blueprints/bogie';
 import { shuttle, yawOf } from './blueprints/transit';
 import type { World } from './world';
@@ -14,8 +13,8 @@ import { bulbs as festivalLamps } from './blueprints/festival';
 //   ferris: occupied basket and spectator view track the existing ride.
 import { gondola, rim, suspension } from './blueprints/promenade';
 import * as pc from 'playcanvas';
-import { TILE, STOREY } from '../../shared/constants';
-import { type Level, type RideDef } from '../../shared/level';
+import { TILE } from '../../shared/constants';
+import { type Level, type RideDef, type Door, type Prop } from '../../shared/level';
 import { box, make, trs, toMesh } from './geo';
 import {
   app,
@@ -33,6 +32,8 @@ import {
 import type { Sfx } from './audio';
 import type { FX } from './fx';
 
+import { anchor } from './cue-anchor';
+import type { FairClock } from './fair-clock';
 import { bindCues, orbit, type SetPieces } from './step-cues';
 export type { SetPieces };
 const T = TILE;
@@ -67,75 +68,38 @@ export function buildSetPieces(
   );
 
   /** Headlamps, cabin lights, pantograph sparks and the bell on the tram or monorail nearest the lever. */
-  function tramPiece(i: number, lx: number, lz: number, look?: 'monorail') {
-    const trams = def.props.filter((p) => p.type === 'bus' && p.look === (look ?? 'tram'));
-    const mid = (p: (typeof trams)[number]) => [(p.x + p.w / 2) * T, (p.z + p.d / 2) * T] as const;
-    const p = trams.sort(
-      (a, b) =>
-        Math.hypot(mid(a)[0] - lx, mid(a)[1] - lz) - Math.hypot(mid(b)[0] - lx, mid(b)[1] - lz),
-    )[0];
-    if (!p) return () => {};
-    const [cx, cz] = mid(p),
-      base = (p.lv ?? 0) * STOREY;
+  function tramPiece(_i: number, p: Prop) {
+    const { x: cx, z: cz, base } = anchor(p);
     const a = yawOf(p);
     const roof = () => ({
       x: cx + Math.sin(a) * 0.159 + (Math.random() - 0.5) * 0.59,
       y: base + railBase + (shuttle(p) ? 2.71 : 3.678),
       z: cz + Math.cos(a) * 0.159 + (Math.random() - 0.5) * 0.59,
     });
-    let on = false,
-      bellT = 0,
-      sparkT = 0,
-      charge = 0;
-    const powerUp = (live: boolean) => {
-      on = true;
-      bellT = sparkT = 0;
-      charge = live ? 0 : 1;
-      station(cx, cz, charge);
-      if (live) {
-        sfx.at(base).tramPower(cx, cz);
-        for (let k = 0; k < 2; k++) fx.burst(roof(), 0x9bf6ff, 10, 4, 0.07, true, 0.4, 6);
-      }
-    };
-    return (_t: number, dt: number, step: number, hold: boolean) => {
-      const lit = step > i || (step === i && hold);
-      if (!lit && on) {
-        on = false;
-        station();
-      }
-      if (!on && lit) powerUp(step === i);
-      if (on && charge < 1) {
-        charge = Math.min(1, charge + dt * 1.817);
-        station(cx, cz, charge * (1 - (0.05 + 0.05 * Math.cos(28 * charge)) * (1 - charge)));
-      }
-      if (!(step === i && hold)) return;
-      bellT -= dt;
-      sparkT -= dt;
-      if (bellT <= 0) {
-        bellT = 2.4;
-        sfx.at(base).tramBell(cx, cz);
-      }
-      if (sparkT <= 0) {
-        sparkT = 1.4 + Math.random() * 2.2;
-        fx.burst(roof(), 0x9bf6ff, 6, 3.5, 0.06, true, 0.35, 6);
-      }
+    return {
+      roof,
+      power(lit: boolean, charge: number) {
+        if (lit) station(cx, cz, charge);
+        else station();
+      },
     };
   }
 
-  /** Two chasing circuits fixed to the real trailer. Read its pose even
-   * after a late join, reset, or instant step change in the viewer. */
-  function floatPiece(i: number, lx: number, lz: number) {
-    const closest = def.doors
-      .filter((d) => d.look === 'float')
-      .map((d) => {
-        const frame = world.obstacle(d.id)!;
-        const p = frame.getPosition();
-        return { frame, d, dist: Math.hypot(p.x - lx, p.z - lz) };
-      })
-      .sort((a, b) => a.dist - b.dist)[0];
-    if (!closest) return () => {};
-    const { frame, d } = closest;
-    const len = (Math.max(d.x1 - d.x0, d.z1 - d.z0) + 1) * T;
+  /** Follow the same entity as the body, including when a checkpoint
+   * opens the gate immediately, the camera jumps, or a chapter rewinds. */
+  function floatPiece(i: number, host: Door | Prop) {
+    const frame = new pc.Entity('float-cue');
+    let len: number;
+    if ('x0' in host) {
+      world.obstacle(host.id)!.addChild(frame);
+      len = (Math.max(host.x1 - host.x0, host.z1 - host.z0) + 1) * T;
+    } else {
+      const { x, z, base } = anchor(host);
+      root.addChild(frame);
+      frame.setPosition(x, base, z);
+      frame.setEulerAngles(0, yawOf(host) * RAD, 0);
+      len = Math.max(host.w, host.d) * T;
+    }
     const circuits = [0, 1].map((bank) => {
       const f = new Supply(true);
       festivalLamps(f, len, bank);
@@ -164,15 +128,8 @@ export function buildSetPieces(
 
   /** The operator tag promises music while the bridge lowers. The two
    * banks rise on their poles, then coast gradually once it is down. */
-  function carouselPiece(i: number, lx: number, lz: number) {
-    const mid = (p: (typeof def.props)[number]) =>
-      [(p.x + 0.5 * p.w) * T, (p.z + 0.5 * p.d) * T] as const;
-    const d = (p: (typeof def.props)[number]) => Math.hypot(mid(p)[0] - lx, mid(p)[1] - lz);
-    const p = def.props.filter((p) => p.look === 'carousel').sort((a, b) => d(a) - d(b))[0];
-    if (!p) return () => {};
-    const [cx, cz] = mid(p),
-      base = (p.lv ?? 0) * STOREY;
-    const clock = new FairClock(def.steps[i].hold ?? 60);
+  function carouselPiece(_i: number, p: Prop) {
+    const { x: cx, z: cz, base } = anchor(p);
     const wheel = meshEntity(
       toMesh(device, spindles(), false),
       toonMat,
@@ -186,19 +143,10 @@ export function buildSetPieces(
       wheel.addChild(row);
       return row;
     });
-    return (
-      _t: number,
-      dt: number,
-      step: number,
-      hold: boolean,
-      _qx?: number[] | null,
-      remaining?: number,
-    ) => {
-      clock.advance(dt, step === i && hold, step > i, remaining);
+    return (clock: FairClock) => {
       wheel.setLocalEulerAngles(0, clock.angle % 360, 0);
       horses[0].setLocalPosition(0, 1.539 + clock.lift, 0);
       horses[1].setLocalPosition(0, 1.539 - clock.lift, 0);
-      if (clock.beat >= 0) sfx.at(base + 1.86).organ(cx, cz, clock.beat);
     };
   }
 
@@ -226,7 +174,7 @@ export function buildSetPieces(
       wheelSpin.addChild(e);
       cars.push(e);
     }
-    return orbit(i, r, wheelSpin, cars, sfx, drive);
+    return orbit(i, r, wheelSpin, cars, sfx, drive, def.id === 'testroom');
   }
 
   return {
