@@ -23,7 +23,8 @@ export async function passCost(p: Player, name: string) {
    const layer=engine.scene.layers.getLayerByName('World');
    if(layer.meshInstances.some(mi=>mi.visible&&mi.material?.shaderDesc?.uniqueName==='SceneryDepth'))
      groups.push('stock-depth','stock-colour');
-   if(visible)groups.push('actors','actor-cast','prepass');
+   if(visible)groups.push('actors','actor-cast','prepass','actor-colour');
+   if(g.mates.size>0)groups.push('partners','partner-cast','equipment');
    const filters={
       // A lower bound for the render graph overhead. Keep the visits to
       // cameras, clears, material changes, resolves and post targets.
@@ -46,6 +47,10 @@ export async function passCost(p: Player, name: string) {
       'view': /FirstPerson-|^Foreground$/,
       'actors': /ToonHorde-|HordeDepth-/,
       'actor-cast': /ToonHorde-occluder-/,
+      'actor-colour': /ToonHorde-forward-/,
+      'partners': /ToonParts-/,
+      'partner-cast': /ToonParts-occluder-/,
+      'equipment': /ToonInk-/,
       'prepass': /HordeDepth-forward-/,
    };
    const ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');

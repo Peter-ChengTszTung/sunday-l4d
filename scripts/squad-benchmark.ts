@@ -15,6 +15,7 @@ export async function measureSquad(
   stage: 'performance' | 'stress' | 'skirmish',
   profile: boolean,
   compare: string,
+  isolate: boolean,
 ) {
   assert(['performance', 'stress', 'skirmish'].includes(stage));
   const stress = stage === 'stress',
@@ -145,7 +146,7 @@ export async function measureSquad(
         assert(focus.events.zdie > 20, 'not enough attackers replaced');
       }
       assert.equal(focus.cull, 'baked');
-      if (compare && (boss || replenish)) {
+      if ((compare || isolate) && (boss || replenish)) {
         // Hold the final observed frame only after the last real sample.
         // The other sockets stay live. Leave the three peer renderers
         // paused throughout the paired timings on the observer.
@@ -153,8 +154,13 @@ export async function measureSquad(
           p.call(`engine.off('update',q.play);
           g.mouse.left=false;g.keys.delete('KeyW');`),
         );
-        const { comparePass } = await import('./compare-pass');
-        marginal[scene] = await comparePass(observer, scene, compare);
+        if (isolate) {
+          const { passCost } = await import('./pass-cost');
+          marginal[scene] = await passCost(observer, scene);
+        } else {
+          const { comparePass } = await import('./compare-pass');
+          marginal[scene] = await comparePass(observer, scene, compare);
+        }
       }
     } finally {
       await group.all((p) =>

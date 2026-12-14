@@ -247,6 +247,7 @@ try {
       !args.includes('--software'),
       args.includes('--play-costs'),
       opt('pair-cost'),
+      args.includes('--isolate'),
     );
   } else if (opt('restore')) {
     const { recover } = await import('./recover');

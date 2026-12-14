@@ -66,19 +66,21 @@ const install = `
           params.setValue(0);
           for(const [rt,ow,oh] of restore)rt.resize(ow,oh);
         });
-      }else if(mode==='hands'){
-        const layer=engine.scene.layers.getLayerByName('Viewmodel');
-        const existing=layer.meshInstances.filter(mi=>mi.visible&&mi.material?.shaderDesc?.uniqueName==='ForegroundDepth');
+      }else if(mode==='hands'||mode==='partners'){
+        const rig=mode==='partners';
+        const layer=rig?world:engine.scene.layers.getLayerByName('Viewmodel');
+        const depth=rig?'PartnerDepth':'ForegroundDepth', colour=rig?'ToonParts':'FirstPerson';
+        const existing=layer.meshInstances.filter(mi=>mi.visible&&mi.material?.shaderDesc?.uniqueName===depth);
         if(existing.length){
           for(const mi of existing)mi.visible=false;
           active.push(()=>{for(const mi of existing)mi.visible=true});
           continue;
         }
         const visible=layer.meshInstances.filter(mi=>mi.visible&&
-          (surfaces.get(mi.material)?.desc??mi.material.shaderDesc)?.uniqueName==='FirstPerson');
-        if(!visible.length)throw Error('No viewmodel to test');
+          (surfaces.get(mi.material)?.desc??mi.material.shaderDesc)?.uniqueName===colour);
+        if(!visible.length)throw Error('No '+colour+' draws to test');
         const source=visible[0].material;
-        const mat=new source.constructor({...source.shaderDesc,uniqueName:'FirstPersonTestDepth',
+        const mat=new source.constructor({...source.shaderDesc,uniqueName:colour+'TestDepth',
           fragmentGLSL:'void main(void){gl_FragColor=vec4(0.);}'});
         mat.redWrite=mat.blueWrite=mat.greenWrite=mat.alphaWrite=false;
         mat.depthBias=2;
@@ -86,7 +88,12 @@ const install = `
         const copies=visible.map(mi=>{
           const copy=new mi.constructor(mi.mesh,mat,mi.node);
           copy.cull=mi.cull;
-          copy.drawBucket=mi.drawBucket+1;
+          copy.drawBucket=rig?250:mi.drawBucket+1;
+          if(rig){
+            const parts=mi.getParameter('uParts[0]')?.data;
+            if(!parts)throw Error('Missing survivor palette');
+            copy.setParameter('uParts[0]',parts);
+          }
           return copy;
         });
         layer.addMeshInstances(copies);
@@ -212,6 +219,26 @@ const install = `
           m.setDefine('INLAND',false);m.update();
           active.push(()=>{m.setDefine('INLAND',true);m.update()});
         }
+      }else if(mode==='fullPlanes'){
+        // Restore the general material on the exact same geometry and
+        // depth runs. Keep the chapter, painted surface and light fields.
+        let count=0;
+        for(const [m,{desc,ceil}] of surfaces){
+          const role=m.defines.get('PLANE_CEIL');
+          if(role===undefined)continue;
+          if(+role!==ceil||!['ToonTex','ToonDecal'].includes(desc.uniqueName))
+            throw Error('Unexpected specialised plane');
+          const tag=m.defines.get('FIXED_FINISH');
+          active.push(()=>{
+            m.setDefine('PLANE_CEIL',role);
+            if(tag!==undefined)m.setDefine('FIXED_FINISH',tag);
+            m.update();
+          });
+          m.setDefine('PLANE_CEIL',false);
+          if(tag!==undefined)m.setDefine('FIXED_FINISH',false);
+          m.update();count++;
+        }
+        if(!count)throw Error('No specialised planes in this capture');
       }else if(mode==='outfit'){
         // Early exit for hidden attachments. Exactly the same test must
         // be present in both the actor colour and depth vertex programs.
@@ -251,7 +278,8 @@ const install = `
             if(at===-1)throw Error('No diagnostic cutoff for '+mode);
             const extra={Actor:'+vWear',Stock:'+vModelView+vLot.xyx+vTint',Floor:'+vUv.xyx'}[group]||'';
             const signal=level==='finish'?
-              'albedo + specular + n*.05 + vec3(ao,scatterSkin,rough) + vec3(emit,coat,translucent)':
+              'albedo + specular + n*.05 + vec3(ao,scatterSkin,rough)'+
+              (m.defines.get('PLANE_CEIL')===undefined?' + vec3(emit,coat,translucent)':''):
               'vN+vW+vBind+vBindNormal+vC+vSurface'+extra;
             code=src.slice(0,at)+'gl_FragColor=vec4(.21+.36*fract('+signal+'),1.); }\\n#endif';
           }
@@ -283,27 +311,27 @@ const install = `
           rt.resolve=auto?function(c,z){if(z)resolve.call(this,true,true)}:
             function(c,z){resolve.call(this,c&&!z,z)};
         }
-      }else if(mode==='depth'){
-        if(depthPass.length){
-          for(const mi of depthPass)mi.visible=false;
-          active.push(()=>{for(const mi of depthPass)mi.visible=true});
-          continue;
-        }
+      }else if(mode==='depth'||mode==='canopy'){
+        const leaves=mode==='canopy';
         const layer=world;
-        // A previous variant in this same trial may have changed the program
-        // name. Classify by the original material, not the generated variant.
-        const existing=layer.meshInstances.filter(mi=>mi.visible&&mi.material?.shaderDesc?.uniqueName==='ForegroundDepth');
+        const existing=leaves?layer.meshInstances.filter(mi=>mi.visible&&mi.material?.shaderDesc?.uniqueName==='CanopyDepth'):depthPass;
         if(existing.length){
           for(const mi of existing)mi.visible=false;
           active.push(()=>{for(const mi of existing)mi.visible=true});
           continue;
         }
+        const name=leaves?'Canopy':'Scenery';
         const visible=layer.meshInstances.filter(mi=>mi.visible&&mi.instancingCount>0&&
-          (surfaces.get(mi.material)?.desc??mi.material.shaderDesc)?.uniqueName==='Scenery');
-        if(!visible.length)throw Error('No scenery to test');
+          (surfaces.get(mi.material)?.desc??mi.material.shaderDesc)?.uniqueName===name);
+        if(!visible.length)throw Error('No '+name+' to test');
         const source=visible[0].material;
-        const mat=new source.constructor({...source.shaderDesc,uniqueName:'SceneryTestDepth',
-          fragmentGLSL:'void main(void){gl_FragColor=vec4(0.);}'});
+        const mat=new source.constructor({...source.shaderDesc,uniqueName:name+'TestDepth',
+          fragmentGLSL:leaves?source.shaderDesc.fragmentGLSL:'void main(void){gl_FragColor=vec4(0.);}'});
+        if(leaves){
+          mat.setDefine('OCCLUDER_PASS',true);
+          mat.setDefine('LEAF_MASK',source.getDefine('LEAF_MASK'));
+          mat.cull=source.cull;
+        }
         mat.redWrite=mat.blueWrite=mat.greenWrite=mat.alphaWrite=false;
         mat.depthBias=2;mat.depthFunc=source.depthFunc;
         mat.setParameter('uNear',source.getParameter('uNear').data);
@@ -425,9 +453,12 @@ export async function comparePass(p: Player, scene: string, options: string) {
           'world',
           'scenery',
           'depth',
+          'canopy',
           'beam',
           'ceiling',
+          'fullPlanes',
           'hands',
+          'partners',
           'shell',
           'structure',
           'pave',

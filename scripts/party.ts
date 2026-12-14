@@ -181,6 +181,7 @@ export async function party(
   hardware: boolean,
   profile = false,
   compare = '',
+  isolate = false,
 ) {
   const full = stage === 'capacity';
   const size = full ? MAX_PLAYERS : 4;
@@ -197,7 +198,8 @@ export async function party(
     return enhanced ? 'realistic' : 'classic';
   });
   const timing = stage === 'performance' || stage === 'stress' || stage === 'skirmish';
-  if (compare)
+  assert(!(compare && isolate), 'Use separate runs for --pair-cost and --isolate');
+  if (compare || isolate)
     assert(
       timing && stage !== 'stress' && modes[1] === 'realistic' && !profile,
       'Use a single measured Realism view for squad comparisons',
@@ -260,7 +262,9 @@ export async function party(
         'join order',
       );
     if (timing)
-      await (await import('./squad-benchmark')).measureSquad(group, stage, profile, compare);
+      await (
+        await import('./squad-benchmark')
+      ).measureSquad(group, stage, profile, compare, isolate);
     else if (stage === 'checkpoint') await (await import('./crossing')).checkpoint(group);
     else if (stage === 'casualty') await casualty(group);
     else if (stage === 'campaign')
