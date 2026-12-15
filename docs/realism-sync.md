@@ -82,6 +82,8 @@ npm run review:collect -- check
 npm run build
 ```
 
+For the longer release check, run `npm run check:cull -- -1 300 --classic` followed by `npm run check:cull -- -1 300`. The first argument selects all campaign maps. The second doubles the viewpoint count per map from 150 to 300. This deterministic test can revisit earlier viewpoints. Report the totals separately. If glslangValidator is available on PATH, `npm run check:horde` compiles and links both sets of GLSL programs. Confirm the shader counts in the log.
+
 Use `CULL_JOBS=1 npm run bake:cull -- 0 --both` to limit worker memory and select Chapter 1. Each renderer has its own bounds and visibility tables. A stale hash makes the client compute visibility live. Investigate that fallback even when the image looks correct. Check the production build for mode-specific modules, the mesh worker and GL resource lifetimes. Never commit raw review captures or generated binary assets.
 
 When optimising a procedural generator without a visual change, first save the actual vertex and index bytes as digests with `npm run check:stock -- --record=prior`. On the edited tree run `npm run check:stock -- --record=candidate --compare=prior`. The capture covers both levels of each instanced model on every chapter and in the Testing Room. A bounds check alone cannot detect a change in a normal, UV or colour. Continue with fixed-pose comparisons of the finished frames.
@@ -204,18 +206,28 @@ Run `npm run check:reflections` for all step pairs. Use a fixed camera to compar
 
 Use the same production setup as the team suite. Close any other test browsers and let builds, bakes and other GPU work finish first. Give each set a fresh label. Check the true rendering device, recorded attachments, visible counts and incoming snapshots before interpreting FPS.
 
+The first block repeats the eleven final series in the [M1 measurements](realism-measurements.md) under new labels. Run them sequentially. The first command measures a single client, a squad with one renderer and the separate four-renderer stress cases. Use `--cases=ch4` when comparing only reflections. The 810p commands omit `--1080p`.
+
 ```sh
-npm run review:performance -- native --1080p --query=ssr=off --cases=wave,maps,close,party,skirmish --runs=3 --monitor
-npm run review:performance -- reflected --1080p --query=ssr=high --cases=wave,maps,close,party,skirmish --runs=3 --monitor
-npm run review:performance -- twelve --1080p '--query=ssr=custom&march=12&refine=4' --cases=ch1 --runs=3
-npm run review:realism -- diner --release --width=1920 --height=1080 --dpr=1 --bench=0 --explore --hold=indoor --memory --pair-cost=ssrOriginal,ssrHigh,ssrOff,ssrLow,ssrMedium,ssrUltra,ssrCustom
+npm run review:performance -- native --1080p --runs=3 --cases=wave,maps,close,party,skirmish,stress,joint --monitor --query=ssr=off
+npm run review:performance -- reflected --1080p --runs=3 --cases=wave,ch1,ch4,close,party,skirmish --monitor --query=ssr=high
+npm run review:performance -- reflected-low --1080p --runs=3 --cases=ch4 --monitor --query=ssr=low
+npm run review:performance -- reflected-medium --1080p --runs=3 --cases=ch4 --monitor --query=ssr=medium
+npm run review:performance -- reflected-ultra --1080p --runs=3 --cases=ch4 --monitor --query=ssr=ultra
+npm run review:performance -- twelve --1080p --runs=3 --cases=ch4 --monitor '--query=ssr=custom&march=12&refine=4'
+npm run review:performance -- paced --1080p --runs=3 --cases=wave,maps,close,party,skirmish --monitor --query=ssr=off --adaptive
+npm run review:performance -- classic-native --1080p --runs=3 --cases=wave,maps,close,party,skirmish --monitor --classic
+npm run review:performance -- landing --runs=3 --cases=wave,maps,close,party,skirmish --monitor --query=ssr=high
+npm run review:performance -- endurance --1080p --runs=3 --cases=endurance,close --monitor --query=ssr=off --seconds=180
+npm run review:performance -- classic-810 --runs=3 --cases=wave,maps,close --monitor --classic
+npm run review:frames -- native reflected reflected-low reflected-medium reflected-ultra twelve paced classic-native landing endurance classic-810
+```
+
+Collect diagnostic timings and images separately. The indoor reflection comparison below uses the Chapter 4 camera and order of passes used by the settings suite.
+
+```sh
+npm run review:realism -- cabin-ssr --bench=3 --explore --hold=indoor --release --width=1920 --height=1080 --dpr=1 --memory --query=ssr=high --pair-cost=ssrOff,ssrLow,ssrMedium,ssrHigh,ssrUltra,ssrCustom,ssrOriginal
 npm run review:realism -- reflected-controls --release --reflections --lang=zh-hant --width=1440 --height=810 --dpr=1
-npm run review:performance -- landing --cases=wave,maps,close,party,skirmish,stress --runs=3
-npm run review:performance -- paced --adaptive --cases=wave,maps,close,party,skirmish --runs=3
-npm run review:performance -- sharp --classic --cases=wave,maps --runs=3
-npm run review:performance -- concurrent --cases=joint --runs=3 --monitor
-npm run review:performance -- endurance --1080p --query=ssr=off --cases=laps,close,endurance --seconds=180 --runs=3 --monitor
-npm run review:frames -- landing paced sharp endurance
 npm run review:realism -- cost --bench=5 --release --memory --width=1440 --costs
 npm run review:realism -- play --bench=5 --release --memory --width=1440 --play-costs
 npm run review:realism -- hud --status --lang=en --release --width=1440 --height=810 --dpr=1
@@ -253,7 +265,7 @@ npm run review:realism -- tiles --bench=3 --explore --hold=indoor --pair-cost=fu
 - `review:frames` checks each sample against its accepted trial, release fingerprint, CPU, renderer, room updates, observed world sizes and ordered microsecond trace. It recalculates the interval percentiles and 1% low (reciprocal of the mean of the slowest 1% of frames). The resulting `frames.json` in each run directory lists frame shares at each effective resolution. Each trace also reports its slowest continuous one-second window to expose short drops. Sustained figures concatenate measured legs within the same browser and compare the first and last third of frames. Setup, checkpoint resets and screenshots fall outside those intervals. `--legacy` accepts older summaries without ordered intervals and flags the missing traces.
 - `--monitor` records host CPU, memory and, on macOS, aggregate GPU utilisation, pressure and thermal status every five seconds for sustained runs. It adds sampling overhead. Allow the machine to return to idle between multi-client and single-client measurements.
 
-After collecting the other review groups, add selected measurements to the offline viewer with `npm run review:book -- --zip --trials=landing,paced,sharp,endurance`. Each label needs a successful `review:frames` result. The archive includes the raw browser statistics and run settings, separates single and concurrent rendering loads by case and shows the range of observed world sizes. Sustained rows span timed segments only. Scripted resets are excluded.
+After collecting the other review groups, add selected measurements to the offline viewer with `npm run review:book -- --zip --trials=native,reflected,paced,classic-native,landing,endurance`. Each label needs a successful `review:frames` result. The archive includes the raw browser statistics and run settings, separates single and concurrent rendering loads by case and shows the range of observed world sizes. Sustained rows span timed segments only. Scripted resets are excluded.
 
 For a repeatable comparison, save a copy of a clean `dist` as `docs/reviews/realism/releases/<label>`. Pass `--bundle=<label>` to either production command to retest it with the current driver and local server. Use this only with protocol-compatible releases. The manifest records the hash of the selected entry page and the review driver commit. The server still serves the current rules. Use `npm run review:compare -- <earlier> <later> --same` for two stable `--repeat` level captures from one mode. It checks every pose in the later set against its matching baseline, including the file digests, approach and changed pixels. Use `--select=ch1-0,ch5a-15,ch5b-17` to save a subset of a sweep. The driver visits preceding cameras in each selected chapter. The order matters because an object stays at its current level of detail within a narrow transition band. Jumping directly to a pose can produce a false visual regression.
 

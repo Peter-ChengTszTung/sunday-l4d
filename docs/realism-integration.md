@@ -24,8 +24,9 @@ The local `graphics` history includes `peter/main`. The tracking branch remains 
 | Client with regenerated visibility tables             | `53a905986e432f3fc2557f3affa3da71a947da52` |
 | Final review tooling                                  | `997ea8a15c8c19dc890dd55e7e2256bf001e6336` |
 | Review checkpoint before the archive comparison       | `896ce1e2f24818ab559cb6ecc08e748dfffa82ad` |
+| Final benchmark results                               | `70864ec59e9c64483d8e248bd30a68ff4a8a2104` |
 
-The original worktree was clean. The original tip remains available at `backup/realism-pre-sync-20261214` and in a verified, self-contained local bundle at `docs/reviews/sync/backup/realism-0aeb7bd.bundle`. The replay kept empty commits and disabled automatic branch updates. The 223 original graphics commits and two local integration commits account for the 225 commits from upstream to the end of replay. Further work is committed separately on the same branch.
+The last game code is at `53a9059`. Commits after it cover review tooling and documentation. The original worktree was clean. The original tip remains available at `backup/realism-pre-sync-20261214` and in a verified, self-contained local bundle at `docs/reviews/sync/backup/realism-0aeb7bd.bundle`. The replay kept empty commits and disabled automatic branch updates. The 223 original graphics commits and two local integration commits account for the 225 commits from upstream to the end of replay. Further work is committed separately on the same branch.
 
 ## Changes that affected both views
 
@@ -101,6 +102,24 @@ The separate baked visibility tests cast [43,604,159 Classic rays](reviews/reali
 | -------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | Festival fountain    | [Old water jets](reviews/realism/city-old-realism/fest.png)  | [Open water and streams](reviews/realism/city-realism/fest.png)               | [Original tiered fountain](reviews/realism/city-classic/fest.png) |
 | Mall vending machine | [Flat cabinet](reviews/realism/city-old-realism/vendor1.png) | [Stocked shelves and payment panel](reviews/realism/city-realism/vendor1.png) | [Original cabinet](reviews/realism/city-classic/vendor1.png)      |
+
+### Expanded visibility check
+
+A second check used the committed visibility tables with 300 viewpoints per map in each presentation. Both passed, with zero incorrectly hidden surfaces in 262,828,732 ray tests. The sampler includes positions near stairs, ladders and drops, during jumps and at downed eye height. The seed is deterministic, so these counts can overlap the first pass. The Realism run also verified the opaque backing of decorative doors with 2,052 additional probes. These tests complement the gameplay line-of-sight and collision checks.
+
+| Chapter        | Classic rays | Realism rays | Incorrectly hidden in either view |
+| -------------- | -----------: | -----------: | --------------------------------: |
+| 1              |   13,387,778 |   18,539,882 |                                 0 |
+| 2              |   17,054,168 |   32,909,228 |                                 0 |
+| 3              |   10,200,428 |   13,298,287 |                                 0 |
+| 4              |    9,683,328 |   36,955,215 |                                 0 |
+| 5A             |    4,925,752 |   11,643,371 |                                 0 |
+| 5B             |    7,000,068 |   22,961,738 |                                 0 |
+| 6A             |   10,863,710 |   21,189,093 |                                 0 |
+| 6B             |   13,400,878 |   18,815,808 |                                 0 |
+| All eight maps |   86,516,110 |  176,312,622 |                                 0 |
+
+The additional logs are local to `docs/reviews/realism/extended-visibility/`. See [regeneration and checks](realism-sync.md#regeneration-and-checks) for the exact commands.
 
 ## Browser evidence during integration
 
@@ -281,7 +300,7 @@ Each row combines three independent launches of the same production release. Eac
 | Four players, replenished group of 20 | 36.07 |  26.41 |   27.6 |   31.2 |   33.2 |   4.63 |      185.4 | 7 of 19,471 |
 | 96 infected at close range            | 36.00 |  28.91 |   27.8 |   31.7 |   33.1 |   4.37 |       67.5 | 1 of 19,311 |
 
-The skirmish ran continuously with four clients firing and reloading. The driver replenished reserves and opponents. The first and last minute measured 36.61 and 35.62 FPS. During the [third fight](reviews/realism/final-steady-endurance-3/benchmark.json), the seventh window contained both a 134 ms interval and a 185.4 ms interval. The shorter one included 35.7 ms of update work. The trace does not establish the cause of the entire pause. The close-range test reformed the wave between fifteen 12-second legs. Its timings exclude setup. Both tests exclude the initial arrival.
+The skirmish ran continuously with four clients firing and reloading. The driver replenished reserves and opponents. The first and last minute measured 36.61 and 35.62 FPS. During the third fight (`final-steady-endurance-3`), the seventh window contained both a 134 ms interval and a 185.4 ms interval. The shorter one included 35.7 ms of update work. The trace does not establish the cause of the entire pause. The close-range test reformed the wave between fifteen 12-second legs. Its timings exclude setup. Both tests exclude the initial arrival.
 
 In each squad run the estimated GPU allocation stayed level at 431, 433 or 435 MiB. Sampled heap use was 65–113 MiB and backing storage 248–256 MiB. In close combat estimated graphics usage spanned 422–444 MiB. No forced collections ran in the timed windows. All 216 in-window host readings showed 99–100% GPU activity and a nominal thermal state. This is a short stability test. It does not rule out leaks or throttling over a full evening of play.
 
@@ -289,7 +308,7 @@ In each squad run the estimated GPU allocation stayed level at 431, 433 or 435 M
 
 The primary comparison is the production browser game at **1920 × 1080, Sharp, 4× MSAA, fixed resolution, SSR Off**. Realism keeps the original authored geometry, material detail, draw distances, lights, shadows, fog, ambient occlusion and bloom. High SSR and the 1440 × 810 history have separate results. A native target counts only if every measured world frame has that size. World pixels in adaptive trials can differ from the display and foreground.
 
-The [trial inventory](realism-measurements.md#trial-inventory) covers 22 series and 438 accepted launches. Eleven series use the final client across 216 launches, 687 sampling windows and 153,127 checked intervals. All final measurements use the release hash above. The two earliest 810p controls retained summary distributions only.
+The [trial inventory](realism-measurements.md#trial-inventory) covers 22 series and 438 accepted launches. Eleven series use the final client across 216 launches, 687 sampling windows and 153,127 checked intervals. All final measurements use the release hash above. Recomputing the eleven final series and the four pre-rebase comparisons from 288 isolated launch records reproduced their JSON summaries, CSV tables and ordered frame statistics byte for byte. The two earliest 810p controls retained summary distributions only.
 
 Runs used Chromium WebGL2 through ANGLE Metal on the 16 GB Apple M1. Unless labelled otherwise, each figure is the median of three independent browser runs after warm-up. Each trial's FPS is frames divided by wall time. Interval p50, p95 and p99 are in milliseconds. The 1% low is the reciprocal of the mean duration of the slowest 1% of frames. CPU measures PlayCanvas update and render submission. Heap, backing stores and estimated graphics allocations can overlap on unified memory. They are not additive.
 
