@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx scripts/smoke.ts && tsx scripts/check-bosses.ts && tsx scripts/check-ch5.ts && tsx scripts/check-ch6.ts",
     "test:scenarios": "tsx scripts/scenarios.ts",
+    "sim:difficulty": "tsx scripts/difficulty-sim.ts",
     "check:bosses": "tsx scripts/check-bosses.ts",
     "check:ch5": "tsx scripts/check-ch5.ts",
     "check:ch6": "tsx scripts/check-ch6.ts",
