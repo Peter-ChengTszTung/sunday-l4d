@@ -1,0 +1,574 @@
+/* The chapter is the background. Fade only the active text and control
+   areas so the sightline between the courier and the walkers stays clear. */
+#lobby {
+  --edge: max(3rem, min(5.486vw, 14vh));
+  --column: clamp(22.63rem, 28vw, 33rem);
+  --pad: max(1.55rem, 4.28vh);
+  --field: clamp(44px, 6.2vh, 64px);
+  isolation: isolate;
+}
+#lobby::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      180deg,
+      rgb(6 12 13 / 0.876),
+      transparent 20%,
+      transparent 55%,
+      rgb(4 8 9 / 0.89)
+    ),
+    linear-gradient(
+      90deg,
+      rgba(7, 13, 14, 0.985) 0%,
+      rgba(7, 12, 13, 0.93) calc(var(--edge) + var(--column) * 0.476),
+      rgba(7, 12, 13, 0.66) calc(var(--edge) + var(--column) * 0.956),
+      rgba(7, 12, 13, 0.081) calc(var(--edge) + var(--column) * 1.43),
+      transparent 85%
+    ),
+    radial-gradient(ellipse at 67% 45%, transparent 42%, rgba(5, 9, 11, 0.7));
+}
+.home {
+  display: grid;
+  min-height: 100%;
+  grid-template-columns: var(--column) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas: 'left commands' 'left chapter';
+  column-gap: 2rem;
+  padding: max(var(--pad), var(--safe-top)) max(var(--edge), var(--safe-right))
+    max(var(--pad), var(--safe-bottom)) max(var(--edge), var(--safe-left));
+}
+.station {
+  grid-area: left;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  margin: auto 0;
+  padding-block: 1.1vh;
+  gap: 0;
+}
+.wordmark {
+  width: 100%;
+  position: relative;
+  margin: 0 0 clamp(1.47rem, 5.11vh, 4.5rem);
+}
+.wordmark canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.brand-local {
+  position: absolute;
+  top: 0;
+  right: 0;
+  background: var(--ink);
+  color: var(--gold);
+  font-size: 0.534em;
+  font-weight: 800;
+  line-height: 1.5;
+  padding-left: 0.957em;
+  letter-spacing: 0.2em;
+}
+.commands {
+  grid-area: commands;
+  align-self: start;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: clamp(0.65rem, 1.84vw, 2.38rem);
+  margin: 0 -0.52em 0 0;
+  white-space: nowrap;
+  text-shadow: 0 1px 8px #000;
+}
+.commands .tool {
+  text-shadow: 0 1px 8px #000;
+}
+.language {
+  position: relative;
+  gap: 0.437em;
+}
+.language:has(:focus-visible) {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+.language select {
+  appearance: none;
+  text-transform: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  text-shadow: inherit;
+  outline: none;
+}
+.language select:focus-visible {
+  outline: none;
+}
+.language .mark:last-child {
+  width: 0.967em;
+}
+.language::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: -1.062vw;
+  height: 0.999em;
+  width: 1px;
+  background: var(--line);
+}
+#lobby #create {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(1rem, 3.17vh, 2rem);
+}
+.row {
+  display: flex;
+  position: relative;
+  align-items: center;
+  min-height: var(--field);
+  border-bottom: 1px solid var(--line);
+  padding: 0 0.37em;
+  gap: 0.742em;
+  font-weight: 600;
+  color: var(--paper);
+  cursor: pointer;
+}
+.row .mark {
+  color: #c7cec9;
+}
+.row .mark:nth-last-child(2) {
+  width: 1em;
+  color: var(--gold);
+}
+.row > span:first-of-type {
+  color: var(--quiet);
+  white-space: nowrap;
+  font-size: 0.872em;
+  text-transform: uppercase;
+  letter-spacing: 0.082em;
+}
+.row-name {
+  cursor: text;
+  border-top: 1px solid var(--line);
+}
+.row #name {
+  margin-left: auto;
+  width: 65%;
+  height: calc(var(--field) - 2px);
+  padding: 0;
+  font-size: max(1em, 16px);
+  text-align: end;
+  font-weight: 600;
+  outline: none;
+}
+#name::placeholder {
+  color: var(--quiet);
+  opacity: 1;
+  font-weight: 500;
+}
+.row select,
+.map-title select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
+  font-size: 16px;
+}
+.row .option {
+  text-align: end;
+  font-weight: 600;
+  white-space: nowrap;
+  min-width: 0;
+  margin-left: auto;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.privacy small {
+  margin-left: auto;
+  color: var(--quiet);
+  font-weight: 500;
+  font-size: 0.878em;
+}
+.row:is(:hover, :focus-within),
+.row:is(:hover, :focus-within) :is(.mark, span) {
+  color: var(--gold);
+}
+.row:is(:hover, :focus-within) {
+  background: rgb(207 217 198 / 0.057);
+}
+.row:focus-within,
+.map-title:has(:focus-visible) {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+#play {
+  height: max(50px, 7.248vh);
+  max-height: 80px;
+  justify-content: space-between;
+  flex-direction: row-reverse;
+  padding-inline: 1.21em;
+}
+#play .mark {
+  width: 1.57em;
+  height: 1.57em;
+  stroke-width: 2;
+}
+.online {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: clamp(0.66rem, 1.442vh, 1.12rem);
+  gap: clamp(0.68rem, 0.847vw, 1.16rem);
+}
+.online :is(.tool, .btn) {
+  background: rgb(12 17 18 / 0.716);
+  border: 1px solid rgb(217 226 213 / 0.4);
+  min-height: var(--field);
+  gap: 0.49em;
+  padding-inline: 0.49em;
+  white-space: nowrap;
+}
+.online .mark {
+  color: var(--gold);
+}
+.online :is(.tool, .btn):is(:hover, :focus-visible):not(:disabled) {
+  background: #31352e;
+  color: #fff;
+  border-color: var(--gold);
+}
+#roomcount:not(:empty) {
+  font-size: 0.97em;
+  font-family: var(--number);
+  color: var(--gold);
+}
+#roomcount:empty {
+  display: none;
+}
+.practice {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: clamp(0.57em, 1.684vh, 1.934em);
+  gap: 0.33em;
+}
+.practice .btn {
+  color: var(--quiet);
+  font-size: 0.79rem;
+  border: none;
+  background: none;
+  padding-inline: 0.21em;
+}
+.practice .btn:hover,
+.practice .btn:focus-visible {
+  background: transparent;
+  color: var(--gold);
+}
+.practice .btn .mark {
+  width: 1.382em;
+  height: 1.382em;
+}
+#invite {
+  padding: 0.567em 0.67em 0.567em 1em;
+  margin-bottom: 1.13em;
+  background: rgb(4 12 13 / 0.79);
+  border-inline-start: 3px solid var(--gold);
+  color: var(--paper);
+  display: flex;
+  gap: 0.66em;
+  align-items: center;
+}
+/* Reserve room for the room error on shallow desktop windows. */
+@media (min-width: 741px) and (max-height: 716px) {
+  #lobby:has(#invite:not([hidden])) {
+    --pad: 0.92rem;
+  }
+  .station:has(#invite:not([hidden])) {
+    padding-block: 0;
+  }
+  .station:has(#invite:not([hidden])) .wordmark {
+    margin-bottom: 1.02rem;
+    width: min(100%, 46vh);
+  }
+  .station:has(#invite:not([hidden])) #invite {
+    margin-bottom: 0.77em;
+    padding-block: 0.355em;
+  }
+  .station:has(#invite:not([hidden])) #lobbymsg {
+    margin-top: 0.31em;
+  }
+}
+#invitecode {
+  color: var(--gold);
+  letter-spacing: 0.049em;
+}
+#joininvite {
+  margin-left: auto;
+  min-height: 2.34em;
+}
+#lobbymsg,
+.problem {
+  color: #ffaf98;
+  margin-top: 0.873em;
+  line-height: 1.45;
+}
+#lobbymsg:empty,
+.problem:empty {
+  display: none;
+}
+.destination {
+  grid-area: chapter;
+  justify-self: end;
+  align-self: end;
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  column-gap: 0.62em;
+  row-gap: 1.1em;
+  min-width: min(100%, 25.1rem);
+  max-width: 100%;
+  padding-block: 1.3em;
+  color: #fff;
+  text-shadow:
+    0 2px 8px #000,
+    0 0 22px #000;
+}
+.map-title {
+  position: relative;
+  display: block;
+  min-width: 0;
+  cursor: pointer;
+  padding-right: 1.23rem;
+}
+.eyebrow {
+  font: 600 0.846em/1.3 var(--number);
+  color: var(--gold);
+  letter-spacing: 0.079em;
+  text-transform: uppercase;
+  white-space: pre-wrap;
+}
+.chapter-title {
+  margin: 0.17em 0 0.18em;
+  display: flex;
+  align-items: center;
+  gap: 0.338em;
+  font-weight: 700;
+  font-size: clamp(1.95rem, 2.84vw, 3.26rem);
+  line-height: 1.09;
+  letter-spacing: -0.042em;
+}
+:lang(zh-Hant) .chapter-title {
+  letter-spacing: 0.06em;
+}
+.chapter-title .mark {
+  color: var(--gold);
+  width: 0.473em;
+  height: 0.473em;
+  stroke-width: 2.2;
+}
+.map-title:is(:hover, :focus-within) .chapter-title {
+  color: var(--gold);
+}
+.location {
+  color: #e4eaea;
+  font-size: 0.992rem;
+  line-height: 1.17;
+}
+.destination .symbol {
+  margin-top: 1rem;
+}
+.locator {
+  display: flex;
+  gap: 4px;
+  grid-row: 2;
+  grid-column: 1/-1;
+}
+.locator i {
+  height: 3px;
+  background-color: rgb(236 238 231 / 0.3);
+  flex: 1;
+}
+.locator .split {
+  margin-inline-start: 7px;
+}
+.locator .here {
+  background: var(--gold);
+}
+.high-contrast :is(.destination, .commands, .station) {
+  background-color: var(--back);
+  box-shadow: 0 0 0 9px var(--back);
+}
+
+@media (max-width: 1060px) {
+  #lobby {
+    --edge: max(2rem, 4vw);
+  }
+  .commands {
+    gap: 1.1em;
+  }
+  .commands .tool:not(.language) span {
+    display: none;
+  }
+  .commands .tool:not(.language) .mark {
+    width: 1.569rem;
+    height: 1.569rem;
+  }
+  .destination {
+    min-width: min(100%, 22.5rem);
+  }
+  .chapter-title {
+    font-size: 1.827rem;
+  }
+}
+@media (max-width: 740px) and (orientation: portrait), (max-width: 590px) {
+  #lobby {
+    --edge: max(1.45rem, 5.2vw);
+    --pad: 1rem;
+  }
+  #lobby::before {
+    background:
+      linear-gradient(
+        180deg,
+        rgba(5, 9, 10, 0.73),
+        rgba(5, 8, 9, 0.078) 23%,
+        rgba(7, 13, 14, 0.924) 44%,
+        #0b1011 100%
+      ),
+      linear-gradient(90deg, #090e0f, transparent 79%);
+  }
+  .home {
+    max-width: 32.62rem;
+    margin-inline: auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .station {
+    display: contents;
+  }
+  .commands {
+    order: -4;
+    align-self: end;
+    margin: 0 -0.42em 1.2em 0;
+  }
+  .wordmark {
+    order: -3;
+    width: min(66%, 17rem);
+    margin-bottom: clamp(3.76rem, 12.54vh, 8rem);
+  }
+  .destination {
+    order: -2;
+    width: 100%;
+    padding-block: 0.782rem 1.34rem;
+    row-gap: 0.876em;
+  }
+  .row-name {
+    border-top: none;
+  }
+  .online :is(.tool, .btn) {
+    font-size: 0.838rem;
+    gap: 0.42em;
+  }
+  .practice .btn {
+    font-size: 0.73rem;
+  }
+  .brand-local {
+    font-size: 0.43em;
+  }
+  .chapter-title {
+    font-size: 1.772rem;
+  }
+  .map-title {
+    padding-right: 0;
+  }
+  .eyebrow {
+    font-size: 0.776rem;
+  }
+  .row {
+    gap: 0.67em;
+  }
+  .privacy small {
+    font-size: 0.76em;
+  }
+}
+@media (max-width: 370px) {
+  .practice .btn {
+    font-size: 0.67rem;
+  }
+  .online :is(.tool, .btn) {
+    font-size: 0.807rem;
+  }
+  #browse:has(#roomcount:not(:empty)) .mark {
+    display: none;
+  }
+  .privacy small {
+    display: none;
+  }
+}
+@media (max-height: 570px) and (min-width: 591px) {
+  #lobby {
+    --edge: 2.4rem;
+    --field: 40px;
+    --pad: 7px;
+    --column: clamp(291px, 38vw, 359px);
+  }
+  .station {
+    padding-block: 0;
+  }
+  .wordmark {
+    width: 59%;
+    margin-bottom: 0.72em;
+  }
+  .wordmark .brand-local {
+    font-size: 0.314em;
+  }
+  #lobby #create {
+    gap: 0.67rem;
+  }
+  .row {
+    font-size: 14px;
+  }
+  .row #name {
+    font-size: 16px;
+  }
+  #play {
+    height: 44px;
+    font-size: 0.956rem;
+  }
+  .online {
+    margin-top: 7px;
+  }
+  .online :is(.btn, .tool) {
+    font-size: 0.82rem;
+  }
+  .practice {
+    margin-top: 1px;
+  }
+  .practice .btn {
+    font-size: 0.7rem;
+    min-height: 38px;
+  }
+  .commands {
+    margin-block-start: -0.21rem;
+  }
+  .destination {
+    padding-bottom: 1em;
+    min-width: min(100%, 21rem);
+  }
+  .chapter-title {
+    font-size: 1.66rem;
+  }
+  .eyebrow {
+    font-size: 0.776rem;
+  }
+  .location {
+    font-size: 0.9rem;
+  }
+  .map-title {
+    padding-right: 0.15rem;
+  }
+  .home {
+    column-gap: 1.37em;
+  }
+}

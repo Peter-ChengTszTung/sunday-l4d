@@ -6,18 +6,21 @@ code wins. Fix the doc.
 
 ## Reference (kept current)
 
-| Doc                                                                                    | What it covers                                                                                    |
-| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| [builders.md](builders.md)                                                             | Composable map/prop/building/road/dressing builders, their checks, the straight-road budget       |
-| [map-defects.md](map-defects.md)                                                       | The postcard bar and every defect class a map review files, with severity and lessons             |
-| [storeys.md](storeys.md)                                                               | Multi-storey grid, stairs, ramps, ladders, the `Level` node API                                   |
-| [boss-contract.md](boss-contract.md)                                                   | Signature bosses and module specials: `BossDef`, `BossHost`, `BPART`, `BFX`, `aux`, adding a boss |
-| [ch5-contract.md](ch5-contract.md)                                                     | Chapter 5 systems: `escort`/`carry`/`split`, Under-Bed, Snorer, Hardhat, Stargazer, two-part maps |
-| [ch6-contract.md](ch6-contract.md)                                                     | Chapter 6 systems and look: `quiet`/`ride`, Tooth Fairy, Floatie, Counting Sheep, atmosphere      |
-| [ch6a-floorplan.html](ch6a-floorplan.html), [ch6b-floorplan.html](ch6b-floorplan.html) | Interactive floorplans of ch6 (checked against the chapter files at 86d7681)                      |
-| [testing-room.md](testing-room.md)                                                     | Testing Room bays, the command layer, writing scenarios                                           |
-| [wayfinding-and-story-props.md](wayfinding-and-story-props.md)                         | Way signs, trails, story-prop rules, plus each chapter's outstanding prop work                    |
-| [traps-and-bursts.html](traps-and-bursts.html)                                         | Booby traps (alarm cars, nightlights, security alarm) and burst rooms, with what's left undone    |
+| Doc                                                                                    | What it covers                                                                                     |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| [realism-sync.md](realism-sync.md)                                                     | Unified client, renderer boundaries, procedural assets, cross-mode checks and upstream integration |
+| [realism.md](realism.md)                                                               | Playing together, settings, asset entry points and historical M3 Pro measurements                  |
+| [realism-integration.md](realism-integration.md)                                       | Local integration report, remaining limitations and M1 benchmarks                                  |
+| [builders.md](builders.md)                                                             | Composable map/prop/building/road/dressing builders, their checks, the straight-road budget        |
+| [map-defects.md](map-defects.md)                                                       | The postcard bar and every defect class a map review files, with severity and lessons              |
+| [storeys.md](storeys.md)                                                               | Multi-storey grid, stairs, ramps, ladders, the `Level` node API                                    |
+| [boss-contract.md](boss-contract.md)                                                   | Signature bosses and module specials: `BossDef`, `BossHost`, `BPART`, `BFX`, `aux`, adding a boss  |
+| [ch5-contract.md](ch5-contract.md)                                                     | Chapter 5 systems: `escort`/`carry`/`split`, Under-Bed, Snorer, Hardhat, Stargazer, two-part maps  |
+| [ch6-contract.md](ch6-contract.md)                                                     | Chapter 6 systems and look: `quiet`/`ride`, Tooth Fairy, Floatie, Counting Sheep, atmosphere       |
+| [ch6a-floorplan.html](ch6a-floorplan.html), [ch6b-floorplan.html](ch6b-floorplan.html) | Interactive floorplans of ch6 (checked against the chapter files at 86d7681)                       |
+| [testing-room.md](testing-room.md)                                                     | Testing Room bays, the command layer, writing scenarios                                            |
+| [wayfinding-and-story-props.md](wayfinding-and-story-props.md)                         | Way signs, trails, story-prop rules, plus each chapter's outstanding prop work                     |
+| [traps-and-bursts.html](traps-and-bursts.html)                                         | Booby traps (alarm cars, nightlights, security alarm) and burst rooms, with what's left undone     |
 
 ## Story briefs
 

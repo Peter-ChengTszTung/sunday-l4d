@@ -1,0 +1,132 @@
+.gfxbody .display-advanced {
+  grid-column: 1 / -1;
+  min-width: 0;
+  border-block: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+}
+.gfxbody .display-advanced > summary {
+  padding-block: 0.82em;
+  cursor: pointer;
+  font-weight: 700;
+}
+.gfxbody .display-advanced > div {
+  display: grid;
+  gap: 1.05em;
+  padding-block: 0.25em 1.2em;
+}
+.gfxbody .display-row {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.32em 0.7em;
+}
+.gfxbody .display-row label {
+  margin: 0;
+  cursor: pointer;
+}
+.gfxbody .display-row small,
+.gfxbody .display-row select,
+.gfxbody .display-row input {
+  grid-column: 1/-1;
+}
+.gfxbody .display-row small {
+  font-size: max(13px, 0.8em);
+  line-height: 1.4;
+  opacity: 0.8;
+}
+.gfxbody .display-range output {
+  min-width: 2.3em;
+  padding-block: 0.08em;
+  text-align: center;
+  border-radius: 0.2em;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold, currentColor);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.gfxbody .display-range input[type='range'] {
+  width: 100%;
+  accent-color: var(--gold, #c15515);
+  min-height: 36px;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.gfxbody .display-range:has(:disabled) {
+  opacity: 0.64;
+}
+.gfxbody .display-advanced :focus-visible {
+  outline: 2px solid var(--gold, currentColor);
+  outline-offset: 2px;
+}
+.gfxbody .display-toggle label {
+  grid-column: 1/-1;
+}
+.gfxbody .display-toggle small {
+  margin-inline-start: 2.1em;
+}
+.gfxbody .display-row > select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+}
+.gfxbody .display-row > select:disabled {
+  opacity: 0.66;
+}
+.gfxbody .display-meter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em 1em;
+  padding: 0.65em 0.8em;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
+}
+.gfxbody .display-meter > div {
+  flex: 1 0 auto;
+  white-space: nowrap;
+}
+.gfxbody .display-meter > div > span {
+  display: block;
+  opacity: 0.82;
+}
+.gfxbody .display-meter > span {
+  flex-basis: 100%;
+}
+.gfxbody .display-meter > span:empty {
+  display: none;
+}
+.gfxbody .display-reset {
+  grid-column: 1/-1;
+  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0.45em 0.65em;
+  background: transparent;
+  cursor: pointer;
+}
+.gfxbody .display-reset:is(:focus-visible, :hover) {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.gfxbody .display-reset:focus-visible {
+  outline: 2px solid var(--gold, currentColor);
+  outline-offset: 2px;
+}
+html[data-presentation='realistic'] .gfxbody .display-meter {
+  color: var(--paper);
+  border-inline-start: 2px solid var(--gold);
+}
+html[data-presentation='realistic'] .gfxbody .display-advanced:not([open]) > summary:after {
+  content: '+';
+}
+html[data-presentation='classic'] .gfxbody .display-reset {
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+}
+html[data-presentation='classic'] .gfxbody .display-advanced > div {
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+}
+html[data-presentation='classic'] .gfxbody .display-meter {
+  border-radius: 0.6em;
+}

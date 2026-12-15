@@ -9,7 +9,7 @@ import { zedHitSpheres } from '../../shared/constants';
 import { bossParts, partWorld } from '../../shared/bosses';
 import { TAU, fwdX, fwdZ } from '../../shared/geom';
 import { DSHAPE } from '../../shared/testcmd';
-import type { Zed } from './remotes';
+import type { Zed } from './presentation';
 
 /** Overlay colours (0xRRGGBB): body sphere, head sphere, boss weak spot. */
 const BODY = 0x40e0ff,

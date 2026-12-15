@@ -11,7 +11,14 @@
       rel="icon"
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧟</text></svg>"
     />
-    <link rel="stylesheet" href="/style.css" />
+    <style>
+      html:not([data-presentation]) {
+        background: #0b0b0e;
+      }
+      html:not([data-presentation]) body {
+        visibility: hidden;
+      }
+    </style>
   </head>
   <body>
     <canvas id="game"></canvas>

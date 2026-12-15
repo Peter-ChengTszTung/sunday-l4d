@@ -182,7 +182,9 @@ for (const bp of BLUEPRINTS.values()) {
         );
       }
       if (bp.faceOpen && minLen > wid && spanZ > spanX + 0.1) {
-        issues.push(`faceOpen blueprint long axis should be local X (got ${spanX.toFixed(2)}x${spanZ.toFixed(2)})`);
+        issues.push(
+          `faceOpen blueprint long axis should be local X (got ${spanX.toFixed(2)}x${spanZ.toFixed(2)})`,
+        );
       }
 
       // Height check vs PROP_TOP

@@ -3,6 +3,9 @@
 // kit inheritance, $slot resolution & contrast, wall height vs minHeight, rule numeric bounds,
 // and cross-references from BUILDING_SKINS, ROOM_KITS, and chapters.
 // Usage: npm run check:dressing
+import { F } from '../shared/level';
+import { supplyRuns } from '../client/src/dressing/refuge';
+import { TILE, STOREY } from '../shared/constants';
 import { CHAPTERS, getLevel } from '../shared/chapters';
 import { BUILDING_SKINS } from '../shared/prefabs';
 import { ROOM_KITS } from '../shared/rooms';
@@ -33,7 +36,14 @@ function hasOutline(p: DressPart): boolean {
   return p.outline !== 'none';
 }
 
-function rotatedHalfY(hx: number, hy: number, hz: number, rx: number, ry: number, rz: number): number {
+function rotatedHalfY(
+  hx: number,
+  hy: number,
+  hz: number,
+  rx: number,
+  ry: number,
+  rz: number,
+): number {
   if (rx === 0 && ry === 0 && rz === 0) return hy;
   const cx = Math.cos(rx),
     sx = Math.sin(rx);
@@ -47,7 +57,14 @@ function rotatedHalfY(hx: number, hy: number, hz: number, rx: number, ry: number
   return Math.abs(m10) * hx + Math.abs(m11) * hy + Math.abs(m12) * hz;
 }
 
-function rotatedHalfZ(hx: number, hy: number, hz: number, rx: number, ry: number, rz: number): number {
+function rotatedHalfZ(
+  hx: number,
+  hy: number,
+  hz: number,
+  rx: number,
+  ry: number,
+  rz: number,
+): number {
   if (rx === 0 && ry === 0 && rz === 0) return hz;
   const cx = Math.cos(rx),
     sx = Math.sin(rx);
@@ -133,6 +150,16 @@ for (const [id] of DRESSING_KITS) {
     issues.push(`kit '${id}' density out of range (${res.density})`);
   }
 
+  const services = res.services;
+  if (services) {
+    if (!services.fittings.length || !services.signs.length)
+      issues.push(id + ' needs mount choices');
+    if (services.density !== undefined && (services.density < 0 || services.density > 1))
+      issues.push(id + ' service density out of range');
+    for (const overrides of services.bays ?? [])
+      for (const key of Object.keys(overrides))
+        if (!Number.isInteger(+key)) issues.push(id + ' invalid service bay ' + key);
+  }
   const usedSlots = new Set<string>();
   const validateItemSlots = (itemName: string, tintable = false) => {
     const it = DRESS_ITEMS.get(itemName);
@@ -141,7 +168,11 @@ for (const [id] of DRESSING_KITS) {
       if (typeof p.color === 'string' && p.color.startsWith('$')) {
         const key = p.color.slice(1);
         usedSlots.add(key);
-        if (!(key in res.slots) && !(it.slots && key in it.slots) && !(tintable && key === 'primary')) {
+        if (
+          !(key in res.slots) &&
+          !(it.slots && key in it.slots) &&
+          !(tintable && key === 'primary')
+        ) {
           issues.push(`kit '${id}' item '${itemName}' has unresolved color slot '${p.color}'`);
         }
       }
@@ -151,7 +182,9 @@ for (const [id] of DRESSING_KITS) {
       const bg = resolveDressColor('$signBg', res.slots, it.slots);
       const st = resolveDressColor('$signStripe', res.slots, it.slots);
       if (bg === st) {
-        issues.push(`kit '${id}' caution_sign has identical signBg and signStripe color (0x${bg.toString(16)})`);
+        issues.push(
+          `kit '${id}' caution_sign has identical signBg and signStripe color (0x${bg.toString(16)})`,
+        );
       }
     }
   };
@@ -233,7 +266,9 @@ for (const [id] of DRESSING_KITS) {
 for (const sk of BUILDING_SKINS) {
   for (const [role, rm] of Object.entries(sk.rooms)) {
     if (rm.dressing && !DRESSING_KITS.has(rm.dressing)) {
-      issues.push(`BuildingSkin '${sk.id}.${role}' references unknown DressingKit '${rm.dressing}'`);
+      issues.push(
+        `BuildingSkin '${sk.id}.${role}' references unknown DressingKit '${rm.dressing}'`,
+      );
     }
   }
 }
@@ -241,8 +276,56 @@ for (const [rid, rk] of ROOM_KITS) {
   if (rk.dressing && !DRESSING_KITS.has(rk.dressing))
     issues.push(`RoomKit '${rid}' references unknown DressingKit '${rk.dressing}'`);
 }
+let runs = 0,
+  stations = 0;
 for (let i = 0; i < CHAPTERS.length; i++) {
   const L = getLevel(i);
+  const d = L.def;
+  const occupied = new Set<number>();
+  const wall = d.floor.map((f, n) => (f === F.NONE && !d.air[n] ? 1 : 0));
+  const shut = wall.map((_, n) => (d.doorCell[n] >= 0 ? 1 : 0));
+  const placed = supplyRuns(d, wall, shut);
+  for (const { items, dx, dz, x, y, z } of placed) {
+    if (!items.length || items.length > 4) issues.push(d.id + ' invalid bedding length');
+    for (const { n, p, yaw, goods } of items) {
+      const u = (p.x - x) * dz - (p.z - z) * dx,
+        v = (p.x - x) * dx + (p.z - z) * dz;
+      if (
+        occupied.has(n) ||
+        p.y !== y ||
+        !Number.isFinite(yaw) ||
+        d.floor[n] !== F.SAFE ||
+        shut[n] ||
+        d.ramp[n] ||
+        d.propCell[n] ||
+        Math.abs(v) > 0.14 ||
+        Math.abs(u) > ((items.length - 1) * TILE) / 2 + 0.01
+      )
+        issues.push(d.id + ' misaligned supply ' + p.id);
+      const rear = n - dx - dz * d.W;
+      if (goods && (!wall[rear] || shut[rear])) issues.push(d.id + ' unsafe backdrop at ' + n);
+      occupied.add(n);
+    }
+  }
+  runs += placed.length;
+  stations += occupied.size;
+  for (const p of d.pickups) {
+    const n =
+      (Math.round(p.y / STOREY) * d.H + Math.floor(p.z / TILE)) * d.W + Math.floor(p.x / TILE);
+    if (
+      p.kind !== 'obj' &&
+      p.kind !== 'item' &&
+      d.floor[n] === F.SAFE &&
+      !shut[n] &&
+      !d.propCell[n] &&
+      !d.ramp[n] &&
+      p.x % TILE === TILE / 2 &&
+      p.z % TILE === TILE / 2 &&
+      !occupied.has(n)
+    )
+      issues.push(d.id + ' missing supply ' + p.id);
+  }
+
   for (const z of L.def.areaOverrides ?? []) {
     if (z.dressing && !DRESSING_KITS.has(z.dressing))
       issues.push(`chapter ${L.def.id} areaStyle references unknown DressingKit '${z.dressing}'`);
@@ -256,5 +339,5 @@ if (issues.length) {
 }
 
 console.log(
-  `OK   check:dressing (${DRESS_ITEMS.size} items, ${DRESSING_KITS.size} kits, 0 issues)`,
+  `OK   check:dressing (${DRESS_ITEMS.size} items, ${DRESSING_KITS.size} kits, ${stations} supplies on ${runs} sheets, 0 issues)`,
 );

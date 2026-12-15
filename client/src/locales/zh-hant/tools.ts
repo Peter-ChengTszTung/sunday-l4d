@@ -2,6 +2,41 @@
 // Keys with a "pose: " / "step: " / "layer: " / "legend: " / "pickup: " prefix are short labels: the
 // prefix only keeps them apart from game strings (the page strips it when showing the English).
 export default {
+  'Campaign encounter': '戰役事件',
+  'Hiding places from Chapter 5': '第五章起的藏身處',
+  'A long inhale pulls one survivor inside.': '深吸一口氣，把一名生還者吸進肚子。',
+  'Help your squadmate escape before the next inhale.': '趁下次吸氣前救出隊友。',
+  'She knots survivors in sheets and puts fallen sleepers back on their feet.':
+    '她會用床單纏住生還者，讓倒下的夢遊者再站起來。',
+  'Keep a path to your teammates so you can pull the sheets off.':
+    '和隊友之間要留條通道，方便幫忙扯開床單。',
+  'The pile splits into two smaller heaps at half health.': '枕頭山剩下一半生命值時，會分成兩堆。',
+  'Leave room to move on both sides.': '兩側都要留空間走位。',
+  'This second heap can split once more.': '中型枕頭山還會再分裂一次。',
+  'Keep track of both halves.': '留意分開後的兩堆枕頭。',
+  'The smallest heap stays in one piece.': '小型枕頭山不會再分裂。',
+  'Check behind the squad for stragglers.': '別忘了看看隊伍後方有沒有漏網的。',
+  'The bell sends a wave across the ground. Every third slam draws a crowd.':
+    '巨鐘砸地時會發出衝擊波，每三次還會引來一群夢遊者。',
+  'Count the slams and keep an escape route open.': '數著鐘聲，隨時留條退路。',
+  'The sleeper blocks Maple Tunnel and rolls in his sleep.':
+    '酣睡的巨人堵住楓糖隧道，還會在睡夢中翻身。',
+  'Watch the bubble swell and stay clear of the roll.': '留意膨脹的鼻涕泡，避開翻身的範圍。',
+  'A pair of slippers under a car or bed can mean trouble for your ankles.':
+    '車底或床底露出一雙拖鞋，當心腳踝被抓住。',
+  'Shove a trapped teammate to free them.': '推一下被抓住的隊友就能救出他。',
+  'A road worker still wearing a helmet.': '還戴著安全帽的道路工人。',
+  'The helmet cancels the headshot bonus.': '安全帽會抵消爆頭加成。',
+  'The flock circles Parade Plaza.': '羊群在遊行廣場繞圈。',
+  'Call out the glowing number. Only that sheep takes full damage.':
+    '喊出發亮的數字。只有那隻羊會受到完整傷害。',
+  'A quick thief grabs a throwable or a small medical item and runs.':
+    '敏捷的小偷會搶走投擲物或小型醫療用品，然後逃跑。',
+  'Keep the thief in sight so the squad can recover the item.':
+    '別讓小偷離開視線，隊友才能把東西拿回來。',
+  'An inflated swim ring sends shoves back your way.': '充飽氣的泳圈會把推力彈回來。',
+  'Leave a gap. The ring bursts with a loud pop.': '保持距離，小心泳圈爆開的巨響。',
+
   'Game Guide': '遊戲圖鑑',
   'drag to turn · wheel to zoom': '拖曳旋轉 · 滾輪縮放',
   Fit: '符合視窗',

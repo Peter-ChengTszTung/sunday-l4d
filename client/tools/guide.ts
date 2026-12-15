@@ -26,16 +26,26 @@ import {
   THROW_MAX,
   THROWABLES,
   headMult,
+  isBoss,
   isCommon,
   meleeDamage,
   type WeaponDef,
 } from '../../shared/constants';
 import { CHAPTERS, chapterNo } from '../../shared/chapters';
-import { app, meshEntity, makeUnlit, toonMat, device } from '../src/gfx';
-import { pickupGeo } from '../src/pickups';
+import {
+  app,
+  meshEntity,
+  makeUnlit,
+  toonMat,
+  device,
+  installLens,
+  Chibi,
+  zombieLook,
+  pickupGeo,
+  worldGun,
+} from './guide-view';
 import { ring, make, toMesh } from '../src/geo';
-import { Chibi, zombieLook, type Pose } from '../src/chibi';
-import { worldGun } from '../src/viewmodel';
+import type { Pose } from '../src/chibi';
 import { t, lang, LANGS, setLang, translatePage, type Lang } from '../src/i18n';
 import {
   PROP_GROUPS,
@@ -70,6 +80,9 @@ interface ZNote {
   poses: Pose[];
 }
 const BASE_POSES: Pose[] = ['idle', 'run', 'attack', 'stagger'];
+function encounter(type: number, does: string, beat: string): ZNote {
+  return { name: ZTYPES[type].name, like: '', lore: '', poses: BASE_POSES, does, beat };
+}
 const ZNOTES: Record<number, ZNote> = {
   [ZT.WALKER]: {
     name: 'Walker',
@@ -167,6 +180,66 @@ const ZNOTES: Record<number, ZNote> = {
     beat: 'Shoot it like a walker. Do not count on a firebomb to hold a doorway against these.',
     lore: 'Fell asleep waiting for the bus in a storm slicker.',
   },
+  [ZT.SNACKER]: encounter(
+    ZT.SNACKER,
+    'A long inhale pulls one survivor inside.',
+    'Help your squadmate escape before the next inhale.',
+  ),
+  [ZT.NURSE]: encounter(
+    ZT.NURSE,
+    'She knots survivors in sheets and puts fallen sleepers back on their feet.',
+    'Keep a path to your teammates so you can pull the sheets off.',
+  ),
+  [ZT.PILLOW_L]: encounter(
+    ZT.PILLOW_L,
+    'The pile splits into two smaller heaps at half health.',
+    'Leave room to move on both sides.',
+  ),
+  [ZT.PILLOW_M]: encounter(
+    ZT.PILLOW_M,
+    'This second heap can split once more.',
+    'Keep track of both halves.',
+  ),
+  [ZT.PILLOW_S]: encounter(
+    ZT.PILLOW_S,
+    'The smallest heap stays in one piece.',
+    'Check behind the squad for stragglers.',
+  ),
+  [ZT.BELL]: encounter(
+    ZT.BELL,
+    'The bell sends a wave across the ground. Every third slam draws a crowd.',
+    'Count the slams and keep an escape route open.',
+  ),
+  [ZT.SNORER]: encounter(
+    ZT.SNORER,
+    'The sleeper blocks Maple Tunnel and rolls in his sleep.',
+    'Watch the bubble swell and stay clear of the roll.',
+  ),
+  [ZT.UNDERBED]: encounter(
+    ZT.UNDERBED,
+    'A pair of slippers under a car or bed can mean trouble for your ankles.',
+    'Shove a trapped teammate to free them.',
+  ),
+  [ZT.HARDHAT]: encounter(
+    ZT.HARDHAT,
+    'A road worker still wearing a helmet.',
+    'The helmet cancels the headshot bonus.',
+  ),
+  [ZT.SHEEP]: encounter(
+    ZT.SHEEP,
+    'The flock circles Parade Plaza.',
+    'Call out the glowing number. Only that sheep takes full damage.',
+  ),
+  [ZT.TOOTH_FAIRY]: encounter(
+    ZT.TOOTH_FAIRY,
+    'A quick thief grabs a throwable or a small medical item and runs.',
+    'Keep the thief in sight so the squad can recover the item.',
+  ),
+  [ZT.FLOATIE]: encounter(
+    ZT.FLOATIE,
+    'An inflated swim ring sends shoves back your way.',
+    'Leave a gap. The ring bursts with a loud pop.',
+  ),
 };
 const WNOTES: Record<string, string> = {
   pistol: 'The starting sidearm. Endless ammo, accurate, slow to kill a crowd.',
@@ -198,6 +271,8 @@ function introText(type: number): string {
     return t('scripted steps; roaming from {pct}% of chapter 1', {
       pct: Math.round(INTRO.brute * 100),
     });
+  if (isBoss(type)) return t('Campaign encounter');
+  if (type === ZT.UNDERBED) return t('Hiding places from Chapter 5');
   const at = INTRO.at[type];
   if (at === undefined) return t('from the start');
   const ch = Math.min(CHAPTERS.length - 1, Math.floor(at)),
@@ -354,6 +429,7 @@ camera.addComponent('camera', {
   clearColor: new pc.Color(0.13, 0.1, 0.2),
 });
 app.root.addChild(camera);
+installLens?.(app, camera);
 // A stage disc so the model has a floor to stand on.
 const stage = meshEntity(
   [
@@ -413,8 +489,7 @@ const items: Item[] = [
     label: ZNOTES[i]?.name ?? T.id,
     z: i,
     note: t('{hp} hp', { hp: T.hp }),
-    group:
-      i === ZT.BRUTE ? 'Boss' : i === ZT.WEEPER ? 'Hazard' : isCommon(i) ? 'Commons' : 'Specials',
+    group: isBoss(i) ? 'Boss' : i === ZT.WEEPER ? 'Hazard' : isCommon(i) ? 'Commons' : 'Specials',
   })),
   ...WEAPONS.map((w, i): Item => ({
     tab: 'weapons',
@@ -492,7 +567,7 @@ let cur: Item =
 let tab: Tab = location.hash === '#maps' ? 'maps' : cur.tab;
 /** The map viewer module, loaded the first time its tab is opened. */
 let maps: Promise<typeof import('./maps')> | null = null;
-let chibi: Chibi | null = null,
+let chibi: InstanceType<typeof Chibi> | null = null,
   pose: Pose = 'idle',
   variant = 0;
 
@@ -507,6 +582,28 @@ function gearMesh(key: string): pc.Mesh {
   return m;
 }
 
+// Detailed props have physical dimensions, from a pill tube to a long
+// handheld prop. Put the mesh centre on the turntable axis and keep its
+// swept radius inside the gap between both panels throughout a revolution.
+function frameGear(node: pc.Entity) {
+  const parts = (node.findComponents('render') as pc.RenderComponent[]).flatMap(
+    (r) => r.meshInstances,
+  );
+  if (!parts.length) return;
+  const bounds = parts[0].aabb.clone();
+  for (let i = 1; i < parts.length; i++) bounds.add(parts[i].aabb);
+  const half = bounds.halfExtents;
+  const w = canvas.clientWidth,
+    h = canvas.clientHeight || 1;
+  const aspect = Math.max(0.32, (w - 230 - Math.min(400, w * 0.33)) / h);
+  const fov = Math.min(1, aspect) * Math.tan((camera.camera!.fov * Math.PI) / 360);
+  const radius = (0.82 * view.dist * fov) / Math.hypot(1, fov);
+  const scale = radius / Math.max(0.01, half.length());
+  const offset = node.getLocalPosition().clone().sub(bounds.center).mulScalar(scale);
+  offset.y += view.y;
+  node.setLocalScale(node.getLocalScale().clone().mulScalar(scale));
+  node.setLocalPosition(offset);
+}
 function showModel(): void {
   for (const c of [...holder.children]) c.destroy();
   chibi = null;
@@ -549,6 +646,7 @@ function showModel(): void {
     holder.addChild(gun);
     view.y = 1.1;
     view.dist = 4.4;
+    if (installLens) frameGear(gun);
   } else {
     // The very model that floats over the pickup in the game (pickups.ts), scaled up.
     const g = new pc.Entity();
@@ -559,6 +657,7 @@ function showModel(): void {
     holder.addChild(g);
     view.y = 1;
     view.dist = 4.4;
+    if (installLens) frameGear(g);
   }
   view.spin = true;
 }
@@ -587,8 +686,8 @@ function zombieInfo(type: number): string {
       return `<tr><td>${esc(t(w.name))}</td><td>${nb}${front}</td><td>${w.melee ? '—' : Math.ceil(T.hp / head)}</td><td>${esc(nb === 1 ? t('one hit') : t('{s} s', { s: num((nb - 1) * w.rate) }))}</td></tr>`;
     })
     .join('');
-  return `<h2>${esc(zname(type))}</h2><div class="sub"><span class="tag">${esc(t(cur.group))}</span>${esc(t('inspired by: {x}', { x: t(n.like) }))}</div>
-    <p>${esc(t(n.does))}</p><p class="how"><b>${esc(t('How to beat it:'))}</b> ${esc(t(n.beat))}</p><p class="lore">${esc(t(n.lore))}</p>
+  return `<h2>${esc(zname(type))}</h2><div class="sub"><span class="tag">${esc(t(cur.group))}</span>${n.like ? esc(t('inspired by: {x}', { x: t(n.like) })) : ''}</div>
+    <p>${esc(t(n.does))}</p><p class="how"><b>${esc(t('How to beat it:'))}</b> ${esc(t(n.beat))}</p><p class="lore">${n.lore ? esc(t(n.lore)) : ''}</p>
     <h3>${esc(t('Stats'))}</h3><div class="stats">
       ${row('Health', type === ZT.BRUTE ? t('{hp} solo', { hp: T.hp }) : String(T.hp))}${row('Speed', t('{v} m/s (you: {you})', { v: T.speed, you: PLAYER.speed }))}
       ${T.dmg ? row('Hit', t('{dmg} dmg every {s} s, reach {r} m', { dmg: T.dmg, s: T.cd, r: T.range })) : ''}${row('Headshot', `×${headMult(type)}`)}

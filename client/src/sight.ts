@@ -21,6 +21,8 @@ export class Sight {
   /** Wall intervals, two numbers each: bottom and top (m). */
   private readonly iv: Float32Array;
 
+  private readonly seams?: Uint8Array;
+
   constructor(L: Level) {
     const def = L.def,
       { W, H, WH, levels } = L;
@@ -43,13 +45,39 @@ export class Sight {
         let j = k + 1;
         while (j < levels && isWall(j * WH + c) && def.wallH[j * WH + c] === 0) j++;
         const top = j < levels ? Math.min(def.wallH[n], j * STOREY) : def.wallH[n];
-        if (top > k * STOREY) iv.push(k === 0 ? -1e6 : k * STOREY, top);
+        // A bevel cuts the stack along a diagonal. Its open half can
+        // reveal a target in the next tile. Only whole square columns
+        // are safe to use as rectangular occluders.
+        let cut = false;
+        if (def.bevel) for (let l = k; l < j; l++) if (def.bevel[l * WH + c]) cut = true;
+        if (!cut && top > k * STOREY) iv.push(k === 0 ? -1e6 : k * STOREY, top);
         k = j;
       }
     }
     at[WH] = iv.length / 2;
     this.at = at;
     this.iv = Float32Array.from(iv);
+
+    // The shared wall plan omits the vertical face between neighbouring
+    // walls that differ by at most 5 cm. An eye can see through such a
+    // step on a graded bank. If this would be the first blocker, keep
+    // drawing the actor. A farther wall may be inside the same bank.
+    let seams: Uint8Array | undefined;
+    for (let c = 0; c < WH; c++) {
+      for (let i = at[c]; i < at[c + 1]; i++) {
+        const h = iv[2 * i + 1];
+        for (let side = 0; side < 4; side++) {
+          if ((side === 0 && c % W === 0) || (side === 1 && c % W === W - 1)) continue;
+          const d = c + (side === 0 ? -1 : side === 1 ? 1 : side === 2 ? -W : W);
+          if (d < 0 || d >= WH) continue;
+          for (let j = at[d]; j < at[d + 1]; j++) {
+            const rise = h - iv[2 * j + 1];
+            if (rise > 0 && rise <= 0.05) (seams ??= new Uint8Array(WH))[c] = 1;
+          }
+        }
+      }
+    }
+    this.seams = seams;
   }
 
   /** Is the straight line from (ax, ay, az) to (bx, by, bz) clear of every wall? */
@@ -79,7 +107,8 @@ export class Sight {
         tz += sz;
         tmz += ddz;
       }
-      if (!(tx === ex && tz === ez) && this.blocks(tx, tz, ax, ay, az, dx, dy, dz)) return false;
+      if (!(tx === ex && tz === ez) && this.blocks(tx, tz, ax, ay, az, dx, dy, dz))
+        return this.seams?.[tz * this.W + tx] === 1;
     }
     return true;
   }

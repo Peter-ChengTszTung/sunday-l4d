@@ -6,19 +6,34 @@
 //   2. the level's own line of sight with every door open (Level.hasLOS): Sight must never block what that lets
 //      through (it only knows walls, which the level's columns hold too): an error otherwise.
 // Prints how much of what is really hidden Sight finds, and what a test costs. Exit code 1 on errors.
-// Usage: npm run check:sight [chapterIndex] [pairs per chapter, default 20000]
+// Usage: npm run check:sight [--classic] [chapterIndex] [pairs per chapter, default 20000]
 await import('./headless');
 // Only now the client modules: gfx.ts starts the engine on import.
-const { getLevel, chapterCount } = await import('../shared/chapters');
+const { getLevel, chapterCount, chapterNo } = await import('../shared/chapters');
 const { TILE, STOREY, PLAYER } = await import('../shared/constants');
-const { buildWorld } = await import('../client/src/world');
-const gfx = await import('../client/src/gfx');
+const classic = process.argv.includes('--classic');
+const argv = process.argv.slice(2).filter((a) => a !== '--classic');
+const { buildWorld } = classic
+  ? await import('../client/src/classic/world')
+  : await import('../client/src/world');
+const gfx = classic ? await import('../client/src/classic/gfx') : await import('../client/src/gfx');
 const pc = await import('playcanvas');
+const { BEVEL } = await import('../shared/level');
 const { Sight } = await import('../client/src/sight');
 import type * as PC from 'playcanvas';
+import { sightMaterials } from './sight-materials';
 
-const only = process.argv[2] !== undefined ? Number(process.argv[2]) : -1,
-  PAIRS = Number(process.argv[3] ?? 20000);
+const only = Number(argv[0] ?? -1),
+  PAIRS = Number(argv[1] ?? 20000);
+if (
+  argv.length > 2 ||
+  !Number.isInteger(only) ||
+  only < -1 ||
+  only >= chapterCount() ||
+  !Number.isInteger(PAIRS) ||
+  PAIRS < 1
+)
+  throw Error('check:sight [--classic] [chapterIndex] [pairs]');
 const HEIGHTS = [PLAYER.eye, PLAYER.eye, 1.6, 0.42, 2.3];
 const ALL_OPEN = 0x7fffffff;
 let seed = 20261202;
@@ -37,8 +52,25 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     root = gfx.app.root.findByName('world') as PC.Entity;
   world.update(0, 0.016, -1, 0, -1);
   const sight = new Sight(L);
+  // Shoot across every cut corner, from one neighbouring tile to the
+  // other. Both endpoints lie outside the bevel tile so this tests an
+  // intermediate blocker, independently of the random actor samples.
+  if (L.def.bevel) {
+    for (let n = 0; n < L.N; n++) {
+      const cut = L.def.bevel[n];
+      if (!cut) continue;
+      const dx = cut === BEVEL.NW || cut === BEVEL.SW ? -1 : 1;
+      const dz = cut === BEVEL.NW || cut === BEVEL.NE ? -1 : 1;
+      const x = (L.nodeX(n) + 0.5) * TILE;
+      const z = (L.nodeZ(n) + 0.5) * TILE;
+      const y = L.lvOf(n) * STOREY + 0.6;
+      if (!sight.clear(x + dx * 1.2, y, z + dz * 0.2, x + dx * 0.2, y, z + dz * 1.2))
+        throw Error(`ch${chapterNo(ch)} incorrectly occludes the cut at node ${n}`);
+    }
+  }
   // What can cover a point: every opaque triangle that is drawn back-face culled (lit panes left out: the safe side).
-  const solid = new Set<PC.Material>([gfx.toonMat, gfx.ceilMat, gfx.toonTexMat]);
+  const { wall, opaque: solid, checkWall } = sightMaterials(gfx);
+  let wallTris = 0;
   const tris: number[] = [],
     seen = new Set<PC.Mesh>();
   for (const r of root.findComponents('render') as PC.RenderComponent[])
@@ -49,6 +81,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
         idx: number[] = [];
       mi.mesh.getPositions(pos);
       mi.mesh.getIndices(idx);
+      if (mi.material === wall) wallTris += idx.length / 3;
       const m = r.entity.getWorldTransform(),
         v = new pc.Vec3();
       for (const i of idx) {
@@ -56,6 +89,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
         tris.push(v.x, v.y, v.z);
       }
     }
+  checkWall(wallTris);
   const tri = Float32Array.from(tris),
     nt = tri.length / 9;
   // A grid of 2 x 2.1 x 2 m cells over the map, each listing the triangles that touch it (as check-cull.ts).
@@ -210,7 +244,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     }
   }
   console.log(
-    `ch${ch + 1}: ${pairs} eye-point pairs, ${hidden} really hidden; Sight hides ${found} of those (${((100 * found) / Math.max(1, hidden)).toFixed(0)}%), ${bad} wrongly; ${leaky} against the level's line of sight; ${((ms / pairs) * 1000).toFixed(2)} us a test`,
+    `ch${chapterNo(ch)}: ${pairs} eye-point pairs, ${hidden} really hidden; Sight hides ${found} of those (${((100 * found) / Math.max(1, hidden)).toFixed(0)}%), ${bad} wrongly; ${leaky} against the level's line of sight; ${((ms / pairs) * 1000).toFixed(2)} us a test`,
   );
   if (bad || leaky) failed = true;
   world.dispose();

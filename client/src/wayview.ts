@@ -1,166 +1,177 @@
-// The wayfinder's trail (docs/wayfinding-and-story-props.md): a wave of lavender "Zzz" that floats along the path from shared/wayfind.ts
-// for WAYFIND.show seconds after Tab. main.ts calls show() with the path and update() every frame; nothing else.
-//
-// One instanced draw: a camera-facing "Z" with its ink edge in the same mesh, an instance per point of the path. The
-// instance buffer is written once per show(); the wave, the bob and the fade are worked out in the vertex shader from
-// one time uniform, so update() costs a uniform. Unlit and unfogged (it has to read on any map, by night or day), and
-// its depth is pulled a little toward the eye so knee-height clutter in front of a glyph does not hide it (a wall does).
+// Short-lived route display for the enhanced presentation. Both
+// renderers use the same traversable points, range, timing and input.
+// See docs/wayfinding-and-story-props.md for placement and timing.
 import * as pc from 'playcanvas';
 import { WAYFIND, resample, type WayPoint } from '../../shared/wayfind';
 import { type Geo, toMesh } from './geo';
-import { app, device, rgb, INK, meshEntity, INST_FORMAT, INST_FLOATS } from './gfx';
+import { app, device, meshEntity, INST_FORMAT, INST_FLOATS } from './gfx';
+import { comfort } from './realism/comfort';
 
-/** The trail shows at most this far along the path (m); the waypoint marker covers the rest. */
 export const WAY_REACH = 60;
-
 export interface WayView {
-  /** Show the trail along `pts` (starting at your feet), replacing any trail already showing. */
   show(pts: WayPoint[]): void;
-  /** Per frame: `dt` seconds since the last. */
+  capture(): { path: WayPoint[]; elapsed: number } | undefined;
   update(dt: number): void;
-  /** Hide it now (death, map change). */
   clear(): void;
 }
 
-/** Glyph heights (m) down the trail: a big Z, then two smaller, over and over ("Zzz"). */
-const SIZES = [0.4, 0.29, 0.22];
-/** Height of a glyph's middle over the floor (m), how fast the wave runs out at least (m/s), and how far a glyph's depth is pulled toward the eye (m). */
-const LIFT = 0.6,
-  WAVE = 20,
-  PULL = 1.2;
-/** Nothing is drawn nearer your feet than this (m along the path): it would only be in your face. */
-const SKIP = 1;
-
-/** A "Z" 0.8 x 1 in the xy plane round the origin: the letter (vertex colour white) first, then its ink edge (black) behind it. */
-function glyph(): Geo {
+// 0 is a broken strip over the ground, 1 is the pulse at each leading
+// edge, 2..5 are drifting dust. Visibility and rolloff in the shader.
+// One instanced draw, no updates to the geometry while moving.
+function section(): Geo {
   const g: Geo = { pos: [], nor: [], col: [], uv: [], idx: [] };
-  const poly = (k: number, p: number[]): void => {
-    const b = g.pos.length / 3;
-    for (let i = 0; i < p.length; i += 2) {
-      g.pos.push(p[i], p[i + 1], 0);
-      g.col.push(k, k, k);
-    }
+  for (let part = 0; part < 6; part++) {
+    const b = part * 4;
+    for (const [u, v] of [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ])
+      g.pos.push(u, v, part);
     g.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
-  };
-  // Two bars and the stroke between them; `o` grows each of them into the edge.
-  const z = (k: number, o: number): void => {
-    const x = 0.4 + o,
-      d = o * 1.31;
-    poly(k, [-x, 0.26 - o, x, 0.26 - o, x, 0.5 + o, -x, 0.5 + o]);
-    poly(k, [-x, -0.5 - o, x, -0.5 - o, x, -0.26 + o, -x, -0.26 + o]);
-    poly(k, [-0.4 - d, -0.3, -0.04 + d, -0.3, 0.4 + d, 0.3, 0.04 - d, 0.3]);
-  };
-  z(1, 0);
-  z(0, 0.075);
+  }
   return g;
 }
 
-// aI0 = (x, y, z, metres along the path), aI1 = (height in m, a random 0..1, tone 0..1, 0). uWay = (seconds since
-// show(), seconds it shows, wave speed in m/s, depth pull in m).
+// aI0, aI1 = successive (x,y,z,metres) samples. uTrail = elapsed,
+// propagation speed, motion preference, relative spark brightness.
 const VS = /* glsl */ `
-  attribute vec3 aPosition; attribute vec4 aColor; attribute vec4 aI0; attribute vec4 aI1;
+  attribute vec3 aPosition;
+  attribute vec4 aI0; attribute vec4 aI1;
   uniform mat4 matrix_view; uniform mat4 matrix_projection;
-  uniform vec4 uWay; uniform vec3 uWayLo; uniform vec3 uWayHi; uniform vec3 uWayInk;
-  varying vec3 vC; varying float vA;
+  uniform vec4 uTrail;
+  varying vec2 vUv;
+  flat varying float vPart;
+  varying vec3 vLight;
   void main(void) {
-    float t = uWay.x, s = aI0.w, seed = aI1.y;
-    // The wave reaches this glyph s / speed seconds in: it pops up (overshooting a little), then rides a ripple that
-    // keeps running toward the goal.
-    float p = clamp((t - s / uWay.z) / 0.3, 0.0, 1.0), q = p - 1.0;
-    float pop = p <= 0.0 ? 0.0 : 1.0 + 2.70158 * q * q * q + 1.70158 * q * q;
-    float fade = clamp(uWay.y - t, 0.0, 1.0);
-    float size = aI1.x * pop * (1.0 + 0.14 * sin(s * 0.55 - t * 4.2)) * (0.8 + 0.2 * fade);
-    float roll = 0.24 * sin(seed * 40.0) + 0.12 * sin(t * 1.9 + seed * 9.0);
-    vec3 c = aI0.xyz;
-    // A gentle bob, and a drift upward as it fades.
-    c.y += 0.05 * sin(t * 2.4 + seed * 6.2832) + 0.3 * (1.0 - fade) * (1.0 - fade);
-    vec4 v = matrix_view * vec4(c, 1.0);
-    float cr = cos(roll), sr = sin(roll);
-    v.xy += vec2(aPosition.x * cr - aPosition.y * sr, aPosition.x * sr + aPosition.y * cr) * size;
-    // The ink edge sits 3 cm behind its letter, so the letter always wins the depth test (they would z-fight up close).
-    v.xyz += normalize(v.xyz) * 0.03 * (1.0 - aColor.r);
-    gl_Position = matrix_projection * v;
-    // Depth as if it were a little nearer the eye (never more than half way): low clutter in front does not cover it.
-    float d = max(length(v.xyz), 0.001);
-    vec4 n = matrix_projection * vec4(v.xyz * (1.0 - min(uWay.w, d * 0.5) / d), 1.0);
-    gl_Position.z = n.z / n.w * gl_Position.w;
-    // Deeper lavender at the foot of the letter, pale at its head.
-    vec3 fill = mix(uWayLo, uWayHi, clamp(aPosition.y * 0.7 + 0.35 + aI1.z * 0.45, 0.0, 1.0));
-    vC = mix(uWayInk, fill, aColor.r);
-    vA = fade * step(0.001, pop);
+    vec2 uv=aPosition.xy;
+    float part=aPosition.z;
+    vUv=uv; vPart=part;
+    float t=uTrail.x, motion=uTrail.z;
+    float seed=fract(sin(dot(aI0.xyz,vec3(.479,13.09,9.43)) + part*5.8)*672.41);
+    float age=fract(.62*t*motion+seed);
+    float u=part<.5?uv.x*.419+.481:part<1.5?.884:fract(seed*13.962)*.79+.11;
+    vec4 knot=mix(aI0,aI1,u);
+    float s=knot.w;
+    float fade=smoothstep(0.,.13,t-s/uTrail.y)*smoothstep(0.,.72,${WAYFIND.show}.0-t);
+    float sweep=fract((s-6.7*t*motion)/6.5);
+    float pulse=1.-smoothstep(.009,.193,abs(sweep-.49));
+    pulse*=max(.28,motion);
+    vec3 w=knot.xyz;
+    vec2 along=aI1.xz-aI0.xz;
+    vec2 side=vec2(along.y,-along.x)/max(.01,length(along));
+    float dist=-(matrix_view*vec4(w,1.)).z;
+    float wide=clamp(dist*.028,0.,.766);
+    w.y+=.118;
+    if(part<.5){
+      w.xz+=(.129+wide*.142)*side*uv.y;
+    }else if(part<1.5){
+      w.y+=.034;
+    }else{
+      w.y+=age*(.17+.26*seed);
+      w.xz+=side*(seed-.5)*.233;
+      fade*=max(0.,sin(age*3.14159))*(.36+.64*pulse);
+    }
+    vec4 v=matrix_view*vec4(w,1.);
+    if(part>.5){
+      float size=part<1.5?(.17+wide*.212):(.023+wide*.033);
+      v.xy+=uv*size;
+    }
+    // Bias the depth slightly at curbs and stair treads. Keep occlusion
+    // against closed walls, vehicles and the tread of the next floor.
+    vec4 q=matrix_projection*v;
+    vec4 front=matrix_projection*vec4(v.xyz*(1.-min(.183,.236/max(.02,-v.z))),1.);
+    q.z=front.z/max(.001,front.w)*q.w;
+    gl_Position=q;
+    vLight=vec3(fade*smoothstep(.82,1.94,dist),pulse,wide);
   }`;
+
 const FS = /* glsl */ `
-  varying vec3 vC; varying float vA;
-  void main(void) { gl_FragColor = vec4(vC, vA); }`;
+  uniform vec4 uTrail;
+  varying vec2 vUv; flat varying float vPart; varying vec3 vLight;
+  void main(void) {
+    float pulse=vLight.y;
+    float r=length(vUv), thin=abs(vUv.y);
+    float power, core;
+    if(vPart<.5){
+      core=1.-smoothstep(.084,.211+vLight.z*.133,thin);
+      float spread=exp(-4.*thin);
+      float end=1.-smoothstep(.91,1.,abs(vUv.x));
+      power=end*(.78*core+spread*.436)*(.8+.2*pulse);
+    }else if(vPart<1.5){
+      core=1.-smoothstep(.087,.17,r);
+      power=core*.89+exp(-4.*r)*(.6+.54*pulse);
+    }else{
+      core=1.-smoothstep(.04,.6,r);
+      power=core;
+    }
+    float gain=uTrail.w;
+    vec3 amber=mix(vec3(1.,.446,.085),vec3(1.,.895,.622),core*(.613+.387*pulse));
+    gl_FragColor=vec4(amber,vLight.x*min(1.,power)*gain);
+  }`;
 
 export function createWayView(): WayView {
   const mat = new pc.ShaderMaterial({
-    uniqueName: 'WayZ',
+    uniqueName: 'AmberRoute',
     attributes: {
       aPosition: pc.SEMANTIC_POSITION,
-      aColor: pc.SEMANTIC_COLOR,
       aI0: pc.SEMANTIC_ATTR11,
       aI1: pc.SEMANTIC_ATTR12,
     },
     vertexGLSL: VS,
     fragmentGLSL: FS,
   });
-  const uWay = new Float32Array([0, WAYFIND.show, WAVE, PULL]);
-  mat.setParameter('uWay', uWay);
-  mat.setParameter('uWayLo', rgb(0xb79be0));
-  mat.setParameter('uWayHi', rgb(0xe6d8ff));
-  mat.setParameter('uWayInk', rgb(INK));
-  // Blended for the fade, but it writes depth: the letter is drawn before its edge, so the edge only shows round it.
+  const uniforms = new Float32Array([0, 60, 1, 1]);
+  mat.setParameter('uTrail', uniforms);
   mat.blendType = pc.BLEND_NORMAL;
-  mat.depthWrite = true;
+  mat.depthWrite = false;
   mat.cull = pc.CULLFACE_NONE;
   mat.update();
-
   const cap = Math.ceil(WAY_REACH / WAYFIND.spacing) + 2;
-  const vb = new pc.VertexBuffer(device, INST_FORMAT, cap, { usage: pc.BUFFER_DYNAMIC }),
-    data = new Float32Array(cap * INST_FLOATS);
-  const ent = meshEntity(toMesh(device, glyph()), mat, undefined, 'wayfinder');
-  const mi = ent.render!.meshInstances[0];
-  mi.setInstancing(vb); // not culled: the trail runs anywhere round the camera
+  const vb = new pc.VertexBuffer(device, INST_FORMAT, cap, { usage: pc.BUFFER_DYNAMIC });
+  const data = new Float32Array(cap * INST_FLOATS);
+  const mesh = meshEntity(toMesh(device, section(), false), mat, undefined, 'wayfinder');
+  const mi = mesh.render!.meshInstances[0];
+  mi.setInstancing(vb);
   mi.instancingCount = 0;
-  app.root.addChild(ent);
-  /** Seconds since show(); negative while nothing shows. */
+  mesh.once('destroy', () => {
+    vb.destroy();
+    mat.destroy();
+  });
+  app.root.addChild(mesh);
   let t = -1;
+  let last: WayPoint[] = [];
   return {
+    capture() {
+      return t < 0 ? undefined : { path: last, elapsed: t };
+    },
     show(path) {
-      const pts = resample(path).filter((p) => p.s >= SKIP && p.s <= WAY_REACH);
-      const n = Math.min(cap, pts.length);
-      for (let i = 0; i < n; i++) {
-        const p = pts[i],
-          o = i * INST_FLOATS,
-          // (The same glyphs for the same path: nothing here is random per press.)
-          r = Math.abs(Math.sin(p.x * 12.9898 + p.z * 78.233 + i) * 43758.5453) % 1;
-        data[o] = p.x;
-        data[o + 1] = p.y + LIFT + (r - 0.5) * 0.08;
-        data[o + 2] = p.z;
-        data[o + 3] = p.s;
-        data[o + 4] = SIZES[i % 3] * (0.9 + 0.2 * r) * (1 - (0.2 * p.s) / WAY_REACH);
-        data[o + 5] = r;
-        data[o + 6] = i % 3 === 0 ? 0.6 : r * 0.5;
+      last = path;
+      const pts = resample(path).filter((p) => p.s <= WAY_REACH);
+      let n = 0;
+      for (let i = 1; i < pts.length && n < cap; i++) {
+        const a = pts[i - 1],
+          b = pts[i],
+          o = n++ * INST_FLOATS;
+        data.set([a.x, a.y, a.z, a.s, b.x, b.y, b.z, b.s], o);
       }
       if (n) vb.setData(data);
       mi.instancingCount = n;
-      // A short trail still takes a moment to run out; the longest takes a second.
-      uWay[2] = Math.max(WAVE, n ? pts[n - 1].s : 0);
-      uWay[0] = t = 0;
-      mat.setParameter('uWay', uWay);
+      uniforms[1] = Math.max(20, pts.at(-1)?.s ?? 0);
+      t = 0;
+      this.update(0);
     },
     update(dt) {
       if (t < 0) return;
-      t += dt;
-      if (t > WAYFIND.show) {
-        this.clear();
-        return;
-      }
-      uWay[0] = t;
-      mat.setParameter('uWay', uWay);
+      if ((t += dt) > WAYFIND.show) return this.clear();
+      uniforms[0] = t;
+      uniforms[2] = comfort.motion;
+      uniforms[3] = comfort.dim ? 0.765 : 1;
+      mat.setParameter('uTrail', uniforms);
     },
     clear() {
+      last = [];
       t = -1;
       mi.instancingCount = 0;
     },

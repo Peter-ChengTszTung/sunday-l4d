@@ -73,8 +73,26 @@ export interface ScatterRule {
   tints?: DressColorRef[];
 }
 
+// Room infrastructure runs in wall coordinates, at two-metre intervals.
+// Optional fields keep simple, open-air and legacy kits lightweight.
+export type Eaves = 'duct' | 'supply' | 'steam' | null;
+export type WallService = 'clock' | 'meter' | 'reel' | 'exhaust' | 'shirt' | 'towels';
+export type Panel = keyof typeof import('../realism/ephemera').EPHEMERA;
+type MountPlan = Record<number, Panel | WallService>;
+export interface ServicePlan {
+  /** Along the west, east, north and south walls respectively. */
+  runs?: [Eaves, Eaves, Eaves, Eaves];
+  fittings: WallService[];
+  signs: Panel[];
+  /** Landmark boards and fittings on the long walls (north, south). */
+  focus?: [Panel | WallService, Panel | WallService];
+  /** Adjacent panels, indexed by tile offset from the middle of each wall. */
+  bays?: [west: MountPlan, east: MountPlan, north: MountPlan, south: MountPlan];
+  density?: number;
+}
 export interface DressingKit {
   id: string;
+  services?: ServicePlan;
   /** Inherit rules and slots from another DressingKit. */
   extends?: string;
   /** Global density multiplier for this kit (default 1). */
@@ -88,6 +106,7 @@ export interface DressingKit {
 }
 
 export interface ResolvedDressingKit {
+  services?: ServicePlan;
   id: string;
   density: number;
   slots: Record<string, number>;

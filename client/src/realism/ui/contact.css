@@ -1,0 +1,533 @@
+/* The game owns the gesture map. Preserve its 42% movement zone,
+   DOM event target and floating radius while separating utility keys,
+   the look thumb and the supply tray. */
+body.touch {
+  --tp: clamp(48px, min(6.79vw, 13.62vh), 64px);
+  --tap: clamp(44px, 5.175vw, 52px);
+  --tr: max(1.82vw, var(--safe-right));
+  --tl: max(1.82vw, var(--safe-left));
+  --tb: max(2.32vh, var(--safe-bottom));
+  --tt: max(2.32vh, var(--safe-top));
+  --utilities: calc(var(--tap) * 3 + 9px);
+  --pad-base: var(--tb);
+  --pad-total: calc(var(--tp) * 4);
+  --chip: clamp(44px, 5.22vw, 54px);
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+  overscroll-behavior: none;
+}
+#hud {
+  z-index: 2;
+}
+#touch {
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+  z-index: 1;
+}
+#hud.scoped ~ #touch {
+  z-index: 3;
+}
+.touch-pad,
+.touch-top {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  position: absolute;
+  right: var(--tr);
+}
+.touch-top {
+  top: var(--tt);
+  grid-template-columns: repeat(3, var(--tap));
+  column-gap: 4px;
+}
+.touch-pad {
+  bottom: var(--pad-base);
+  grid-template-columns: repeat(3, var(--tp));
+  grid-template-rows: repeat(4, var(--tp));
+}
+#touch .tbtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.115em;
+  border-radius: 50%;
+  width: calc(var(--tp) - 4px);
+  height: calc(var(--tp) - 4px);
+  font-size: clamp(9.5px, calc(var(--tp) * 0.184), 12px);
+  letter-spacing: -0.025em;
+  font-weight: 700;
+  color: var(--paper);
+  border: 1px solid rgb(252 250 235 / 0.41);
+  background: radial-gradient(
+    ellipse farthest-side at 48% 34%,
+    rgb(32 43 44 / 0.465),
+    rgb(6 10 12 / 0.751)
+  );
+  box-shadow:
+    inset 0 0 0 2px rgb(0 0 0 / 0.144),
+    0 1px 3px #080a0b5e;
+  text-shadow: 0 1px 3px black;
+  touch-action: none;
+}
+#touch .tsmall {
+  width: var(--tap);
+  height: var(--tap);
+  background: rgb(6 10 12 / 0.641);
+}
+#touch .tbtn .mark {
+  width: 1.917em;
+  height: 1.917em;
+  filter: drop-shadow(0 1px 1px #06080980);
+}
+#touch .tsmall .mark {
+  width: 2.127em;
+  height: 2.127em;
+}
+#touch #tfire {
+  grid-row: 3/5;
+  grid-column: 2/4;
+  width: calc(var(--tp) * 1.813);
+  height: calc(var(--tp) * 1.813);
+  font-size: calc(var(--tp) * 0.254);
+  letter-spacing: 0.087em;
+  gap: 0.268em;
+  background: radial-gradient(farthest-side, rgb(47 33 17 / 0.438), rgb(27 18 12 / 0.638));
+  color: #ffda99;
+  border: 2px solid rgb(255 209 134 / 0.877);
+  outline: 1px solid rgb(255 223 157 / 0.536);
+  outline-offset: -6px;
+}
+#touch #tfire .mark {
+  width: 2.43em;
+  height: 2.43em;
+  stroke-width: 1.3;
+}
+#tjump {
+  grid-row: 4;
+  grid-column: 1;
+}
+#tshove {
+  grid-row: 3;
+  grid-column: 1;
+}
+#treload {
+  grid-row: 2;
+  grid-column: 2;
+}
+#tuse {
+  grid-row: 2;
+  grid-column: 3;
+}
+#touch #theal {
+  grid-row: 2;
+  grid-column: 1;
+  color: #aff5e2;
+  border-color: rgb(173 242 226 / 0.68);
+}
+#tthrow {
+  grid-row: 1;
+  grid-column: 2;
+}
+#tswap {
+  grid-row: 1;
+  grid-column: 3;
+}
+#touch .tctx {
+  grid-row: 1;
+  grid-column: 1;
+  display: none;
+  color: var(--gold);
+}
+#hud.scoped ~ #touch #tscope,
+#touch .tbtn.on,
+#touch #tfire.on,
+#touch #theal.on {
+  background: var(--paper);
+  color: var(--ink);
+  text-shadow: none;
+  border-color: white;
+}
+#touch #tfire.on {
+  background: var(--gold);
+}
+body.can-scope #tscope,
+body.carrying #tdrop {
+  display: flex;
+}
+body.riding :is(#tstick, #tjump) {
+  opacity: 0.3;
+}
+body.way-cool #tway {
+  opacity: 0.58;
+}
+#tstick {
+  position: absolute;
+  left: calc(var(--tl) + min(16vw, 116px));
+  bottom: calc(var(--tb) + 165px);
+  transform: translate(-50%, 50%);
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  border: 1px solid rgb(241 244 230/0.65);
+  box-shadow:
+    0 0 0 3px rgb(9 16 17 / 0.36),
+    inset 0 0 18px rgb(7 9 10/0.43);
+  pointer-events: none;
+}
+#tstick:not(.on) {
+  opacity: 0.55;
+}
+#tstick.on {
+  background: rgb(10 18 18 / 0.326);
+  transform: translate(-50%, -50%);
+  width: 114px;
+  height: 114px;
+}
+#tknob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--paper);
+  margin: -24px 0 0 -24px;
+  background: rgb(7 12 13 / 0.57);
+  border-radius: 50%;
+  box-shadow: 0 2px 5px #111a;
+}
+#tstick.on #tknob {
+  background: rgb(255 228 178 / 0.62);
+  border-color: var(--gold);
+}
+
+.touch #hud {
+  --unit: clamp(12px, 1.51vw, 16px);
+  --left: var(--tl);
+  --right: var(--tr);
+  --bottom: var(--tb);
+  --top: var(--tt);
+}
+.touch
+  #hud
+  :is(#room, #prompt kbd, #carrykey, #slots, #meds kbd, #throwkey, #ammo .stamp, .condition) {
+  display: none;
+}
+.touch #ammo {
+  bottom: auto;
+  top: var(--tt);
+  right: calc(var(--tr) + var(--utilities) + 1.02vw);
+  height: var(--tap);
+  max-width: 34vw;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.62em;
+}
+.touch #ammo::before,
+.touch #status::before {
+  display: none;
+}
+.touch #ammo .belt:has(#throwable[hidden]) {
+  display: none;
+}
+.touch #ammo .counter {
+  gap: 0.172em;
+}
+.touch #wname {
+  font-size: 0.91em;
+  letter-spacing: 0.043em;
+}
+.touch #mag {
+  font-size: min(2.157em, calc(var(--tap) * 0.58));
+}
+.touch #acount {
+  gap: 0.42em;
+}
+.touch #reserve {
+  font-size: 1.285em;
+}
+.touch #throwable,
+.touch #meds .med {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+  width: var(--chip);
+  height: var(--chip);
+  padding: 0.103em;
+}
+.touch #meds .med {
+  font-size: calc(var(--chip) * 0.367);
+}
+.touch #throwname {
+  position: relative;
+  justify-content: center;
+  width: 100%;
+}
+.touch #throwname b {
+  position: absolute;
+  right: 0;
+  bottom: -0.45em;
+}
+.touch #meds {
+  gap: 2px;
+}
+.touch #meds b {
+  font-size: 0.866em;
+}
+.touch #meds .mark {
+  width: 1.697em;
+  height: 1.697em;
+}
+.touch #meds .sel {
+  background: var(--deep);
+  color: #b6ffee;
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+.touch #status {
+  --vital: min(20vw, 13.22em);
+  gap: 0.34em;
+}
+.touch #vitals {
+  width: var(--vital);
+  gap: 0.176em;
+}
+.touch #hpwrap {
+  gap: 0.45em;
+}
+.touch #hptext {
+  font-size: 1.628em;
+}
+.touch #hpwrap .track {
+  height: 0.585em;
+}
+.touch #armor .mark {
+  width: 1.145em;
+  height: 1.145em;
+}
+.touch #armor b {
+  font-size: 0.89em;
+}
+.touch #status .pouch {
+  position: fixed;
+  bottom: var(--tb);
+  left: calc(var(--tl) + var(--vital) + 1.64vw);
+  gap: 4px;
+  flex-wrap: nowrap;
+  max-width: none;
+}
+.touch #hud #team {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(36vw, 254px);
+  gap: 3px;
+  margin-bottom: 0;
+  font-size: clamp(11.25px, 0.928em, 14.5px);
+}
+.touch #hud #team:empty {
+  display: none;
+}
+.touch #team .mate {
+  display: grid;
+  gap: 0.187em 0.35em;
+  padding: 0.207em 0.386em;
+  grid-template-columns: 1.05em minmax(0, 1fr);
+  font-size: 1em;
+}
+.touch #team .mate .mark {
+  width: 1.047em;
+  height: 1.047em;
+}
+.touch #team .mate .act {
+  display: none;
+}
+.touch #team .mate .track {
+  height: max(2px, 0.18em);
+}
+.touch #hud #team.crowded {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: min(48vw, 478px);
+}
+.high-contrast .touch #hud :is(#status, #ammo) {
+  background: transparent;
+  padding: 0;
+}
+.high-contrast .touch #hud :is(#vitals, #ammo .readout) {
+  background: var(--veil);
+  padding: 3px;
+}
+.high-contrast .touch #touch .tbtn:not(.on) {
+  border-color: var(--paper);
+  background: #080c0de6;
+}
+.touch #hud.scoped :is(#meds, #throwable) {
+  pointer-events: none;
+}
+@media (max-height: 380px) and (orientation: landscape) {
+  .touch #hud #team {
+    font-size: 11.46px;
+    max-width: 46vw;
+  }
+  .touch #tstick:not(.on) {
+    width: 86px;
+    height: 86px;
+    bottom: calc(var(--tb) + 143px);
+  }
+}
+@media (orientation: portrait), (max-width: 540px) {
+  body.touch {
+    --tl: max(2.971vw, var(--safe-left));
+    --tr: max(2.971vw, var(--safe-right));
+    --tp: clamp(48px, min(14.327vw, 10.296vh), 68px);
+    --tt: max(1.77vh, var(--safe-top));
+    --tb: max(1.83vh, var(--safe-bottom));
+    --pad-base: calc(var(--tb) + var(--chip) + 0.86vh);
+  }
+  .touch #hud {
+    --unit: clamp(12.17px, 3.346vw, 16px);
+  }
+  .touch #status {
+    --vital: min(41vw, 14.27em);
+    bottom: var(--pad-base);
+  }
+  .touch #status .pouch {
+    left: var(--tl);
+  }
+  .touch #throwable {
+    position: fixed;
+    bottom: var(--tb);
+    right: var(--tr);
+  }
+  .touch #hud #team,
+  .touch #hud #team.crowded {
+    grid-template-columns: minmax(0, 1fr);
+    width: var(--vital);
+    gap: 2px;
+  }
+  .touch #hud #team.crowded {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .touch #team.crowded .mate {
+    padding-inline: 0.12em;
+    column-gap: 0.187em;
+  }
+  .touch #team.crowded .mate b {
+    font-size: 0.937em;
+  }
+  .touch #ammo {
+    top: calc(var(--tt) + var(--tap) + 1.447vh);
+    right: var(--tr);
+    max-width: 35vw;
+  }
+  .touch #ammo .readout {
+    max-width: 35vw;
+  }
+  .touch #ammo .belt {
+    display: contents;
+  }
+  .touch #tstick:not(.on) {
+    left: calc(var(--tl) + 19vw);
+    bottom: calc(var(--pad-base) + 2.87 * var(--tp));
+    width: min(27vw, 105px);
+    height: min(27vw, 105px);
+  }
+  .touch #buzz {
+    height: var(--chip);
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.09em;
+    min-width: 2.8em;
+    padding: 0 0.268em;
+    font-size: 0.93em;
+  }
+}
+@media (orientation: portrait) and (max-height: 760px) {
+  .touch #tstick:not(.on) {
+    bottom: calc(var(--pad-base) + var(--pad-total) - 31px);
+    width: 83px;
+    height: 83px;
+  }
+  .touch #team.crowded .mate {
+    font-size: 11px;
+  }
+}
+@media (max-width: 355px) {
+  .touch #status .pouch {
+    gap: 2px;
+  }
+  .touch #buzz {
+    min-width: 28px;
+    font-size: 11px;
+  }
+}
+
+@media (orientation: portrait) {
+  .touch #tstick:not(.on) {
+    bottom: calc(var(--pad-base) + 3.391 * var(--tp));
+    width: min(23vw, 103px);
+    height: min(23vw, 103px);
+  }
+  .touch #tstick:not(.on) #tknob {
+    width: 39px;
+    height: 39px;
+    margin: -19.5px 0 0 -19.5px;
+  }
+  .touch #ammo {
+    height: auto;
+    align-items: flex-start;
+  }
+  .touch #hud #team.crowded {
+    font-size: clamp(11px, 0.926em, 13.6px);
+  }
+  .large-display .touch #hud #team.crowded .mate {
+    font-size: 12px;
+  }
+}
+@media (max-height: 536px) and (orientation: landscape) {
+  .touch #status {
+    gap: 0.48em;
+  }
+  .touch #vitals {
+    min-height: var(--chip);
+    justify-content: center;
+  }
+  .touch #buzz {
+    padding-inline: 0.35em;
+  }
+  .touch #hud #team .mate {
+    font-size: clamp(11px, 0.94em, 13px);
+  }
+  .touch #ammo {
+    font-size: min(1em, 15px);
+    max-width: 34vw;
+  }
+}
+@media (max-width: 620px) and (orientation: landscape) {
+  .touch #status {
+    --vital: 17.7vw;
+  }
+  .touch #buzz {
+    height: var(--chip);
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.05em;
+    min-width: 2.35em;
+    padding: 0.13em;
+    font-size: 12px;
+  }
+  .touch #vitals #hptext {
+    font-size: min(1.628em, 21px);
+  }
+  .touch #vitals .health-symbol {
+    font-size: min(1em, 12px);
+  }
+  .touch #hpwrap {
+    gap: 0.378em;
+  }
+  .touch #hpwrap .track::after {
+    display: none;
+  }
+}

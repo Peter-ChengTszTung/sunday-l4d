@@ -36,6 +36,8 @@ function fakeGL(canvas: unknown): unknown {
     isContextLost: () => false,
     getError: () => 0,
     getShaderParameter: () => true,
+    // Keep the named query in sync with its WebGL2 value below.
+    LINK_STATUS: 0x8b82,
     getProgramParameter: (_p: unknown, n: number) => (n === 0x8b82 ? true : 0),
     getShaderInfoLog: () => '',
     getProgramInfoLog: () => '',
@@ -112,6 +114,9 @@ const element = () =>
 const game = fakeCanvas();
 Object.assign(g, {
   window: g,
+  // Procedural posters pass SVG paths to the inert 2D canvas in this
+  // no-render fixture. Chromium still exercises the real Path2D.
+  Path2D: class {},
   self: g,
   addEventListener() {},
   removeEventListener() {},

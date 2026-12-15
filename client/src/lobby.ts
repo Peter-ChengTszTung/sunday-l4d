@@ -1,16 +1,51 @@
 // The lobby card: name, language and difficulty, joining (quick play, create, invite, the open-room
 // list) and the chapter and start-at pickers that also steer the lobby backdrop.
-import { CHAPTERS } from '../../shared/chapters';
+import { readLocal } from './preferences';
+import { CHAPTERS, getLevel } from '../../shared/chapters';
 import { DIFFICULTIES, difficultyLabel, parseDifficulty } from '../../shared/constants';
 import type { Level } from '../../shared/level';
 import type { RoomInfo } from '../../shared/protocol';
 import type { Net, JoinOpts } from './net';
-import type { Sfx } from './audio';
 import { t, tMsg, lang, LANGS, setLang, type Lang } from './i18n';
+
+type Draft = {
+  chapter: string;
+  startat: string;
+  difficulty: string;
+  name: string;
+  priv: boolean;
+  settings: boolean;
+};
+const once = 'chibi.quality.return';
+/** A graphics switch rebuilds the form in memory. Never persist the typed
+ * name or replay the submit event. Read legacy drafts once on migration. */
+export function lobbyDraft(): Draft {
+  const value = (id: string) => $<HTMLInputElement>(id).value;
+  return {
+    chapter: value('chapter'),
+    startat: value('startat'),
+    difficulty: value('difficulty'),
+    name: value('name'),
+    priv: $<HTMLInputElement>('priv').checked,
+    settings: true,
+  };
+}
+function restore(): Draft | undefined {
+  try {
+    const saved = sessionStorage.getItem(once);
+    if (!saved) return;
+    sessionStorage.removeItem(once);
+    const d: Draft = JSON.parse(saved);
+    if (CHAPTERS.some((c) => String(c.index) === d.chapter)) return d;
+  } catch {
+    /* private mode or stale data */
+  }
+}
+export const draft = restore();
 
 export interface LobbyDeps {
   net: Net;
-  sfx: Sfx;
+  sfx: { unlock(): void };
   /** URL query parameters (`name`, `room`). */
   params: URLSearchParams;
   /** The chapter shown (and offered for a new room). */
@@ -38,6 +73,7 @@ export interface Lobby {
   startAt(): number;
   /** Room code from an invite link (`?room=` or `#CODE`), or ''. */
   readonly inviteCode: string;
+  dispose(): void;
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -68,7 +104,8 @@ function campaignLabel(campaign: number): string {
     : t('Campaign {c} · Chapters {a}–{b}', { c: campaign, a, b });
 }
 
-export function initLobby(deps: LobbyDeps): Lobby {
+export function initLobby(deps: LobbyDeps, draft?: Draft): Lobby {
+  const polling = new AbortController();
   const { net, sfx, params } = deps;
   const nameInput = $<HTMLInputElement>('name');
   const langSelect = $<HTMLSelectElement>('lang');
@@ -94,8 +131,8 @@ export function initLobby(deps: LobbyDeps): Lobby {
       return o;
     }),
   );
-  diffSelect.value = parseDifficulty(localStorage.getItem('chibi.diff') ?? 'normal');
-  nameInput.value = params.get('name') ?? localStorage.getItem('chibi.name') ?? '';
+  diffSelect.value = parseDifficulty(draft?.difficulty ?? readLocal('chibi.diff') ?? 'normal');
+  nameInput.value = draft?.name ?? params.get('name') ?? readLocal('chibi.name') ?? '';
   const inviteCode = (params.get('room') ?? location.hash.slice(1))
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '');
@@ -152,10 +189,13 @@ export function initLobby(deps: LobbyDeps): Lobby {
     if (deps.inGame() || $('lobby').hidden) return;
     let list: RoomInfo[];
     try {
-      list = await (await fetch('/api/rooms', { cache: 'no-store' })).json();
+      list = await (
+        await fetch('/api/rooms', { cache: 'no-store', signal: polling.signal })
+      ).json();
     } catch {
       return;
     }
+    if (polling.signal.aborted || deps.inGame()) return;
     const ul = $('rooms');
     $('roomcount').textContent = list.length ? `(${list.length})` : '';
     if (!list.length) {
@@ -204,7 +244,7 @@ export function initLobby(deps: LobbyDeps): Lobby {
       }),
     );
   }
-  setInterval(() => {
+  const poll = setInterval(() => {
     void refreshRooms();
   }, 3000);
   void refreshRooms();
@@ -229,12 +269,16 @@ export function initLobby(deps: LobbyDeps): Lobby {
       return g;
     }),
   );
-  chapterSelect.value = String(deps.chapter());
+  chapterSelect.value = draft?.chapter ?? String(deps.chapter());
   const startSelect = $<HTMLSelectElement>('startat');
   /** "Start at" choices: the chapter start or any of its checkpoint safe rooms. */
   function fillStarts(): void {
     const opts: [number, string][] = [[-1, t('Chapter start')]];
-    deps.level().def.steps.forEach((s, i) => {
+    const level =
+      Number(chapterSelect.value) === deps.chapter() && !deps.inGame()
+        ? deps.level()
+        : getLevel(Number(chapterSelect.value));
+    level.def.steps.forEach((s, i) => {
       if (s.kind !== 'gather' || !s.checkpoint) return;
       // English drops the verb ("Regroup in the diner" → "the diner"); other languages show the whole objective.
       const where =
@@ -256,12 +300,21 @@ export function initLobby(deps: LobbyDeps): Lobby {
     );
   }
   fillStarts();
+  if (draft) {
+    if ([...startSelect.options].some((o) => o.value === draft.startat))
+      startSelect.value = draft.startat;
+    $<HTMLInputElement>('priv').checked = draft.priv;
+  }
   chapterSelect.addEventListener('change', () => {
     deps.loadChapter(Number(chapterSelect.value));
     fillStarts();
   });
 
   return {
+    dispose() {
+      polling.abort();
+      clearInterval(poll);
+    },
     join,
     refreshRooms,
     setButtons,

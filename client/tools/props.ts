@@ -28,13 +28,21 @@ import {
   waySignStands,
 } from '../../shared/level';
 import type { MountKind } from '../../shared/constants';
-import { buildWorld, lightboxMount, type World } from '../src/world';
-import { storeysOf } from '../src/worldkit';
-import { noteModel } from '../src/pickups';
-import { buildTrapLooks, type TrapLooks } from '../src/trapgfx';
-import { buildMounts, type Mounts } from '../src/mounts';
-import { wayDir } from '../src/waysigns';
-import { setFog, setAtmosphere, setShade } from '../src/gfx';
+import {
+  buildWorld,
+  lightboxMount,
+  type World,
+  storeysOf,
+  noteModel,
+  buildTrapLooks,
+  type TrapLooks,
+  buildMounts,
+  type Mounts,
+  wayDir,
+  setFog,
+  setAtmosphere,
+  setShade,
+} from './guide-view';
 import { t } from '../src/i18n';
 
 const T = TILE;

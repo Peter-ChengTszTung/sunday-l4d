@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Chibi Outbreak · Model studio</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #181d20;
+        color: #f6efdc;
+        font: 14px system-ui;
+      }
+      canvas {
+        display: block;
+        touch-action: none;
+        cursor: grab;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      form {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        position: fixed;
+        top: 18px;
+        left: 20px;
+        right: 20px;
+        background: #151819bd;
+        padding: 12px;
+        border-left: 3px solid #c2a66c;
+      }
+      form[hidden] {
+        display: none;
+      }
+      select,
+      button {
+        border: 1px solid #87908b55;
+        background: #252e2e;
+        color: #ece9dd;
+        padding: 0.5em 0.8em;
+        font: inherit;
+      }
+      small {
+        margin-left: auto;
+        font-family: monospace;
+        opacity: 0.8;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <form id="controls">
+      <select id="model" aria-label="Model"></select>
+      <button type="button" id="rotate">Rotate</button>
+      <button type="button" id="light">Lighting</button>
+      <button type="button" id="detail">Detail</button>
+      <small id="info"></small>
+    </form>
+    <script type="module" src="./studio.ts"></script>
+  </body>
+</html>

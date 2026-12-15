@@ -1,4 +1,5 @@
 // Traditional Chinese (zh-Hant), keyed by English source text. See client/src/i18n.ts.
+import realism from './realism';
 import ui from './ui';
 import shared from './shared';
 import ch1 from './ch1';
@@ -13,6 +14,7 @@ import tools from './tools';
 import testroom from './testroom';
 
 const dict: Record<string, string> = {
+  ...realism,
   ...tools,
   ...testroom,
   ...shared,

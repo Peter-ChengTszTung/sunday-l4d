@@ -1,18 +1,20 @@
 // Dev check for client/src/horde.ts, no browser: builds zombies against a stand-in for WebGL, each one twice
 // (drawn the plain way with its own mesh instances and uniforms, and drawn by the horde), poses both alike, and
 // checks that what the horde hands the GPU is bit for bit what the plain path's uniforms held:
-//   - per zombie in view: the model matrix, the normal matrix, the six part transforms (pose texture row),
+//   - per zombie in view: the model matrix, the normal matrix, joint transforms (pose texture row),
 //     and the shadow ring's matrix;
 //   - which zombies are in view: the engine's own frustum test on the plain one's mesh instance;
 //   - hiding, pooling (remove) and growing past the first buffer sizes;
 //   - the instanced shaders compile (glslangValidator, if installed).
 // Exit code 1 on errors. Usage: npm run check:horde
+import assert from 'node:assert/strict';
 import type * as PC from 'playcanvas';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+const multi = process.argv.includes('--multi');
 // ------------------------------------------------------------------ a browser that draws nothing
 const g = globalThis as Record<string, unknown>;
 const inert = (over: Record<string, unknown> = {}): unknown =>
@@ -40,8 +42,8 @@ function fakeGL(canvas: unknown): unknown {
               : p === 0x8ca6
                 ? null
                 : 4096,
-    getExtension: () => null,
-    getSupportedExtensions: () => [],
+    getExtension: (name: string) => (multi && name === 'WEBGL_multi_draw' ? {} : null),
+    getSupportedExtensions: () => (multi ? ['WEBGL_multi_draw'] : []),
     getShaderPrecisionFormat: () => ({ precision: 23, rangeMin: 127, rangeMax: 127 }),
     getContextAttributes: () => ({ antialias: true, alpha: false, depth: true, stencil: true }),
     checkFramebufferStatus: () => 0x8cd5,
@@ -227,6 +229,55 @@ interface Twin {
   type: number;
   dead: number;
 }
+// Independently evaluate the two matrix influences of every vertex in
+// a skipped colour instance, including all optional parts. Require one
+// plane that excludes the entire mesh, not a different plane per vertex.
+let skipped = 0,
+  skinned = 0;
+const sources = new Map<PC.Mesh, { p: Float32Array; c: Uint8Array; s: Float32Array }>();
+function checkSeparation(mesh: PC.Mesh, actor: Chibi, fr: PC.Frustum) {
+  if (!sources.has(mesh)) {
+    const n = mesh.vertexBuffer.numVertices;
+    const p = new Float32Array(3 * n),
+      c = new Uint8Array(4 * n),
+      s = new Float32Array(4 * n);
+    mesh.getPositions(p);
+    mesh.getColors(c);
+    mesh.getVertexStream(pc.SEMANTIC_TEXCOORD0, s);
+    sources.set(mesh, { p, c, s });
+  }
+  const { p, c, s } = sources.get(mesh)!;
+  const planes = Array.from({ length: 6 }, (_, i) => fr.getPlane(i, new pc.Plane()));
+  const m = actor.root.getWorldTransform(),
+    a = actor.parts;
+  const pos = new pc.Vec3();
+  let excluded = 63;
+  if (actor.support) fail('unexpected floor contact in skipped actor');
+  for (let i = 0, j = 0; i < p.length; i += 3, j += 4) {
+    const b = 12 * (c[j + 3] & 31),
+      k = 12 * (Math.floor(s[j + 3]) & 31),
+      w = 2 * (s[j + 3] % 1);
+    const x = p[i],
+      y = p[i + 1],
+      z = p[i + 2];
+    const row = (o: number) =>
+      (1 - w) * (x * a[b + o] + y * a[b + o + 1] + z * a[b + o + 2] + a[b + o + 3]) +
+      w *
+        ((x + s[j]) * a[k + o] +
+          (y + s[j + 1]) * a[k + o + 1] +
+          (z + s[j + 2]) * a[k + o + 2] +
+          a[k + o + 3]);
+    m.transformPoint(pos.set(row(0), row(4), row(8)), pos);
+    for (let axis = 0; axis < 6; axis++)
+      if (excluded & (1 << axis)) {
+        const plane = planes[axis];
+        if (!(plane.normal.dot(pos) + plane.distance < -0.008)) excluded &= ~(1 << axis);
+      }
+    skinned++;
+  }
+  if (!excluded) fail('tight clip removed a potentially visible actor');
+  skipped++;
+}
 const twins: Twin[] = [];
 const N = 230;
 for (let i = 0; i < N; i++) {
@@ -236,10 +287,79 @@ for (let i = 0; i < N; i++) {
   const plain = new Chibi(look);
   seed = s0;
   const inst = new Chibi(look, true);
+  for (const c of [plain, inst]) c.manner(84000 + i);
   gfx.app.root.addChild(plain.group);
   twins.push({ plain, inst, type, dead: i % 17 === 0 ? 1 : 0 });
 }
 const horde = zombieHorde()!;
+// Inspect the submitted WebGL ranges independently of the worker and
+// surface splitter. Cross-check the actual bytes against the canonical
+// skin attribute of every indexed corner, including mixed triangles.
+const { M } = await import('../client/src/realism/forge');
+const fixed: number[] = [M.infected, M.weave];
+const expectedPasses = multi ? 1 + fixed.length : 1;
+assert.equal(gfx.device.supportsMultiDraw, multi);
+assert.deepEqual([...gfx.hordeFinishes.keys()], multi ? fixed : []);
+const checked = new Set<PC.Mesh>();
+function checkColour(base: PC.MeshInstance) {
+  const n = base.instancingCount,
+    mesh = base.mesh!;
+  const world = gfx.app.scene.layers.getLayerById(gfx.WORLD)!;
+  const shadows = gfx.app.scene.layers.getLayerById(gfx.CAST)!;
+  const group = world.meshInstances.filter(
+    (mi) =>
+      mi.mesh === mesh &&
+      mi.instancingData?.vertexBuffer === base.instancingData?.vertexBuffer &&
+      mi.material !== gfx.hordeSurface,
+  );
+  assert.equal(group.length, expectedPasses);
+  if (!multi) {
+    assert.equal(base.drawCommands, null);
+    return;
+  }
+  const audit = n > 0 && !checked.has(mesh);
+  const indices: number[] = [],
+    skin: number[] = [];
+  if (audit) {
+    mesh.getIndices(indices);
+    mesh.getUvs(0, skin);
+    assert.equal(indices.length, mesh.primitive[0].count);
+    checked.add(mesh);
+  }
+  const hits = new Uint8Array(indices.length / 3);
+  for (const mi of group) {
+    assert.equal(mi.instancingCount, n);
+    assert.equal(mi.visible, n > 0, 'empty multi-draw submitted before its first buffer upload');
+    assert.equal(mi.drawBucket, base.drawBucket);
+    assert(!shadows.meshInstances.includes(mi));
+    const mat = mi.material!;
+    const pose = (m: PC.Material) => (m.getParameter('uPose') as { data: PC.Texture }).data;
+    assert(pose(mat) === pose(gfx.hordeToonMat));
+    const tag = Number(mat.defines.get('FIXED_FINISH') ?? -1);
+    assert(mat === (tag === -1 ? gfx.hordeToonMat : gfx.hordeFinishes.get(tag)));
+    const commands = mi.drawCommands!.get(null)!;
+    assert.equal(commands.count > 0, n > 0);
+    const driver = commands.impl as {
+      glOffsetsBytes: Int32Array;
+      glCounts: Int32Array;
+      glInstanceCounts: Int32Array;
+    };
+    for (let i = 0; i < commands.count; i++) {
+      assert.equal(driver.glInstanceCounts[i], n);
+      if (!audit) continue;
+      const a = driver.glOffsetsBytes[i] / mesh.indexBuffer[0].bytesPerIndex,
+        b = a + driver.glCounts[i];
+      assert(a >= 0 && a % 3 === 0 && b > a && b % 3 === 0 && b <= indices.length);
+      const read = (j: number) => Math.floor(skin[4 * indices[j] + 3] / 32);
+      for (let j = a; j < b; j += 3) {
+        assert.equal(hits[j / 3]++, 0);
+        const t = read(j);
+        assert.equal(tag, fixed.includes(t) && read(j + 1) === t && read(j + 2) === t ? t : -1);
+      }
+    }
+  }
+  assert(hits.every((n) => n === 1));
+}
 const F = gfx.HORDE_FLOATS,
   PF = gfx.POSE_TEXELS * 4;
 const shadowOf = (c: Chibi) => c.group.children.find((n) => n !== c.root)!;
@@ -248,9 +368,10 @@ let compared = 0,
   hidden = 0,
   offscreen = 0,
   ringsSeen = 0,
+  middleBodies = 0,
   farBodies = 0;
 /** horde.ts LOD_PX. */
-const LOD_PX = 0.03;
+const LOD_PX = 0.012;
 for (let frame = 0; frame < 40; frame++) {
   const t = frame * 0.05,
     dt = frame % 7 === 0 ? 0.05 : 1 / 60;
@@ -282,6 +403,8 @@ for (let frame = 0; frame < 40; frame++) {
     if (frame === 30 && i % 10 === 3) {
       tw.plain.reset();
       tw.inst.reset();
+      // Reuse a pooled figure under a new network id on both paths.
+      for (const c of [tw.plain, tw.inst]) c.manner(i + 83);
     }
   }
   // Pooled spares are thrown away mid-run: the rest must still line up.
@@ -294,11 +417,13 @@ for (let frame = 0; frame < 40; frame++) {
       }
 
   gfx.app.root.syncHierarchy();
+  horde.tight = false;
   horde.flush(cam);
   // The engine's view of the same frame.
   (cam.camera as unknown as { updateFrustum(): void }).updateFrustum();
   const fr = cam.camera.frustum;
-  let expectDraws = 0;
+  let expectDraws = 0,
+    expectedDepth = 0;
   const byMesh = new Map<PC.Mesh, Twin[]>();
   for (const tw of twins) {
     let l = byMesh.get(tw.inst.mesh);
@@ -326,24 +451,81 @@ for (let frame = 0; frame < 40; frame++) {
       const sh = shadowOf(tw.plain) as PC.Entity;
       if (tw.plain.visible && fr.containsAabb(sh.render!.meshInstances[0].aabb)) rings++;
     }
-    if (pk.n + pk.farN !== want.length) {
+    const middle = pk.rank?.colour.instancingCount ?? 0;
+    if (
+      pk.rank &&
+      (pk.rank.depth.instancingCount !== middle ||
+        pk.rank.depth.instancingData?.vertexBuffer !==
+          pk.rank.colour.instancingData?.vertexBuffer ||
+        pk.rank.colour.mesh !== list[0].inst.middle ||
+        pk.rank.colour.mesh?.vertexBuffer !== mesh.vertexBuffer ||
+        pk.rank.depth.mesh !== list[0].inst.far)
+    )
+      fail(`frame ${frame}: bad intermediate stream`);
+    if (pk.n + middle + pk.farN !== want.length) {
       fail(
-        `frame ${frame}: look draws ${pk.n} + ${pk.farN} far instances, expected ${want.length}`,
+        `frame ${frame}: look draws ${pk.n} + ${middle} middle + ${pk.farN} far instances, expected ${want.length}`,
       );
       continue;
     }
-    if (pk.n) expectDraws += 2;
-    if (pk.farN) expectDraws += 2;
+    // The depth pass must consume the colour pass's exact instance
+    // buffer at every reallocation and never draw both meshes on top.
+    const castLayer = gfx.app.scene.layers.getLayerById(gfx.CAST)!.meshInstances;
+    const worldLayer = gfx.app.scene.layers.getLayerById(gfx.WORLD)!.meshInstances;
+    const caster = list[0].inst.far ?? mesh;
+    if (
+      pk.caster.mesh !== caster ||
+      pk.caster.instancingCount !== pk.n ||
+      !pk.caster.instancingData ||
+      pk.caster.instancingData.vertexBuffer !== pk.display.instancingData?.vertexBuffer ||
+      !castLayer.includes(pk.caster) ||
+      !worldLayer.includes(pk.display) ||
+      (mesh !== caster && (castLayer.includes(pk.display) || worldLayer.includes(pk.caster)))
+    )
+      fail(`frame ${frame}: depth and colour streams disagree`);
+    expectedDepth += ((pk.n + middle + pk.farN) * caster.primitive[0].count) / 3;
+    if (caster !== mesh) {
+      if (
+        !pk.pre ||
+        pk.pre.mesh !== mesh ||
+        pk.pre.instancingCount !== pk.n ||
+        pk.pre.instancingData?.vertexBuffer !== pk.display.instancingData?.vertexBuffer ||
+        pk.pre.drawBucket <= pk.display.drawBucket ||
+        !pk.pre.material ||
+        pk.pre.material.depthBias <= 0 ||
+        pk.pre.material.redWrite ||
+        pk.pre.material.greenWrite ||
+        pk.pre.material.blueWrite ||
+        pk.pre.material.alphaWrite ||
+        !pk.pre.material.depthWrite
+      )
+        fail('invalid z-only draw');
+    }
+    if (
+      pk.rank &&
+      (pk.rank.pre?.instancingCount !== middle || pk.rank.pre.mesh !== pk.rank.colour.mesh)
+    )
+      fail('invalid intermediate z-only draw');
+    if (pk.rank) {
+      checkColour(pk.display);
+      checkColour(pk.rank.colour);
+    }
+    if (pk.n) expectDraws += pk.rank ? expectedPasses : 1;
+    if (middle) expectDraws += expectedPasses;
+    if (pk.farN) expectDraws++;
     if (pk.farN && !pk.farData) fail(`frame ${frame}: far instances of a look with no far mesh`);
-    bodies += pk.n + pk.farN;
+    bodies += pk.n + middle + pk.farN;
+    middleBodies += middle;
     farBodies += pk.farN;
     const left = new Set(want);
-    // Near list then far list: each nearest first, each inside its distance band (see horde.ts LOD_PX, LOD_BACK).
+    // Near, intermediate and far lists: each nearest first, each inside its distance band (see horde.ts LOD_PX, LOD_BACK).
     const cp = camEnt.getPosition(),
-      farD = LOD_PX / gfx.pixelAngle();
-    for (const [buf, n, isFar] of [
-      [pk.data, pk.n, false],
-      [pk.farData, pk.farN, true],
+      farD = LOD_PX / gfx.pixelAngle(),
+      first = pk.rank ? Math.max(2.36, 0.00452 / gfx.pixelAngle()) : farD;
+    for (const [buf, n, key, low, high] of [
+      [pk.data, pk.n, 'near', 0, first],
+      [pk.rank?.data, middle, 'middle', first, farD],
+      [pk.farData, pk.farN, 'far', farD, Infinity],
     ] as const) {
       let prev = -1;
       for (let k = 0; k < n; k++) {
@@ -351,17 +533,18 @@ for (let frame = 0; frame < 40; frame++) {
           d = Math.hypot(buf![o + 12] - cp.x, buf![o + 13] - cp.y, buf![o + 14] - cp.z);
         if (d < prev - 1e-4)
           fail(
-            `frame ${frame}: ${isFar ? 'far' : 'near'} list not nearest first (${d.toFixed(3)} after ${prev.toFixed(3)})`,
+            `frame ${frame}: ${key} list not nearest first (${d.toFixed(3)} after ${prev.toFixed(3)})`,
           );
         prev = d;
-        if (isFar ? d < farD * 0.8 - 1e-3 : d > farD + 1e-3)
+        if (d < low * 0.8 - 1e-3 || d > high + 1e-3)
           fail(
-            `frame ${frame}: a zombie ${d.toFixed(1)} m off drawn ${isFar ? 'far' : 'near'} (switch at ${farD.toFixed(1)} m)`,
+            `frame ${frame}: a zombie ${d.toFixed(1)} m off drawn ${key} (range ${low.toFixed(1)} - ${high.toFixed(1)} m)`,
           );
       }
     }
     const recs = [
       ...Array.from({ length: pk.n }, (_, k) => [pk.data, k] as const),
+      ...Array.from({ length: middle }, (_, k) => [pk.rank!.data, k] as const),
       ...Array.from({ length: pk.farN }, (_, k) => [pk.farData!, k] as const),
     ];
     for (const [buf, k] of recs) {
@@ -378,6 +561,20 @@ for (let frame = 0; frame < 40; frame++) {
         continue;
       }
       left.delete(hit);
+      const packed = buf[o + 23],
+        identity = Math.max(-packed, packed - 1);
+      if (identity !== hit.inst.variation || packed > 0.5 !== hit.inst.support)
+        fail('instance fit or contact with ground lost');
+      if (hit.type === 0) {
+        const u = (
+          hit.plain.root.render!.meshInstances[0].getParameter('uIdentity') as unknown as {
+            data: number;
+          }
+        ).data;
+        if (identity !== u || identity < 1 || identity > 4194304)
+          fail('crowd and studio fitted different people');
+      } else if (identity !== 0) fail('changed signature character');
+      if (buf[o + 27] !== Math.fround(hit.inst.condition)) fail('instance wear lost');
       const nm = hit.plain.root.normalMatrix.data;
       if (
         !same(buf, o + 16, nm.subarray(0, 3), 3) ||
@@ -424,14 +621,62 @@ for (let frame = 0; frame < 40; frame++) {
   }
   if (rings) expectDraws++;
   if (st.bodies !== bodies) fail(`frame ${frame}: ${st.bodies} pose rows, expected ${bodies}`);
+  if (st.casters !== expectedDepth)
+    fail(`frame ${frame}: ${st.casters} shadow triangles vs ${expectedDepth}`);
   if (st.shadows !== rings) fail(`frame ${frame}: ${st.shadows} shadow rings, expected ${rings}`);
   if (st.draws !== expectDraws) fail(`frame ${frame}: ${st.draws} draws, expected ${expectDraws}`);
+  // Repeat with the colour prefix split. The full pose/caster set,
+  // shadow triangle count, LOD choice and per-actor data must survive.
+  horde.tight = true;
+  horde.flush(cam);
+  if (st.bodies + st.clipped !== bodies || st.casters !== expectedDepth || st.shadows !== rings)
+    fail('lost actors when clipping the colour stream');
+  let clipped = 0;
+  for (const [mesh, list] of byMesh) {
+    const pk = horde.peek(mesh)!;
+    if (!pk.rank) continue;
+    checkColour(pk.display);
+    checkColour(pk.rank.colour);
+    const expected = new Set(
+      list.filter(
+        (t) =>
+          t.plain.visible &&
+          fr.containsAabb(t.plain.root.render!.meshInstances[0].aabb) &&
+          t.inst.lod < 2,
+      ),
+    );
+    for (const [buf, n, cast, pre] of [
+      [pk.data, pk.n, pk.caster, pk.pre],
+      [pk.rank.data, pk.rank.colour.instancingCount, pk.rank.depth, pk.rank.pre],
+    ] as const) {
+      if (pre?.instancingCount !== n || cast.instancingCount < n)
+        fail('colour and prepass prefix disagree');
+      for (let k = 0; k < cast.instancingCount; k++) {
+        const o = k * F,
+          r = buf[o + 19] * PF;
+        const hit = Array.from(expected).find((t) =>
+          same(buf, o, t.plain.root.getWorldTransform().data, 16),
+        );
+        if (!hit) {
+          fail('missing shadow caster in reordered stream');
+          continue;
+        }
+        expected.delete(hit);
+        if (!same(pk.pose, r, hit.plain.parts, PF)) fail('wrong pose in reordered stream');
+        if (k < n) continue;
+        checkSeparation(mesh, hit.plain, fr);
+        clipped++;
+      }
+    }
+    if (expected.size) fail('lost a walker in shadow stream');
+  }
+  if (clipped !== st.clipped) fail('clipped count differs from streams');
   if (frame === 39) {
     const plainDraws = twins.reduce(
       (n, tw) =>
         n +
         (tw.plain.visible
-          ? (fr.containsAabb(tw.plain.root.render!.meshInstances[0].aabb) ? 2 : 0) +
+          ? (fr.containsAabb(tw.plain.root.render!.meshInstances[0].aabb) ? 1 : 0) +
             (fr.containsAabb((shadowOf(tw.plain) as PC.Entity).render!.meshInstances[0].aabb)
               ? 1
               : 0)
@@ -444,9 +689,18 @@ for (let frame = 0; frame < 40; frame++) {
   }
 }
 console.log(
-  `${compared} zombie-frames compared bit for bit (${farBodies} with the far mesh; ${hidden} hidden, ${offscreen} out of view skipped), ${ringsSeen} shadow rings`,
+  `${compared} zombie-frames compared bit for bit (${middleBodies} middle, ${farBodies} with the far mesh; ${hidden} hidden, ${offscreen} out of view skipped), ${ringsSeen} shadow rings`,
 );
-if (!compared || !hidden || !offscreen || !farBodies || farBodies === compared)
+console.log(`tested ${skinned} animated vertices of ${skipped} shadow-only poses`);
+if (!skipped || !skinned) fail('no actors outside the tighter frustum');
+if (
+  !compared ||
+  !hidden ||
+  !offscreen ||
+  !middleBodies ||
+  !farBodies ||
+  farBodies + middleBodies === compared
+)
   fail('the run did not cover near, far, hidden and out-of-view zombies');
 // Every zombie look has a far mesh with the same parts and box, and fewer triangles; bosses have none.
 const tris = (m: PC.Mesh) => m.primitive[0].count / 3;
@@ -469,11 +723,55 @@ console.log(
   `far meshes: ${(100 * (1 - farTris / nearTris)).toFixed(0)}% fewer triangles than near (${(nearTris / twins.length).toFixed(0)} -> ${(farTris / twins.length).toFixed(0)} a zombie)`,
 );
 
+if (multi) {
+  // Force a real instance buffer reallocation, then empty it.
+  const { WALKER_LOOKS } = await import('../client/src/cast');
+  const extra = WALKER_LOOKS.map((look) => new Chibi(look, true));
+  const common = [...twins.map((tw) => tw.inst).filter((c) => c.middle), ...extra];
+  camEnt.setPosition(0, 1.5, 0);
+  camEnt.setEulerAngles(0, 0, 0);
+  horde.lod = false;
+  for (const inst of common) {
+    inst.group.setPosition(0, 0, -2);
+    inst.visible = true;
+  }
+  gfx.app.root.syncHierarchy();
+  horde.flush(cam);
+  const unique = new Set(common.map((c) => c.mesh));
+  let largest = 0;
+  for (const mesh of unique) {
+    const pk = horde.peek(mesh)!;
+    checkColour(pk.display);
+    largest = Math.max(largest, pk.n);
+  }
+  assert(largest > 16);
+  assert.equal(unique.size, WALKER_LOOKS.length);
+  horde.lod = true;
+  horde.nearScale = 0;
+  horde.flush(cam);
+  for (const mesh of unique) {
+    const pk = horde.peek(mesh)!;
+    assert.equal(pk.n, 0);
+    assert(pk.rank!.colour.instancingCount > 0);
+    checkColour(pk.display);
+    checkColour(pk.rank!.colour);
+  }
+  for (const c of extra) c.dispose();
+  console.log('Audited colour ranges on', checked.size, 'meshes, up to', largest, 'instances');
+  assert(checked.size >= unique.size * 2);
+}
 // No camera: nothing is drawn.
 horde.flush(null);
 if (horde.stats.draws !== 0 || twins.some((tw) => tw.inst.onScreen))
   fail('with no camera something is still drawn');
 
+for (const { inst } of twins) {
+  const pk = horde.peek(inst.mesh)!;
+  if (pk.rank) {
+    checkColour(pk.display);
+    checkColour(pk.rank.colour);
+  }
+}
 // ------------------------------------------------------------------ shaders
 const HEAD_VS =
   '#version 300 es\n#define attribute in\n#define varying out\n#define texture2D texture\nprecision highp float;\n';
@@ -481,26 +779,64 @@ const HEAD_FS =
   '#version 300 es\n#define varying in\n#define texture2D texture\nprecision highp float;\nout highp vec4 pc_fragColor;\n#define gl_FragColor pc_fragColor\n';
 if (spawnSync('glslangValidator', ['--version']).status === 0) {
   const dir = mkdtempSync(join(tmpdir(), 'horde-glsl-'));
-  for (const [name, m] of [
+  const variants = [
+    ['solid', gfx.toonMat],
+    ['wall', gfx.wallMat],
+    ['floor', gfx.toonTexMat],
+    ['ceiling', gfx.ceilMat],
+    ['decal', gfx.makeDecal()],
+    ['shellDepth', gfx.shellSurface],
+    ['floorDepth', gfx.floorSurface],
+    ['hands', gfx.toonVM],
+    ['handDepth', gfx.handSurface],
+    ['scenery', gfx.sceneryMat],
+    ['sceneryDepth', gfx.scenerySurface],
+    ['foliage', gfx.foliageMat],
+    ['hordeDepth', gfx.hordeSurface],
     ['toonHorde', gfx.hordeToonMat],
+    ...Array.from(gfx.hordeFinishes, ([tag, m]) => ['toonHorde' + tag, m] as const),
     ['inkHorde', gfx.hordeInkMat],
     ['toonParts', gfx.toonPartsMat],
+    ['infectedParts', gfx.infectedPartsMat],
+    ['partnerDepth', gfx.partnerSurface],
     ['inkParts', gfx.outlinePartsMat],
     ['shadowInst', gfx.makeUnlitInst(0.38)],
-  ] as const) {
-    const d = m.shaderDesc!;
-    for (const [ext, src] of [
-      ['vert', HEAD_VS + d.vertexGLSL],
-      ['frag', HEAD_FS + d.fragmentGLSL],
-    ] as const) {
-      const f = join(dir, `${name}.${ext}`);
-      writeFileSync(f, src);
-      const r = spawnSync('glslangValidator', [f], { encoding: 'utf8' });
-      if (r.status !== 0) fail(`${name}.${ext} does not compile:\n${r.stdout}`);
+  ] as const;
+  let compiled = 0,
+    expected = 0;
+  try {
+    for (const [name, m] of variants) {
+      const d = m.shaderDesc!;
+      // Include the engine's material defines in both stages. Some variants
+      // share a shader name but use different constant surface families.
+      const defines = Array.from(m.defines, ([key, v]) => '#define ' + key + ' ' + v + '\n').join(
+        '',
+      );
+      const vertex = join(dir, name + '.vert');
+      const fragment = join(dir, name + '.frag');
+      const grid = d.fragmentGLSL!.includes('#ifdef FOUR_LIGHTS') && !m.getDefine('OCCLUDER_PASS');
+      const modes = grid
+        ? ['', '#define FOUR_LIGHTS 1\n'].flatMap((light) => [light, light + '#define INLAND 1\n'])
+        : [''];
+      for (const mode of modes) {
+        ++expected;
+        writeFileSync(vertex, HEAD_VS + mode + defines + d.vertexGLSL);
+        writeFileSync(fragment, HEAD_FS + mode + defines + d.fragmentGLSL);
+        const r = spawnSync('glslangValidator', ['-l', vertex, fragment], { encoding: 'utf8' });
+        if (r.status !== 0)
+          fail(
+            name + ' ' + mode + ' does not compile and link:\n' + (r.error ?? r.stdout + r.stderr),
+          );
+        else ++compiled;
+      }
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
   console.log(
-    'shaders: horde toon, horde ink, parts toon, parts ink and instanced shadow compile as GLSL ES 3.00',
+    'shaders:',
+    compiled + '/' + expected,
+    'programs compiled and linked as GLSL ES 3.00',
   );
 } else console.log('shaders: glslangValidator not installed, not compiled');
 

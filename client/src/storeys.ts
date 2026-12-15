@@ -5,11 +5,13 @@ import * as pc from 'playcanvas';
 import { TILE, STOREY } from '../../shared/constants';
 import { F, RAMP_DX, RAMP_DZ, isIndoor, type RailStyle } from '../../shared/level';
 import { box, cylinder, trs } from './geo';
-import { type Batch, rgb, type V3 } from './gfx';
+import { rgb, type V3 } from './colour';
+import type { GeometryBatch as Batch } from './worldkit';
+import { flight, ladderFoot, ladderLip, rungSpacing, rungWidth } from './stair-geometry';
 import { type Ctx, CHUNK, newGeo, quad, sideQuad, aabb, mul, mix3, SLAB_T } from './worldkit';
-import { floorColors, waterLevelOf } from './ground';
+import { waterLevelOf } from './water-level';
 import { indoorAtriumMap } from './areas';
-import { closedStoreys } from './sidedoors';
+import { closedStoreys } from './closed-storeys';
 
 const T = TILE;
 const EDGE = 0xb4b1c8,
@@ -81,10 +83,13 @@ function bar(
   return m;
 }
 
-export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch): void {
+export function buildStoreys(
+  ctx: Ctx,
+  batchFor: (x: number, z: number) => Batch,
+  floorBase: (f: number) => V3,
+): void {
   const { L, def, W, H } = ctx,
     { levels, WH, wall, look, base, top } = ctx.S;
-  const floorBase = floorColors(ctx.theme);
   const inb = (x: number, z: number) => x >= 0 && z >= 0 && x < W && z < H;
   const coastal = def.id === 'ch6a' || def.id === 'ch6b';
   const urbanCh1 = def.id === 'ch1';
@@ -843,7 +848,7 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
       continue;
     }
     const style = r.style ?? 'stairs';
-    const cells = alongX ? r.x1 - r.x0 + 1 : r.z1 - r.z0 + 1;
+    const { cells, road, count: n, rise, run } = flight(r);
     // Low end of the flight along its axis, and its extent across.
     const low = (sgn > 0 ? (alongX ? r.x0 : r.z0) : (alongX ? r.x1 : r.z1) + 1) * T;
     const high = low + sgn * cells * T;
@@ -854,7 +859,7 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
     const f = def.floor[r.lv * WH + r.z0 * W + r.x0];
 
     // ---- 1) Parking Garage smooth vehicular concrete drive ramp ('garage_ramp')
-    if (style === 'garage_ramp') {
+    if (road) {
       const slabC = 0x67657e,
         curbY = 0xffcc3d,
         curbK = 0x262438;
@@ -947,10 +952,6 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
     }
 
     // ---- 2) Stepped flights: 'stairs', 'steel_stairs', 'fire_escape', 'stone_stairs'
-    const per = Math.max(3, Math.round(STOREY / cells / 0.2)),
-      n = cells * per;
-    const rise = STOREY / n,
-      run = (cells * T) / n;
     const openUnder = style === 'steel_stairs' || style === 'fire_escape';
     const treadCol =
       style === 'steel_stairs'
@@ -1190,10 +1191,10 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
       pz = dx,
       HW = 0.34; // across the ladder
     // Crisp urban fixed-wall ladder pitch (~0.48 m base offset instead of sprawling 1.83 m diagonally across sidewalks `a2_44`, `52`!)
-    const fx = cx + dx * (T / 2 - 0.54),
-      fz = cz + dz * (T / 2 - 0.54); // foot
-    const hx = cx + dx * (T / 2 - 0.06),
-      hz = cz + dz * (T / 2 - 0.06),
+    const fx = cx + dx * (ladderFoot - T / 2),
+      fz = cz + dz * (ladderFoot - T / 2); // foot
+    const hx = cx + dx * (T / 2 - ladderLip),
+      hz = cz + dz * (T / 2 - ladderLip),
       hy = yb + STOREY; // head, at the edge it climbs to
     const len = Math.hypot(hx - fx, hy - yb, hz - fz),
       ux = (hx - fx) / len,
@@ -1284,14 +1285,14 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
         );
       }
     }
-    for (let d = 0.3; d < len - 0.1; d += 0.3) {
+    for (let d = rungSpacing; d < len - 0.1; d += rungSpacing) {
       const x = fx + ux * d,
         y = yb + uy * d,
         z = fz + uz * d;
       b.add(
         cube,
         RUNG,
-        bar(x - px * HW, y, z - pz * HW, x + px * HW, y, z + pz * HW, 0.07, 0.07),
+        bar(x - px * HW, y, z - pz * HW, x + px * HW, y, z + pz * HW, rungWidth, rungWidth),
         'none',
       );
     }

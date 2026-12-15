@@ -8,6 +8,8 @@ export interface Geo {
   col: number[];
   uv: number[];
   idx: number[];
+  /** Surface class, stored in the unused colour byte of static geometry. */
+  finish?: number[];
 }
 const empty = (): Geo => ({ pos: [], nor: [], col: [], uv: [], idx: [] });
 
@@ -233,6 +235,7 @@ export function make(g: Geo, color?: number, m?: pc.Mat4): Geo {
     col: g.col.slice(),
     uv: g.uv.slice(),
     idx: g.idx.slice(),
+    finish: g.finish?.slice(),
   };
   if (m) {
     const nm = m.clone().invert().transpose();
@@ -261,6 +264,7 @@ export function make(g: Geo, color?: number, m?: pc.Mat4): Geo {
 
 export function merge(list: Geo[]): Geo {
   const out = empty();
+  if (list.some((g) => g.finish)) out.finish = [];
   const hasUv = list.every((g) => g.uv.length > 0),
     hasNor = list.every((g) => g.nor.length > 0);
   for (const g of list) {
@@ -270,6 +274,7 @@ export function merge(list: Geo[]): Geo {
     if (hasNor) for (const v of g.nor) out.nor.push(v);
     if (g.col.length) for (const v of g.col) out.col.push(v);
     else for (let i = 0; i < n * 3; i++) out.col.push(1);
+    if (out.finish) for (let i = 0; i < n; i++) out.finish.push(g.finish?.[i] ?? 255);
     if (hasUv) for (const v of g.uv) out.uv.push(v);
     for (const i of g.idx) out.idx.push(base + i);
   }
@@ -626,9 +631,10 @@ export function insideOut(g: Geo): Geo {
 /** `alpha` (optional, one byte per vertex) fills the colour alpha channel, e.g. a part index. */
 export function toMesh(
   device: pc.GraphicsDevice,
-  g: Geo,
+  g: { [P in keyof Geo]: ArrayLike<number> },
   pin = true,
   alpha?: ArrayLike<number>,
+  skin?: Float32Array,
 ): pc.Mesh {
   const mesh = new pc.Mesh(device);
   const n = g.pos.length / 3;
@@ -641,10 +647,11 @@ export function toMesh(
     c[i * 4] = has ? Math.round(g.col[i * 3] * 255) : 255;
     c[i * 4 + 1] = has ? Math.round(g.col[i * 3 + 1] * 255) : 255;
     c[i * 4 + 2] = has ? Math.round(g.col[i * 3 + 2] * 255) : 255;
-    c[i * 4 + 3] = alpha ? alpha[i] : 255;
+    c[i * 4 + 3] = alpha ? alpha[i] : (g.finish?.[i] ?? 255);
   }
   mesh.setColors32(c);
-  if (g.uv.length) mesh.setUvs(0, new Float32Array(g.uv));
+  if (skin) mesh.setVertexStream(pc.SEMANTIC_TEXCOORD0, skin, 4);
+  else if (g.uv.length) mesh.setUvs(0, new Float32Array(g.uv));
   mesh.setIndices(n > 65535 ? new Uint32Array(g.idx) : new Uint16Array(g.idx));
   mesh.update(pc.PRIMITIVE_TRIANGLES);
   // Shared meshes outlive any single entity: hold a reference so destroying

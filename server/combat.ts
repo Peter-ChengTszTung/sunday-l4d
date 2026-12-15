@@ -35,7 +35,7 @@ import {
 import { partLive, partWorld, bossParts, BPART } from '../shared/bosses';
 import { QUIET } from '../shared/quests';
 import type { Level } from '../shared/level';
-import type { ClientMsg, GameEvent } from '../shared/protocol';
+import { type ClientMsg, type GameEvent, type ShotEvent, recordContact } from '../shared/protocol';
 import { r2, EYE, shotEyeY, REACH_DY, BLAST_FF, GRABBER } from './tuning';
 import type { HitInfo, Player, Zombie } from './types';
 import type { Traps } from './traps';
@@ -190,11 +190,14 @@ export function onFire(room: CombatHost, p: Player, m: Extract<ClientMsg, { t: '
   p.lastFire = clock;
   p.fireW = wi;
   p.shotAt[wi] = clock;
-  if (e) room.events.push(['shot', p.id, wi, r2(e[0]), r2(e[1]), r2(e[2])]);
+  // Keep the shot before deaths and boss responses. Only validated contacts
+  // are appended as cosmetic information for teammates before the next tick.
+  const shot: ShotEvent | null = e ? ['shot', p.id, wi, r2(e[0]), r2(e[1]), r2(e[2])] : null;
+  if (shot) room.events.push(shot);
   // A swing is quiet: it wakes nobody.
   if (wp.melee) {
     if (!gut) room.traps.swing(p, wp.range);
-    if (Array.isArray(m.h)) meleeHits(room, p, wp, m.h, gut);
+    if (Array.isArray(m.h)) meleeHits(room, p, wp, m.h, gut, shot);
     return;
   }
   room.alertNear(p.x, p.gy, p.z, 22);
@@ -213,7 +216,7 @@ export function onFire(room: CombatHost, p: Player, m: Extract<ClientMsg, { t: '
   if (e && !gut) room.traps.shot(p, e[0], e[1], e[2], wp.range);
   if (!Array.isArray(m.h)) return;
   if (wp.pierce > 1 && !gut) {
-    pierceHits(room, p, wi, m.h, e);
+    pierceHits(room, p, wi, m.h, e, shot);
     return;
   }
   let budget = wp.pellets;
@@ -252,6 +255,7 @@ export function onFire(room: CombatHost, p: Player, m: Extract<ClientMsg, { t: '
     const front = armoredFront(z.type, z.st, z.ry, z.x, z.z, p.x, p.z);
     // A Hardhat's helmet rings and the head hit counts as a body hit (headMult 1 already; no headshot credit).
     const helmet = nh > 0 && helmeted(z.type);
+    recordContact(shot, z.id, nh > 0, front || helmet, gut ? BPART.BELLY : part);
     if (front || helmet) room.events.push(['clang', z.id]);
     // Falloff from the server's view of the distance; the slack above stays at the range floor.
     room.damageZombie(
@@ -322,6 +326,7 @@ function pierceHits(
   wi: number,
   claims: unknown[],
   e: [number, number, number] | null,
+  shot: ShotEvent | null,
 ): void {
   const wp = WEAPONS[wi];
   const seen = new Set<number>();
@@ -361,6 +366,7 @@ function pierceHits(
     }
     // A Tinpot's front takes a share of even a piercing round and stops it dead.
     if (armoredFront(z.type, z.st, z.ry, z.x, z.z, p.x, p.z)) {
+      recordContact(shot, z.id, head, true);
       room.events.push(['clang', z.id]);
       room.damageZombie(
         z,
@@ -372,6 +378,7 @@ function pierceHits(
       break;
     }
     const helmet = head && helmeted(z.type);
+    recordContact(shot, z.id, head, helmet, part);
     if (helmet) room.events.push(['clang', z.id]);
     room.damageZombie(
       z,
@@ -396,6 +403,7 @@ function meleeHits(
   wp: WeaponDef,
   claims: unknown[],
   gut: Zombie | null,
+  shot: ShotEvent | null,
 ): void {
   const M = wp.melee!,
     fx = -Math.sin(p.ry),
@@ -412,6 +420,7 @@ function meleeHits(
       : claimPart(room, p, z, h[3], M.reach + ZTYPES[z.type].radius + 1);
     // From inside, whatever swallowed you is all around you: no reach or cone to check.
     if (gut) {
+      recordContact(shot, z.id, false, false, part);
       room.damageZombie(z, meleeDamage(wp, z.type), p, false, {
         kind: 'melee',
         part,
@@ -433,6 +442,7 @@ function meleeHits(
     )
       continue;
     if (!room.sight(p.x, p.gy, p.z, z.x, z.y, z.z)) continue;
+    recordContact(shot, z.id, false, false, part);
     // A swing into a rushing Charger levels it (Room.damageZombie: CHARGER.levelMelee x and the stagger).
     room.damageZombie(z, meleeDamage(wp, z.type), p, false, {
       kind: 'melee',
@@ -607,6 +617,7 @@ export function onShove(room: CombatHost, p: Player): void {
   const fx = -Math.sin(p.ry),
     fz = -Math.cos(p.ry);
   let hitFloatie = false;
+  let contacts: number[] | undefined;
   for (const z of [...room.zombies.values()]) {
     const dx = z.x - p.x,
       dz = z.z - p.z,
@@ -622,6 +633,9 @@ export function onShove(room: CombatHost, p: Player): void {
     }
     // A module-driven special may take the shove its own way (an Under-Bed under its car lets go and crawls out).
     if (room.shoveSpecial(z, p)) continue;
+    // Only the normal shove response below. Boss and special overrides
+    // present their own events. A client cannot supply this list.
+    (contacts ??= []).push(z.id);
     // A lassoed survivor's shove that reaches their Snatcher knocks it loose (stun first: damageZombie's break check then skips it).
     if (z.type === ZT.SNATCHER && z.st === ZSTATE.PIN && z.target === p.id) {
       z.stun = 1.2;
@@ -706,7 +720,7 @@ export function onShove(room: CombatHost, p: Player): void {
     z.vx = z.vz = 0;
     room.unpin(q);
   }
-  room.events.push(['shove', p.id]);
+  room.events.push(contacts ? ['shove', p.id, contacts] : ['shove', p.id]);
 }
 /** HitInfo for a shove by `p`. */
 const SHOVE = (p: Player): Partial<HitInfo> => ({ kind: 'shove', sx: p.x, sz: p.z });

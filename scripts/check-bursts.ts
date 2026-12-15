@@ -25,7 +25,17 @@ import { dataOf, type ChapterData } from '../server/chapterdata';
 import { Room } from '../server/room';
 import { INF } from '../server/tuning';
 import type { Player } from '../server/types';
-import { sideDoorStyle } from '../client/src/sidedoor-style';
+import { sideDoorKey } from '../client/src/side-role';
+import { STYLES as classic } from '../client/src/classic/sidedoor-style';
+import { STYLES as realism } from '../client/src/sidedoor-style';
+function sideDoorStyle(...args: Parameters<typeof sideDoorKey>) {
+  const key = sideDoorKey(...args);
+  const a = classic[key],
+    b = realism[key];
+  if (!a || !b || a.key !== key || b.key !== key || a.shape !== b.shape)
+    throw Error('Mismatched side door ' + key);
+  return a;
+}
 
 /** Least distance (tiles) from a burst-room door to a safe-room door (docs/traps-and-bursts.html, "Burst rooms": 25 m). */
 const SAFE_GAP = 13;
@@ -264,7 +274,7 @@ function fakeDoorChecks(name: string, L: Level): void {
     console.log(
       `ok: ${name}: ${def.fakeDoors.length} look-alike door(s) sit in walls facing floor`,
     );
-  // No tell by paint: every door style (client/src/sidedoor-style.ts) the chapter shows is worn by real doors and by look-alikes.
+  // No tell by paint: every door style (client/src/side-role.ts) the chapter shows is worn by real doors and by look-alikes.
   const worn = new Map<string, [number, number]>();
   const wear = (key: string, i: number) => {
     const w = worn.get(key) ?? [0, 0];
@@ -292,7 +302,7 @@ function fakeDoorChecks(name: string, L: Level): void {
 
 /**
  * No tell by height: a side door (real or look-alike) must sit in a full-height wall. Its own wall column reaches the
- * ceiling (so every door gets the same leaves and header, client/src/sidedoors.ts topOf), and every wall tile of its
+ * ceiling (so every door gets the same leaves and header, client/src/closed-storeys.ts topOf), and every wall tile of its
  * run with an indoor floor right behind it is at least as tall as that room's ceiling (else the room's ceiling and
  * roof show over the wall behind a real door, and nothing does behind a look-alike).
  * The run checked: a real door's whole front wall (the room's extent along the wall, +-1), a look-alike's tiles +-2.
@@ -310,7 +320,7 @@ function wallHeightChecks(name: string, L: Level): void {
       for (let z = d.z0; z <= d.z1; z++)
         for (let x = d.x0; x <= d.x1; x++) side[(d.lv ?? 0) * WH + z * W + x] = 1;
   const solid = (n: number) => side[n] === 1 || (def.floor[n] === F.NONE && !def.air[n]);
-  /** Top (absolute m) of the wall stack node (x,z,lv) stands in, as client/src/sidedoors.ts closedStoreys draws it; -1 if not a wall. */
+  /** Top (absolute m) of the wall stack node (x,z,lv) stands in, as client/src/closed-storeys.ts closedStoreys draws it; -1 if not a wall. */
   const stackTop = (x: number, z: number, lv: number): number => {
     const c = z * W + x;
     for (let k = 0; k < levels;) {

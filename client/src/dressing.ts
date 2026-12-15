@@ -1,16 +1,48 @@
+import { buildings } from './realism/buildings';
+import { interiorFinishes } from './realism/venues';
+import { tailors } from './blueprints/dummies';
+import { shopping } from './blueprints/shopfloor';
+import { vending as drinkVendor, cabinetScale } from './blueprints/vending';
+import { boards } from './blueprints/pavement';
+import { care } from './blueprints/rounds';
+import { gurney as medicalBed } from './blueprints/wards';
+import { chairs } from './blueprints/concourse';
+import { handrails, curtains, portable } from './blueprints/bays';
+import { fittings, plumbing } from './blueprints/maintenance';
+import { hospitalRooms, placards, wayplates } from './blueprints/hangings';
+import { service } from './dressing/utilities';
+import type { SurfaceBlueprint } from './blueprints/surfaces';
+import { wallPaint } from './realism/scrawl';
+import { vessels, shoots } from './blueprints/gardens';
+import { sitework } from './blueprints/roadworks';
+import { cycles } from './blueprints/cycles';
+import { auditorium } from './realism/picturehouse';
 // Set dressing: deterministic, purely decorative clutter scattered over a
 // chapter (street furniture, ward trolleys, mall kiosks, yard junk, forest
 // floor, wall posters and scribbles). Nothing here collides or blocks sight:
-// `solid`/`opaque` are never touched. Everything is written straight into the
-// per-chunk prop batches, so it costs no extra draw calls.
+// `solid`/`opaque` are never touched. Small shapes go to per-chunk batches and
+// repeated models are shared with the solid furniture via hardware instances.
 import { TILE, CEIL_H, STOREY } from '../../shared/constants';
 import { F, WALL, isIndoor, hash2 } from '../../shared/level';
-import { type Geo, box, sphere, cylinder } from './geo';
+import type { Stock } from './realism/stock';
+import { surfaceModel } from './blueprints/surfaces';
+import { collected } from './blueprints/waste';
+import { backshore, margin } from './blueprints/backshore';
+import { woodlandFloor, floorLitter } from './blueprints/strand';
+import { seafront } from './blueprints/seafront';
+import { rooftop } from './blueprints/climate';
+import { gravel } from './blueprints/geology';
+import { field, coverPlants } from './blueprints/turf';
+import { bay } from './blueprints/yard';
+import { barSeat } from './blueprints/canteen';
+import { washer as washMachine, washCart, washTable, washBasket } from './blueprints/laundry';
+import { type Geo, trs, box, sphere, cylinder } from './geo';
 import { type Batch, rgb, type V3 } from './gfx';
 import { type Ctx, CHUNK, newGeo, quad, storeyOfY } from './worldkit';
 import type { GlowSpot } from './atmo';
-import { closedStoreys } from './sidedoors';
-import { wallCaps, ceilingUnder, buildings, openSkyMap } from './areas';
+import { closedStoreys } from './closed-storeys';
+import { wallCaps, ceilingUnder, openSkyMap } from './areas';
+import { dressingModel } from './dressing/fabric';
 import { dressAreaStyleZones } from './dressing/index';
 
 const T = TILE,
@@ -20,6 +52,20 @@ const H2 = hash2;
 /** Overall amount of clutter. 1 = shipped look; lower it to thin every kit at once. */
 const DENSITY = 1;
 
+/** Dev survey follows actual item selection, including placement vetoes.
+ * Triangles count static batches only. Shared hardware props list their IDs. */
+export type DetailSample = {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  batch: number;
+  models: string[];
+  /** Height on the wall relative to y, for fixture surveys. */
+  mount?: number;
+};
+export type ObserveDetail = (sample: DetailSample) => void;
 export interface DressStats {
   items: number;
   wall: number;
@@ -154,8 +200,11 @@ export function buildDressing(
   batchFor: (x: number, z: number) => Batch,
   glows: Geo[],
   glowSpots: GlowSpot[],
+  stock: Stock,
+  observe?: ObserveDetail,
 ): DressStats {
   const t0 = performance.now();
+  const marks = wallPaint(ctx);
   const { def, W, H, L: LV } = ctx,
     { levels, WH, wall: SW, top: STOP } = ctx.S;
   // How high the walls let each room's ceiling be (areas.ts; arch.ts hangs the ceilings from the same numbers). Read with
@@ -177,9 +226,8 @@ export function buildDressing(
   let triCount = 0; // running total, for the per-category split in `stats`
 
   // ---------------------------------------------------------------- emitter
-  const chunkGeo = new Map<number, { s: Geo; h: Geo; x: number; z: number }>();
-  let S: Geo = newGeo(),
-    HULL: Geo = newGeo();
+  const chunkGeo = new Map<number, { s: Geo; x: number; z: number }>();
+  let S: Geo = newGeo();
   const glow = newGeo();
   let ox = 0,
     oy = 0,
@@ -239,19 +287,21 @@ export function buildDressing(
   /** Start an item at world metres (x, z), rotated `yaw` about Y (local +Z maps to (sin yaw, cos yaw)). */
   const begin0 = (x: number, z: number, yaw: number, y = 0, seed = 0): void => {
     const slv = Math.round(y / STOREY);
-    veto = keepClear.some(
-      ([x0, z0, x1, z1, lv]) => lv === slv && x > x0 - 1 && x < x1 + 1 && z > z0 - 1 && z < z1 + 1,
-    );
+    veto =
+      !!auditorium(def.id, slv, Math.floor(x / T), Math.floor(z / T)) ||
+      keepClear.some(
+        ([x0, z0, x1, z1, lv]) =>
+          lv === slv && x > x0 - 1 && x < x1 + 1 && z > z0 - 1 && z < z1 + 1,
+      );
     const cx = Math.floor(x / (CHUNK * T)),
       cz = Math.floor(z / (CHUNK * T)),
       k = cz * 1000 + cx;
     let c = chunkGeo.get(k);
     if (!c) {
-      c = { s: newGeo(), h: newGeo(), x, z };
+      c = { s: newGeo(), x, z };
       chunkGeo.set(k, c);
     }
     S = c.s;
-    HULL = c.h;
     ox = x;
     oy = y;
     oz = z;
@@ -265,10 +315,6 @@ export function buildDressing(
   const pick = <V>(r: number, a: readonly V[]): V =>
     a[Math.min(a.length - 1, Math.floor(r * a.length))];
 
-  /** Tops of the parts built so far for the item being placed (reset when the placement changes), for `prim`. */
-  const itemTops: { y: number; x0: number; x1: number; z0: number; z1: number }[] = [];
-  let itemKey = '';
-  /** One primitive in item space. `o`: 0 = no ink, 1 = box hull, 2 = smooth hull. */
   function prim(
     tp: Tpl,
     color: number,
@@ -328,22 +374,6 @@ export function buildDressing(
     const cr = ((color >> 16) & 255) / 255,
       cg = ((color >> 8) & 255) / 255,
       cb = (color & 255) / 255;
-    const hull = o && into === S ? HULL : null,
-      hb = hull ? hull.pos.length / 3 : 0;
-    const t = Math.max(0.007, Math.min(0.02, Math.min(sx * tp.ex, sy * tp.ey, sz * tp.ez) * 0.22));
-    const kx = 1 + t / (sx * tp.ex),
-      ky = 1 + t / (sy * tp.ey),
-      kz = 1 + t / (sz * tp.ez);
-    const key = `${ox},${oy},${oz},${ca}`;
-    if (key !== itemKey) {
-      itemKey = key;
-      itemTops.length = 0;
-    }
-    let topY = -Infinity,
-      bx0 = Infinity,
-      bx1 = -Infinity,
-      bz0 = Infinity,
-      bz1 = -Infinity;
     for (let i = 0; i < n; i++) {
       const px = P[i * 3] * sx,
         py = P[i * 3 + 1] * sy,
@@ -364,52 +394,9 @@ export function buildDressing(
       into.pos.push(wx, wy, wz);
       into.nor.push(nx, ny, nz);
       into.col.push(cr, cg, cb);
-      topY = Math.max(topY, wy);
-      bx0 = Math.min(bx0, wx);
-      bx1 = Math.max(bx1, wx);
-      bz0 = Math.min(bz0, wz);
-      bz1 = Math.max(bz1, wz);
-      if (hull) {
-        let qx2: number, qy2: number, qz2: number;
-        if (o === 1) {
-          const hx = px * kx,
-            hy = py * ky,
-            hz = pz * kz;
-          qx2 = a00 * hx + a01 * hy + a02 * hz + tx;
-          qy2 = m10 * hx + m11 * hy + m12 * hz + ty;
-          qz2 = a20 * hx + a21 * hy + a22 * hz + tz;
-        } else {
-          qx2 = wx + nx * t;
-          qy2 = wy + ny * t;
-          qz2 = wz + nz * t;
-        }
-        // An outline's underside that lands within a centimetre of what the part stands on (a floor, or the top
-        // of a part of the same item under it: a bottle on its cooler) flickers with it, a dark ring round the
-        // part: sink it 1.5 cm into that surface. Its sides still draw the ring.
-        if (qy2 < wy) {
-          const fy = Math.round(qy2 / STOREY) * STOREY;
-          if (Math.abs(qy2 - fy) < 0.012) qy2 = fy - 0.015;
-          else
-            for (const u of itemTops)
-              if (
-                Math.abs(qy2 - u.y) < 0.012 &&
-                qx2 > u.x0 - 0.05 &&
-                qx2 < u.x1 + 0.05 &&
-                qz2 > u.z0 - 0.05 &&
-                qz2 < u.z1 + 0.05
-              ) {
-                qy2 = u.y - 0.015;
-                break;
-              }
-        }
-        hull.pos.push(qx2, qy2, qz2);
-        hull.nor.push(nx, ny, nz);
-      }
     }
     for (let i = 0; i < I.length; i++) into.idx.push(base + I[i]);
-    if (into === S) itemTops.push({ y: topY, x0: bx0, x1: bx1, z0: bz0, z1: bz1 });
-    triCount += (I.length / 3) * (hull ? 2 : 1);
-    if (hull) for (let i = 0; i < I.length; i++) hull.idx.push(hb + I[i]);
+    triCount += I.length / 3;
   }
   // Shorthands. All take the centre of the primitive except D (dome), which takes its base.
   const B = (
@@ -453,8 +440,6 @@ export function buildDressing(
     prim(sx < 0.12 ? BALL_S : BALL, c, x, y, z, sx, sy, sz, o);
   const D = (c: number, x: number, y: number, z: number, sx: number, sy = sx, sz = sx, o = 2) =>
     prim(DOME, c, x, y, z, sx, sy, sz, o);
-  const G = (c: number, x: number, z: number, r: number, h: number, rx = 0, rz = 0) =>
-    prim(BLADE, c, x, 0, z, r, h, r, 0, rx, 0, rz);
   /** Unlit, unfogged bright bit (screens, flames). */
   const GL = (
     c: number,
@@ -510,39 +495,41 @@ export function buildDressing(
     h: number;
     f: (r: number) => void;
   }
-  const it = (d: number, h: number, f: (r: number) => void): Item => ({ d, h, f });
+  let placed: string[] | undefined;
+  const it = (id: string, d: number, h: number, f: (r: number) => void): Item => ({
+    d,
+    h,
+    f: !observe
+      ? f
+      : (r) => {
+          const n = triCount,
+            models: string[] = [];
+          placed = models;
+          f(r);
+          placed = undefined;
+          if (!veto)
+            observe({
+              id,
+              x: ox,
+              y: oy,
+              z: oz,
+              yaw: Math.atan2(sa, ca),
+              batch: triCount - n,
+              models,
+            });
+        },
+  });
 
   // ---- street
-  const hydrant = it(0.42, 0.75, (r) => {
-    const c = r < 0.6 ? 0xe8413c : 0xffc94a;
-    C(c, 0, 0.29, 0, 0.14, 0.58);
-    D(c, 0, 0.56, 0, 0.15, 0.13, 0.15, 0);
-    C(c, 0, 0.36, 0, 0.065, 0.44, 0, 0, HP);
-    B(0xe8e6f2, 0, 0.72, 0, 0.07, 0.07, 0.07, 0);
-  });
-  const bollard = it(0.3, 0.92, () => {
-    C(0x3a3654, 0, 0.42, 0, 0.1, 0.84);
-    D(0x3a3654, 0, 0.84, 0, 0.1, 0.07, 0.1, 0);
-    C(0xffd43b, 0, 0.6, 0, 0.106, 0.12, 0);
-  });
-  const bin = it(0.62, 0.95, (r) => {
-    TP(pick(r, [0x3f9f7b, 0x5a6ea8, 0x8f6fb0]), 0, 0.42, 0, 0.27, 0.84);
-    C(DARK, 0, 0.87, 0, 0.29, 0.07, 0);
-    if (R(1) < 0.4) {
-      SP(0x3b3558, 0.44, 0.2, 0.04, 0.25, 0.21, 0.23);
-      B(0x3b3558, 0.44, 0.42, 0.04, 0.08, 0.08, 0.08, 0);
-    } else {
-      SP(CREAM, 0.05, 0.92, 0, 0.15, 0.08, 0.13, 0);
-      B(0xff8fa3, -0.08, 0.95, 0.05, 0.12, 0.07, 0.1, 0, 0.3, 0.5);
-    }
-  });
-  const bags = it(0.6, 0.5, (r) => {
-    SP(0x3b3558, -0.2, 0.22, 0, 0.28, 0.23, 0.25);
-    SP(0x4a4470, 0.25, 0.18, 0.06, 0.24, 0.19, 0.22);
-    B(0x3b3558, -0.2, 0.46, 0, 0.08, 0.08, 0.08, 0);
-    if (r < 0.3) SP(0x3b3558, 0.02, 0.5, -0.02, 0.2, 0.17, 0.19, 0);
-  });
-  const newsbox = it(0.45, 1.05, (r) => {
+  const hydrant = it('hydrant', 0.429, 0.754, (r) =>
+    furnished(sitework[3], r < 0.6 ? 0xa93828 : 0xb67b31),
+  );
+  const bollard = it('bollard', 0.302, 0.914, () => furnished(sitework[4]));
+  const bin = it('bin', 0.62, 0.95, (r) =>
+    furnished(collected('public'), r > 0.37 ? 0x58706b : 0x5c574a),
+  );
+  const bags = it('bags', 0.6, 0.5, (r) => furnished(collected(r < 0.3 ? 'liner' : 'pair')));
+  const newsbox = it('newsbox', 0.45, 1.05, (r) => {
     const c = pick(r, [0x3f7cc4, 0xe8413c, 0xffc94a, 0x4fa36a]);
     B(c, 0, 0.6, 0, 0.46, 0.8, 0.4);
     B(DARK, 0, 0.1, 0, 0.36, 0.2, 0.3, 0);
@@ -550,23 +537,14 @@ export function buildDressing(
     B(PAPER, 0, 0.66, 0.21, 0.24, 0.16, 0.02, 0);
     B(CREAM, 0, 1.03, 0, 0.4, 0.06, 0.3, 0);
   });
-  const cone = it(0.36, 0.55, (r) => {
-    const tip = r < 0.18;
-    B(0xff8a3c, 0, 0.025, 0, 0.34, 0.05, 0.34);
-    if (tip) {
-      K(0xff8a3c, 0.3, 0.14, 0.1, 0.13, 0.5, 2, 0, -HP * 1.05);
-    } else {
-      K(0xff8a3c, 0, 0.3, 0, 0.13, 0.5);
-      C(PAPER, 0, 0.3, 0, 0.075, 0.09, 0);
-    }
-  });
-  const meter = it(0.26, 1.3, (r) => {
+  const cone = it('cone', 0.36, 0.558, (r) => furnished(sitework[r < 0.207 ? 1 : 0]));
+  const meter = it('meter', 0.26, 1.3, (r) => {
     C(0x54506e, 0, 0.5, 0, 0.035, 1.0);
     B(0x6f7f9a, 0, 1.13, 0, 0.17, 0.28, 0.13);
     D(0x6f7f9a, 0, 1.27, 0, 0.085, 0.07, 0.065, 0);
     B(r < 0.5 ? 0xff4d5e : 0x8ce99a, 0, 1.17, 0.07, 0.1, 0.07, 0.01, 0);
   });
-  const sign = it(0.2, 2.5, (r) => {
+  const sign = it('sign', 0.2, 2.5, (r) => {
     C(0x54506e, 0, 1.2, 0, 0.03, 2.4);
     if (r < 0.35) {
       B(0xffd43b, 0, 2.15, 0.03, 0.44, 0.44, 0.03, 1, 0, 0, Math.PI / 4);
@@ -580,80 +558,37 @@ export function buildDressing(
       B(PAPER, 0, 2.0, 0.05, 0.26, 0.05, 0.01, 0);
     }
   });
-  const bike = it(0.34, 1.0, (r) => {
-    const c = pick(r, PASTEL),
-      lean = 0.16;
-    B(STEEL, -0.75, 0.42, -0.02, 0.05, 0.84, 0.05, 0); // rack post
-    for (const s of [-1, 1]) C(DARK, s * 0.48, 0.33, 0, 0.33, 0.045, 2, HP + lean);
-    B(c, -0.14, 0.56, -0.04, 0.72, 0.06, 0.05, 0, 0, 0, 0.62);
-    B(c, 0.2, 0.56, -0.04, 0.62, 0.06, 0.05, 0, 0, 0, -0.72);
-    B(DARK, -0.36, 0.86, -0.08, 0.24, 0.06, 0.12, 0);
-    B(DARK, 0.42, 0.94, -0.09, 0.06, 0.06, 0.46, 0);
+  const bike = it('bike', 0.34, 1.051, (r) => furnished(cycles[0], cloth(r)));
+  const planter = it('planter', 0.55, 0.868, (r) => {
+    furnished(vessels[r < 0.52 ? 0 : 1]);
+    furnished(shoots[R(61) < 0.691 ? 0 : 1], R(4) < 0.417 ? 0xfee9ae : 0xfaf8e8, 0.377);
   });
-  const planter = it(0.55, 0.85, (r) => {
-    B(r < 0.5 ? 0xa9a6ba : 0xb5894f, 0, 0.22, 0, 1.0, 0.44, 0.5);
-    SP(0x4f9f62, -0.2, 0.58, 0, 0.3, 0.22, 0.24);
-    SP(0x5fbb72, 0.24, 0.55, 0.02, 0.26, 0.19, 0.22, 0);
-    for (let i = 0; i < 3; i++)
-      B(
-        pick(R(i + 2), [0xff8fa3, 0xffd43b, 0xfff1e0]),
-        -0.3 + i * 0.28,
-        0.76 - (i % 2) * 0.05,
-        0.08,
-        0.09,
-        0.09,
-        0.09,
-        0,
-        0.5,
-        i,
-      );
-  });
-  const boxes = it(0.62, 0.8, (r) => {
-    B(0xc8a06a, -0.2, 0.22, 0, 0.56, 0.44, 0.5, 1, 0, r * 0.4);
-    B(0xfff1c9, -0.2, 0.445, 0, 0.1, 0.01, 0.5, 0, 0, r * 0.4);
-    B(0xb98d57, 0.36, 0.15, 0.04, 0.4, 0.3, 0.38, 1, 0, -r);
-    if (r < 0.6) B(0xd4ae78, -0.16, 0.6, 0, 0.4, 0.3, 0.36, 1, 0, r * 2);
-  });
-  const sawhorse = it(0.4, 0.95, () => {
-    for (let i = 0; i < 4; i++)
-      B(i % 2 ? PAPER : 0xff8a3c, -0.525 + i * 0.35, 0.78, 0, 0.35, 0.2, 0.05, 0);
-    B(DARK, 0, 0.78, -0.01, 1.42, 0.22, 0.04);
-    for (const s of [-1, 1])
-      for (const q of [-1, 1]) B(0x54506e, s * 0.55, 0.38, q * 0.13, 0.05, 0.78, 0.05, 0, q * 0.3);
-  });
-  const umbrella = it(0.8, 0.6, (r) => {
-    const c = pick(r, [0xff7ac8, 0x5ff0e0, 0xffd45e, 0x9d8cff, 0xe8413c]);
-    K(c, 0, 0.3, 0, 0.4, 0.26, 2, 0, 1.9);
-    C(DARK, 0.2, 0.23, 0, 0.014, 0.66, 0, 0, 1.9);
-    B(DARK, 0.5, 0.12, 0, 0.04, 0.1, 0.04, 0);
-  });
-  const cardboard = it(0.7, 0.1, (r) => {
-    B(0xc8a06a, 0, 0.02, 0, 0.9, 0.035, 0.6, 1, 0, r * 3);
-    B(0xb98d57, 0.1, 0.055, 0.05, 0.6, 0.03, 0.45, 0, 0, r * 5);
-  });
-  const scooter = it(0.3, 1.0, (r) => {
-    const c = pick(r, PASTEL);
-    B(c, 0, 0.12, 0, 0.7, 0.05, 0.14);
-    for (const s of [-1, 1]) C(DARK, s * 0.36, 0.09, 0, 0.09, 0.05, 0, HP);
-    C(STEEL, 0.34, 0.52, -0.05, 0.022, 0.86, 0, -0.12);
-    B(DARK, 0.34, 0.95, -0.1, 0.05, 0.05, 0.4, 0);
-  });
-  const postbox = it(0.5, 1.15, () => {
+  const boxes = it('boxes', 0.62, 0.8, (r) => furnished(collected(r < 0.6 ? 'stack' : 'stack2')));
+  const sawhorse = it('sawhorse', 0.4, 0.95, () => furnished(sitework[2]));
+  const [folder, , beachBall, brolly, parasol] = seafront;
+  const soft = (r: number) => pick(r, [0xc9bca1, 0x98846d, 0xa37871, 0x738684, 0x90838c]);
+  const cloth = (r: number) =>
+    pick(r, [0x923c31, 0x3a645d, 0xd59844, 0x365367, 0x96564e, 0x8c7131]);
+  const umbrella = it('umbrella', 0.8, 0.84, (r) =>
+    furnished(chap === 6 ? parasol : brolly, cloth(r)),
+  );
+  const cardboard = it('cardboard', 0.7, 0.1, (r) =>
+    furnished(collected(r < 0.46 ? 'paper' : 'paper2')),
+  );
+  const scooter = it('scooter', 0.3, 1.064, (r) => furnished(cycles[2], cloth(r)));
+  const postbox = it('postbox', 0.5, 1.15, () => {
     B(0x3f7cc4, 0, 0.6, 0, 0.5, 0.8, 0.45);
     C(0x3f7cc4, 0, 1.0, 0, 0.225, 0.5, 2, 0, HP);
     B(DARK, 0, 0.9, 0.23, 0.36, 0.05, 0.02, 0);
     B(PAPER, 0, 0.6, 0.23, 0.26, 0.16, 0.02, 0);
     for (const s of [-1, 1]) B(0x2b2540, s * 0.19, 0.1, 0, 0.07, 0.2, 0.36, 0);
   });
-  const vending = it(0.72, 1.95, (r) => {
+  const drinksCabinet = drinkVendor();
+  const vending = it('vending', 0.72, 1.95, (r) => {
     const c = pick(r, [0xe8413c, 0x3f7cc4, 0x39c5bb, 0xff7ac8]);
-    B(c, 0, 0.98, 0, 0.92, 1.92, 0.7);
-    B(DARK, 0, 0.07, 0, 0.94, 0.14, 0.72, 0);
-    GL(0xd8f6ff, -0.1, 1.25, 0.352, 0.56, 1.0, 0.01);
-    B(DARK, 0.33, 1.2, 0.355, 0.1, 0.5, 0.01, 0);
-    B(DARK, -0.1, 0.36, 0.355, 0.5, 0.16, 0.01, 0);
-    for (let j = 0; j < 3; j++)
-      B(pick(R(j), PASTEL), -0.1, 0.95 + j * 0.3, 0.36, 0.48, 0.14, 0.01, 0);
+    // A narrow non-colliding cabinet, including the power lead.
+    // Keep the original 94 × 72 cm footprint and the same front light.
+    furnishedScaled(drinksCabinet, ...cabinetScale, 0, c);
     glowSpots.push({
       x: ox + sa * 0.5,
       y: oy + 1.3,
@@ -663,208 +598,85 @@ export function buildDressing(
       k: 0.3,
     });
   });
-  const aboard = it(0.5, 0.95, (r) => {
-    const c = r < 0.5 ? 0x3a3654 : 0xffd43b;
-    for (const s of [-1, 1]) B(c, 0, 0.45, s * 0.14, 0.55, 0.92, 0.04, 1, s * 0.3);
-    B(r < 0.5 ? PAPER : DARK, 0, 0.62, 0.2, 0.36, 0.05, 0.01, 0, 0.3);
-    B(r < 0.5 ? 0xff8fa3 : DARK, 0, 0.45, 0.25, 0.26, 0.05, 0.01, 0, 0.3);
-  });
-  const bottleCrate = it(0.5, 0.5, (r) => {
-    B(pick(r, [0xe8413c, 0x3f7cc4, 0xffc94a]), 0, 0.16, 0, 0.6, 0.32, 0.44);
-    for (let i = 0; i < 3; i++)
-      for (let j = 0; j < 2; j++)
-        if (R(i * 2 + j) < 0.6)
-          C(i % 2 ? 0x4fa36a : 0x8a5a3c, -0.19 + i * 0.19, 0.36, -0.1 + j * 0.2, 0.05, 0.22, 0);
-  });
-  const wheelie = it(0.62, 1.1, (r) => {
-    const c = pick(r, [0x4fa36a, 0x3f7cc4, 0x54506e]);
-    B(c, 0, 0.5, 0, 0.55, 0.9, 0.56);
-    B(c, 0, 0.99, 0.02, 0.6, 0.07, 0.64, 1, R(1) < 0.3 ? -0.5 : 0);
-    for (const s of [-1, 1]) B(DARK, s * 0.28, 0.1, -0.2, 0.06, 0.2, 0.2, 0);
-  });
+  const aboard = it('aboard', 0.5, 0.95, (r) =>
+    furnished(boards[chap === 6 ? 4 : 1 + Math.floor(r * 3)]),
+  );
+  const bottleCrate = it('bottleCrate', 0.5, 0.5, (r) =>
+    furnished(collected('drinks'), pick(r, [0x883d2b, 0x344d5a, 0x7d6731])),
+  );
+  const wheelie = it('wheelie', 0.62, 1.15, (r) =>
+    furnished(collected(r < 0.3 ? 'overfull' : 'wheelie'), pick(r, [0x415b46, 0x395469, 0x4b4f52])),
+  );
 
   // ---- hospital
-  const gurney = it(0.8, 0.95, (r) => {
-    B(STEEL, 0, 0.56, 0, 1.75, 0.06, 0.66);
-    B(0xe8e6f2, 0, 0.66, 0, 1.7, 0.14, 0.62);
-    B(PAPER, -0.62, 0.77, 0, 0.36, 0.1, 0.44, 0);
-    B(pick(r, [0x74c0fc, 0x8ce99a, 0xa5d8ff]), 0.3, 0.75, 0, 1.0, 0.05, 0.64, 0);
-    for (const s of [-1, 1]) {
-      B(STEEL, s * 0.7, 0.3, 0, 0.05, 0.5, 0.56, 0);
-      B(DARK, s * 0.7, 0.05, 0, 0.1, 0.1, 0.6, 0);
-    }
-  });
-  const wheelchair = it(0.62, 0.95, (r) => {
-    const c = pick(r, [0x3b3a66, 0x39c5bb, 0xe8413c]);
-    B(c, 0, 0.46, 0, 0.46, 0.06, 0.44);
-    B(c, 0, 0.72, -0.2, 0.46, 0.46, 0.05);
-    for (const s of [-1, 1]) C(DARK, s * 0.27, 0.3, -0.08, 0.3, 0.04, 2, 0, HP);
-    B(STEEL, 0, 0.14, 0.3, 0.4, 0.03, 0.14, 0);
-  });
-  const ivStand = it(0.44, 1.75, (r) => {
-    C(STEEL, 0, 0.03, 0, 0.2, 0.05, 0);
-    C(STEEL, 0, 0.86, 0, 0.02, 1.66, 0);
-    B(STEEL, 0, 1.68, 0, 0.3, 0.03, 0.03, 0);
-    B(r < 0.5 ? 0xffc9d6 : 0xd8f6ff, 0.13, 1.48, 0, 0.13, 0.24, 0.06);
-    if (r > 0.3) B(0xfff3bf, -0.13, 1.52, 0, 0.11, 0.18, 0.05);
-  });
-  const chair = it(0.5, 0.9, (r) => {
+  const gurney = it('gurney', 0.8, 0.95, () =>
+    furnishedScaled(treatmentBed, 0.649, 0.92, 0.781, HP, 0x688887),
+  );
+  const wheelchair = it('wheelchair', 0.62, 0.95, (r) =>
+    furnishedScaled(chairs[0], 0.873, 0.938, 0.905, HP, r < 0.41 ? 0x476061 : 0x3f4646),
+  );
+  const ivStand = it('ivStand', 0.44, 1.75, () => furnished(care[6]));
+  const chair = it('chair', 0.5, 0.9, (r) => {
     const c = pick(r, [0x74c0fc, 0xffa94d, 0x8ce99a, 0xb197fc, 0xff8fa3]);
     B(c, 0, 0.45, 0, 0.46, 0.06, 0.44);
     B(c, 0, 0.72, -0.2, 0.46, 0.34, 0.05);
     for (const s of [-1, 1]) B(STEEL, s * 0.2, 0.22, 0, 0.04, 0.44, 0.4, 0);
   });
-  const seatRow = it(0.55, 0.9, (r) => {
-    const c = pick(r, [0x74c0fc, 0x39c5bb, 0xffa94d]);
-    B(STEEL, 0, 0.36, 0, 1.7, 0.06, 0.08, 0);
-    for (const s of [-1, 1]) B(STEEL, s * 0.7, 0.18, 0, 0.06, 0.36, 0.44, 0);
-    B(c, 0, 0.44, 0.02, 1.66, 0.07, 0.44);
-    for (let i = -1; i <= 1; i++) B(c, i * 0.56, 0.7, -0.2, 0.5, 0.36, 0.06);
+  const seatRow = it('seatRow', 0.55, 0.9, (r) =>
+    furnishedScaled(care[5], 0.899, 0.969, 0.88, 0, r < 0.37 ? 0x695049 : 0x466d68),
+  );
+  const plant = it('plant', 0.5, 1.2, () => {
+    furnished(vessels[2]);
+    furnished(shoots[2], 0xffefde, 0.348);
   });
-  const plant = it(0.5, 1.2, (r) => {
-    TP(r < 0.5 ? 0xd9825a : 0xe8e6f2, 0, 0.19, 0, 0.21, 0.38);
-    if (R(1) < 0.4) {
-      SP(0x4f9f62, 0, 0.68, 0, 0.3, 0.3, 0.28);
-      SP(0x6cc67a, 0.1, 0.95, 0.04, 0.2, 0.2, 0.19, 0);
-    } else
-      for (let i = 0; i < 5; i++) {
-        const a = i * 1.257 + r * 3;
-        prim(
-          BLADE,
-          i % 2 ? 0x4f9f62 : 0x3f8f5f,
-          Math.cos(a) * 0.06,
-          0.38,
-          Math.sin(a) * 0.06,
-          0.09,
-          0.8,
-          0.09,
-          0,
-          Math.sin(a) * 0.45,
-          0,
-          -Math.cos(a) * 0.45,
-        );
-      }
-  });
-  const cabinet = it(0.56, 1.35, (r) => {
-    B(r < 0.5 ? 0x8f9ab8 : 0xa9a6ba, 0, 0.66, 0, 0.5, 1.32, 0.56);
-    for (let i = 0; i < 3; i++) {
-      B(DARK, 0, 0.44 + i * 0.42, 0.283, 0.46, 0.015, 0.01, 0);
-      B(CREAM, 0, 0.3 + i * 0.42, 0.285, 0.16, 0.05, 0.015, 0);
-    }
-    if (R(1) < 0.5) B(0xc8a06a, 0.02, 1.43, 0, 0.36, 0.2, 0.3, 1, 0, r);
-  });
-  const crashCart = it(0.5, 1.05, (r) => {
-    B(r < 0.6 ? 0xe8413c : 0x39c5bb, 0, 0.52, 0, 0.62, 0.74, 0.46);
-    B(0xe8e6f2, 0, 0.92, 0, 0.68, 0.05, 0.5);
-    for (let i = 0; i < 3; i++) B(DARK, 0, 0.36 + i * 0.2, 0.233, 0.56, 0.015, 0.01, 0);
-    B(DARK, 0, 0.07, 0, 0.5, 0.14, 0.36, 0);
-    C(0x8ce99a, 0.16, 1.03, 0, 0.05, 0.18, 0);
-    B(PAPER, -0.12, 0.98, 0, 0.2, 0.07, 0.16, 0);
-  });
-  const wetSign = it(0.4, 0.62, () => {
-    for (const s of [-1, 1]) B(0xffd43b, 0, 0.3, s * 0.1, 0.3, 0.62, 0.03, 1, s * 0.3);
-    B(DARK, 0, 0.36, 0.13, 0.05, 0.2, 0.01, 0, 0.3);
-    B(DARK, 0, 0.2, 0.18, 0.05, 0.05, 0.01, 0, 0.3);
-  });
-  const o2 = it(0.3, 1.15, (r) => {
-    C(r < 0.5 ? 0x4fa36a : 0xe8e6f2, 0, 0.5, 0, 0.11, 0.92);
-    D(r < 0.5 ? 0x4fa36a : 0xe8e6f2, 0, 0.96, 0, 0.11, 0.08, 0.11, 0);
-    C(STEEL, 0, 1.08, 0, 0.04, 0.12, 0);
-  });
-  const laundryCart = it(0.6, 0.95, (r) => {
-    B(r < 0.5 ? 0x74c0fc : 0xfff3bf, 0, 0.5, 0, 0.8, 0.6, 0.55);
-    B(STEEL, 0, 0.82, 0, 0.84, 0.04, 0.59, 0);
-    SP(PAPER, -0.1, 0.84, 0, 0.3, 0.13, 0.22, 0);
-    B(DARK, 0, 0.1, 0, 0.7, 0.2, 0.45, 0);
-  });
-  const medBin = it(0.4, 0.75, (r) => {
-    TP(r < 0.5 ? 0xffd43b : 0xe8e6f2, 0, 0.32, 0, 0.2, 0.64);
-    C(r < 0.5 ? 0xe8413c : 0x39c5bb, 0, 0.67, 0, 0.215, 0.07, 0);
-  });
-  const waterCooler = it(0.4, 1.3, () => {
-    B(0xe8e6f2, 0, 0.45, 0, 0.36, 0.9, 0.36);
-    C(0x9fd8ff, 0, 1.1, 0, 0.15, 0.36);
-    D(0x9fd8ff, 0, 1.28, 0, 0.15, 0.06, 0.15, 0);
-    B(0x74c0fc, -0.07, 0.68, 0.185, 0.05, 0.06, 0.02, 0);
-    B(0xff6b6b, 0.07, 0.68, 0.185, 0.05, 0.06, 0.02, 0);
-  });
-  const mopBucket = it(0.42, 1.4, (r) => {
-    TP(r < 0.5 ? 0xffd43b : 0x74c0fc, 0, 0.17, 0.02, 0.2, 0.34);
-    C(WOODC, 0.05, 0.75, -0.08, 0.02, 1.3, 0, -0.13);
-    SP(0xe8e6f2, 0.05, 0.14, 0.08, 0.1, 0.1, 0.1, 0);
-  });
-  const wardBed = it(0.95, 1.05, (r) => {
-    B(STEEL, 0, 0.42, 0, 1.9, 0.08, 0.84);
-    B(0xe8e6f2, 0, 0.54, 0, 1.84, 0.16, 0.8, 0);
-    B(CREAM, -0.95, 0.62, 0, 0.06, 0.86, 0.88);
-    B(CREAM, 0.95, 0.5, 0, 0.06, 0.62, 0.88);
-    B(PAPER, -0.66, 0.67, 0, 0.36, 0.1, 0.5, 0);
-    B(pick(r, [0x74c0fc, 0x8ce99a, 0xffc9d6, 0xb197fc]), 0.28, 0.635, 0, 1.2, 0.05, 0.82, 0);
-    B(STEEL, 0.1, 0.8, 0.41, 1.0, 0.04, 0.03, 0);
-    for (const s of [-1, 1]) B(DARK, s * 0.8, 0.19, 0, 0.08, 0.38, 0.7, 0);
-  });
-  const linenCart = it(0.55, 1.3, (r) => {
-    for (const s of [-1, 1]) B(STEEL, s * 0.42, 0.66, 0, 0.04, 1.24, 0.5);
-    for (let j = 0; j < 3; j++) {
-      B(0xc9c6d6, 0, 0.2 + j * 0.42, 0, 0.82, 0.03, 0.48, 0);
-      B(
-        pick(R(j), [PAPER, 0xbfeaff, 0xd3f9d8, 0xffc9d6]),
-        (R(j + 3) - 0.5) * 0.16,
-        0.3 + j * 0.42,
-        0,
-        0.46 + R(j + 6) * 0.2,
-        0.17,
-        0.4,
-        j === 2 ? 1 : 0,
-      );
-    }
-    void r;
-  });
-  const bioBin = it(0.42, 0.8, (r) => {
-    B(r < 0.6 ? 0xff8a3c : 0xe8413c, 0, 0.34, 0, 0.4, 0.68, 0.38);
-    B(DARK, 0, 0.71, 0, 0.44, 0.07, 0.42, 0);
-    B(0xffd43b, 0, 0.4, 0.193, 0.22, 0.22, 0.01, 0);
-    B(DARK, 0, 0.4, 0.2, 0.1, 0.1, 0.01, 0, 0, 0, Math.PI / 4);
-  });
-  const supplyBoxes = it(0.6, 0.95, (r) => {
-    B(0xe8e6f2, -0.2, 0.2, 0, 0.58, 0.4, 0.5);
-    B(0x39c5bb, -0.2, 0.3, 0, 0.59, 0.07, 0.51, 0);
-    B(0xd8ecf5, 0.36, 0.16, 0.02, 0.44, 0.32, 0.42, 1, 0, r - 0.5);
-    if (r < 0.7) {
-      B(0xe8e6f2, -0.16, 0.56, 0, 0.44, 0.32, 0.4, 1, 0, r * 2);
-      B(0xff4d6d, -0.16, 0.725, 0, 0.14, 0.01, 0.14, 0, 0, r * 2);
-    }
-  });
+  const cabinet = it('cabinet', 0.56, 1.35, (r) =>
+    furnished(care[r < 0.49 ? 1 : 2], R(2) < 0.5 ? 0x827f70 : 0x5c696c),
+  );
+  const crashCart = it('crashCart', 0.5, 1.05, (r) =>
+    furnished(care[0], r < 0.6 ? 0x982e25 : 0x366866),
+  );
+  const wetSign = it('wetSign', 0.4, 0.62, () => furnished(boards[0]));
+  const o2 = it('o2', 0.3, 1.15, (r) => furnished(care[7], r < 0.5 ? 0x37594d : 0xc3b79a));
+  const treatmentBed = medicalBed(1);
+  const furnishedScaled = (
+    bp: SurfaceBlueprint,
+    sx: number,
+    sy: number,
+    sz: number,
+    yaw: number,
+    paint: number,
+    rise = 0,
+  ) => {
+    if (veto) return;
+    placed?.push(bp.id);
+    stock.place(
+      surfaceModel(bp),
+      trs(ox, oy + rise, oz, 0, Math.atan2(sa, ca) + yaw, 0, sx, sy, sz),
+      paint,
+    );
+  };
+  const furnished = (bp: Parameters<typeof surfaceModel>[0], paint: number = 0xc5c3b6, rise = 0) =>
+    furnishedScaled(bp, 1, 1, 1, 0, paint, rise);
+  const laundryCart = it('laundryCart', 0.6, 0.955, () => furnished(washCart()));
+  const medBin = it('medBin', 0.4, 0.75, (r) => furnished(care[8], r < 0.57 ? 0xc99628 : 0xabaca2));
+  const waterCooler = it('waterCooler', 0.4, 1.3, () => furnished(care[11]));
+  const mopBucket = it('mopBucket', 0.42, 1.4, () => furnished(care[10]));
+  const wardBed = it('wardBed', 0.95, 1.05, (r) =>
+    furnishedScaled(treatmentBed, 0.761, 1, 0.811, HP, r < 0.571 ? 0x496778 : 0x64766f),
+  );
+  const linenCart = it('linenCart', 0.55, 1.3, () => furnished(care[4]));
+  const bioBin = it('bioBin', 0.42, 0.8, (r) => furnished(care[9], r < 0.58 ? 0xbb742d : 0x8c3021));
+  const supplyBoxes = it('supplyBoxes', 0.6, 0.95, () => furnished(care[12]));
 
   // ---- mall and shops
-  const lowBench = it(0.5, 0.5, (r) => {
-    B(r < 0.5 ? WOODC : 0xd9c7e8, 0, 0.42, 0, 1.5, 0.1, 0.46);
-    for (const s of [-1, 1]) B(0x54506e, s * 0.55, 0.19, 0, 0.1, 0.38, 0.4, 0);
-    if (R(1) < 0.35) B(pick(R(2), PASTEL), 0.3, 0.6, 0, 0.26, 0.28, 0.12, 1, 0, 0.4);
+  const lowBench = it('lowBench', 0.5, 0.5, (r) =>
+    furnishedScaled(chairs[2], 0.86, 1, 0.81, 0, r < 0.5 ? 0x826954 : 0x706c60),
+  );
+  const palm = it('palm', 0.7, 1.836, () => {
+    furnished(vessels[3]);
+    furnished(shoots[3], 0xf5f2cb, 0.441);
   });
-  const palm = it(0.7, 1.7, (r) => {
-    B(0xd9c7e8, 0, 0.25, 0, 0.66, 0.5, 0.66);
-    B(0x5a4636, 0, 0.51, 0, 0.56, 0.02, 0.56, 0);
-    C(0x8a5a3c, 0, 0.9, 0, 0.06, 0.8);
-    for (let i = 0; i < 5; i++) {
-      const a = i * 1.257 + r * 3;
-      prim(
-        BLADE,
-        i % 2 ? 0x4fae6a : 0x3f8f5f,
-        Math.cos(a) * 0.05,
-        1.28,
-        Math.sin(a) * 0.05,
-        0.14,
-        0.75,
-        0.14,
-        0,
-        Math.sin(a) * 0.95,
-        0,
-        -Math.cos(a) * 0.95,
-      );
-    }
-  });
-  const kiosk = it(0.7, 2.1, (r) => {
+  const kiosk = it('kiosk', 0.7, 2.1, (r) => {
     const c = pick(r, PASTEL);
     B(CREAM, 0, 0.5, 0, 1.2, 1.0, 0.6);
     B(c, 0, 0.5, 0.305, 1.1, 0.5, 0.01, 0);
@@ -874,41 +686,10 @@ export function buildDressing(
       B(i % 2 ? CREAM : c, -0.48 + i * 0.32, 2.0, 0.05, 0.32, 0.05, 0.8, 0, 0.3);
     B(DARK, 0, 2.0, 0.05, 1.3, 0.04, 0.82, 1, 0.3);
   });
-  const dressForm = it(0.4, 1.5, (r) => {
-    C(0x54506e, 0, 0.02, 0, 0.19, 0.04, 0);
-    C(STEEL, 0, 0.45, 0, 0.02, 0.86, 0);
-    TP(pick(r, PASTEL), 0, 1.15, 0, 0.19, 0.56);
-    D(CREAM, 0, 1.43, 0, 0.19, 0.06, 0.19, 0);
-  });
-  const rack = it(0.5, 1.5, (r) => {
-    for (const s of [-1, 1]) {
-      B(STEEL, s * 0.7, 0.72, 0, 0.04, 1.44, 0.04, 0);
-      B(STEEL, s * 0.7, 0.02, 0, 0.06, 0.04, 0.46, 0);
-    }
-    B(STEEL, 0, 1.42, 0, 1.44, 0.04, 0.04, 0);
-    for (let i = 0; i < 4; i++)
-      B(
-        pick(R(i + 9), PASTEL),
-        -0.5 + i * 0.33,
-        1.0 - R(i + 5) * 0.12,
-        0,
-        0.09,
-        0.7 + R(i + 5) * 0.2,
-        0.4,
-        i % 2 ? 0 : 1,
-      );
-    void r;
-  });
-  const shopBags = it(0.4, 0.5, (r) => {
-    for (let i = 0; i < (r < 0.5 ? 2 : 3); i++) {
-      const c = pick(R(i), PASTEL),
-        x = -0.22 + i * 0.24,
-        h = 0.3 + R(i + 3) * 0.12;
-      B(c, x, h / 2, (i % 2) * 0.08, 0.26, h, 0.12, 1, 0, (R(i + 5) - 0.5) * 0.7);
-      B(CREAM, x, h + 0.04, (i % 2) * 0.08, 0.12, 0.08, 0.02, 0, 0, (R(i + 5) - 0.5) * 0.7);
-    }
-  });
-  const cafeSet = it(0.9, 0.78, (r) => {
+  const dressForm = it('dressForm', 0.4, 1.5, (r) => furnished(tailors, soft(r)));
+  const rack = it('rack', 0.5, 1.5, () => furnished(shopping[0]));
+  const shopBags = it('shopBags', 0.4, 0.5, () => furnished(collected('shopping')));
+  const cafeSet = it('cafeSet', 0.9, 0.78, (r) => {
     C(CREAM, 0, 0.73, 0, 0.36, 0.05);
     C(0x54506e, 0, 0.36, 0, 0.035, 0.7, 0);
     C(0x54506e, 0, 0.02, 0, 0.2, 0.04, 0);
@@ -918,7 +699,7 @@ export function buildDressing(
     }
     C(pick(r, PASTEL), 0.1, 0.82, 0.05, 0.045, 0.12, 0);
   });
-  const arcade = it(0.76, 1.85, (r) => {
+  const arcade = it('arcade', 0.76, 1.85, (r) => {
     const c = pick(r, [0x9d8cff, 0xff7ac8, 0x39c5bb, 0xffa94d, 0x3f7cc4]);
     B(c, 0, 0.9, -0.04, 0.72, 1.8, 0.66);
     B(DARK, 0, 0.92, 0.2, 0.74, 0.12, 0.36);
@@ -937,48 +718,23 @@ export function buildDressing(
       k: 0.3,
     });
   });
-  const stanchion = it(0.3, 0.98, () => {
+  const stanchion = it('stanchion', 0.3, 0.98, () => {
     for (const s of [-1, 1]) {
       C(0xc9a04a, s * 0.7, 0.03, 0, 0.14, 0.05, 0);
       C(0xc9a04a, s * 0.7, 0.48, 0, 0.03, 0.9);
     }
     B(0xe8413c, 0, 0.8, 0, 1.36, 0.06, 0.04, 0);
   });
-  const plush = it(0.5, 0.62, (r) => {
-    const c = pick(r, [0xfff1e0, 0xffc9d6, 0xc9b8ff, 0xbfeaff]);
-    SP(c, 0, 0.19, 0, 0.2, 0.19, 0.18);
-    SP(c, 0, 0.44, 0.02, 0.15, 0.14, 0.14);
-    for (const s of [-1, 1]) B(c, s * 0.07, 0.64, 0, 0.06, 0.2, 0.04, 1, 0, 0, -s * 0.2);
-    for (const s of [-1, 1]) B(DARK, s * 0.055, 0.46, 0.155, 0.045, 0.012, 0.01, 0); // closed, sleepy eyes
-    if (R(1) < 0.4) {
-      SP(pick(R(2), [0xffc9d6, 0xbfeaff]), 0.36, 0.13, 0.05, 0.14, 0.13, 0.13, 0);
-      SP(pick(R(2), [0xffc9d6, 0xbfeaff]), 0.36, 0.3, 0.06, 0.1, 0.1, 0.1, 0);
-    }
-  });
-  const balloons = it(0.4, 1.9, (r) => {
-    B(0x54506e, 0, 0.05, 0, 0.16, 0.1, 0.16);
-    for (let i = 0; i < 3; i++) {
-      const x = (i - 1) * 0.2,
-        y = 1.45 + (i % 2) * 0.26;
-      SP(
-        pick(R(i), [0xff8fa3, 0xffd43b, 0x74c0fc, 0xb197fc]),
-        x,
-        y,
-        (i % 2) * 0.08,
-        0.16,
-        0.19,
-        0.16,
-      );
-      B(CREAM, x / 2, y / 2, (i % 2) * 0.04, 0.012, y - 0.18, 0.012, 0, 0, 0, -Math.atan2(x, y));
-    }
-    void r;
-  });
-  const trashcan = it(0.44, 0.9, (r) => {
-    B(r < 0.5 ? 0x8f93a8 : 0x8f7aa8, 0, 0.4, 0, 0.42, 0.8, 0.42);
-    B(DARK, 0, 0.84, 0, 0.46, 0.1, 0.46);
-    B(DARK, 0, 0.66, 0.212, 0.26, 0.08, 0.01, 0);
-  });
-  const stackChairs = it(0.5, 1.0, (r) => {
+  const plush = it('plush', 0.5, 0.62, (r) =>
+    furnishedScaled(shopping[1], 0.854, 0.854, 0.854, 0, soft(r)),
+  );
+  const balloons = it('balloons', 0.4, 1.9, () =>
+    furnishedScaled(shopping[9], 0.96, 0.96, 0.96, 0, 0xc1a98d),
+  );
+  const trashcan = it('trashcan', 0.44, 0.9, (r) =>
+    furnished(collected('mall'), r < 0.5 ? 0x676965 : 0x67625d),
+  );
+  const stackChairs = it('stackChairs', 0.5, 1.0, (r) => {
     const c = pick(r, [0xffa94d, 0x74c0fc, 0xff8fa3]);
     for (let i = 0; i < 3; i++) {
       B(c, 0, 0.45 + i * 0.13, i * 0.02, 0.46, 0.05, 0.44);
@@ -986,40 +742,18 @@ export function buildDressing(
     }
     for (const s of [-1, 1]) B(STEEL, s * 0.2, 0.22, 0, 0.04, 0.44, 0.4, 0);
   });
-  const bookStack = it(0.42, 0.6, (r) => {
-    const n = 3 + Math.floor(r * 3);
-    for (let i = 0; i < n; i++)
-      B(
-        pick(R(i), [0xe8413c, 0x3f7cc4, 0x4fa36a, 0xffc94a, 0x8f6fb0, 0xfff1e0]),
-        (R(i + 7) - 0.5) * 0.06,
-        0.045 + i * 0.09,
-        0,
-        0.34 - R(i + 3) * 0.06,
-        0.085,
-        0.26,
-        i === n - 1 || i === 0 ? 1 : 0,
-        0,
-        (R(i + 5) - 0.5) * 0.6,
-      );
-    if (R(9) < 0.5) B(pick(R(8), PASTEL), 0.36, 0.14, 0, 0.07, 0.28, 0.22, 1, 0, 0, -0.25);
-  });
-  const backpack = it(0.36, 0.5, (r) => {
+  const bookStack = it('bookStack', 0.42, 0.6, (r) => furnished(shopping[r < 0.46 ? 2 : 3]));
+  const backpack = it('backpack', 0.36, 0.5, (r) => {
     const c = pick(r, PASTEL);
     SP(c, 0, 0.23, 0, 0.19, 0.24, 0.14);
     B(c, 0, 0.16, 0.13, 0.22, 0.16, 0.06);
     B(DARK, 0, 0.36, 0.13, 0.16, 0.02, 0.02, 0);
   });
-  const laundryBasket = it(0.5, 0.6, (r) => {
-    TP(r < 0.5 ? 0xfff1e0 : 0x74c0fc, 0, 0.2, 0, 0.28, 0.4);
-    SP(pick(R(1), PASTEL), -0.05, 0.42, 0, 0.2, 0.1, 0.18, 0);
-    if (R(2) < 0.4) C(0xff8fa3, 0.42, 0.12, 0.05, 0.07, 0.24, 0);
-  });
-  const ball = it(0.36, 0.36, (r) => {
-    SP(pick(r, [0xff8a3c, 0xe8413c, 0xfff1e0, 0x74c0fc]), 0, 0.17, 0, 0.17);
-  });
+  const laundryBasket = it('laundryBasket', 0.5, 0.6, () => furnished(washBasket()));
+  const ball = it('ball', 0.36, 0.36, (r) => furnished(beachBall, cloth(r)));
 
   // ---- industrial
-  const palletGoods = it(0.95, 0.95, (r) => {
+  const palletGoods = it('palletGoods', 0.95, 0.95, (r) => {
     B(WOODC, 0, 0.07, 0, 1.05, 0.14, 0.9);
     if (r < 0.75) {
       B(pick(R(1), [0xd8ecf5, 0xe8e3f0, 0xd9c08a]), 0, 0.5, 0, 0.92, 0.7, 0.78);
@@ -1027,41 +761,20 @@ export function buildDressing(
       B(PAPER, 0.2, 0.62, 0.395, 0.22, 0.16, 0.01, 0);
     }
   });
-  const drum = it(0.62, 0.92, (r) => {
-    const c = pick(r, [0x3f7cc4, 0xd9534f, 0xe39b3a, 0x4fa36a, 0x6f7f9a]);
-    if (R(1) < 0.22) {
-      C(c, 0, 0.29, 0, 0.29, 0.88, 2, 0, HP);
-      C(DARK, 0.2, 0.29, 0, 0.3, 0.04, 0, 0, HP);
-    } else {
-      C(c, 0, 0.44, 0, 0.29, 0.88);
-      C(DARK, 0, 0.58, 0, 0.297, 0.04, 0);
-      if (R(2) < 0.3) B(0xffd43b, 0, 0.45, 0.295, 0.2, 0.2, 0.01, 0);
-    }
-  });
-  const hoseCoil = it(0.6, 0.3, (r) => {
-    const c = pick(r, [0x4fa36a, 0xff8a3c, 0xffd43b]);
-    C(c, 0, 0.05, 0, 0.32, 0.1);
-    C(c, 0.02, 0.14, 0, 0.27, 0.09, 0);
-    B(0xc9a04a, 0.36, 0.05, 0.14, 0.2, 0.06, 0.06, 0, 0, 0.6);
-  });
-  const tyres = it(0.7, 0.75, (r) => {
-    const n = 2 + Math.floor(r * 1.6);
-    for (let i = 0; i < n; i++) {
-      C(0x2b2540, (R(i) - 0.5) * 0.1, 0.11 + i * 0.21, (R(i + 3) - 0.5) * 0.08, 0.33, 0.2);
-    }
-    C(0x8f93a8, 0, 0.11 + (n - 1) * 0.21 + 0.1, 0, 0.16, 0.012, 0);
-    if (R(8) < 0.2) {
-      C(0x2b2540, 0.52, 0.33, -0.1, 0.33, 0.2, 2, HP - 0.25);
-    }
-  });
-  const toolbox = it(0.36, 0.34, (r) => {
-    B(r < 0.6 ? 0xe8413c : 0x3f7cc4, 0, 0.12, 0, 0.52, 0.22, 0.26);
-    B(DARK, 0, 0.24, 0, 0.54, 0.04, 0.28, 0);
-    B(STEEL, 0, 0.3, 0, 0.22, 0.03, 0.04, 0);
-    B(STEEL, 0.44, 0.015, 0.1, 0.3, 0.03, 0.06, 0, 0, 0.7);
-    B(0xffd43b, -0.42, 0.02, 0.08, 0.22, 0.04, 0.05, 0, 0, -0.4);
-  });
-  const sleepers = it(0.75, 0.6, (r) => {
+  const drum = it('drum', 0.62, 0.92, (r) =>
+    furnished(
+      bay(R(1) < 0.22 ? 'side' : 'upright'),
+      pick(r, [0x415864, 0x7b3c26, 0x9b6624, 0x4e5e47, 0x605953]),
+    ),
+  );
+  const hoseCoil = it('hoseCoil', 0.6, 0.3, (r) =>
+    furnished(bay('hose'), pick(r, [0x465d49, 0x965634, 0x9b742d])),
+  );
+  const tyres = it('tyres', 0.7, 0.75, () => furnished(bay('rubber')));
+  const toolbox = it('toolbox', 0.36, 0.34, (r) =>
+    furnished(bay('tools'), r < 0.6 ? 0x933e30 : 0x39555c),
+  );
+  const sleepers = it('sleepers', 0.75, 0.6, (r) => {
     const n = 2 + Math.floor(r * 1.5);
     for (let j = 0; j < n; j++)
       for (let i = 0; i < 2; i++)
@@ -1078,7 +791,7 @@ export function buildDressing(
           (R(i + j * 3) - 0.5) * 0.06,
         );
   });
-  const sacks = it(0.6, 0.6, (r) => {
+  const sacks = it('sacks', 0.6, 0.6, (r) => {
     const c = r < 0.5 ? 0xd9c08a : 0xc9c6d6;
     for (let i = 0; i < 3 + Math.floor(R(1) * 2); i++)
       B(
@@ -1096,19 +809,13 @@ export function buildDressing(
       );
     B(0xe8413c, -0.16, 0.1, 0.205, 0.2, 0.1, 0.01, 0);
   });
-  const gasCyl = it(0.34, 1.35, (r) => {
-    for (const s of [-1, 1]) {
-      const c = s < 0 ? 0xe8413c : r < 0.5 ? 0x3f7cc4 : 0xffd43b;
-      C(c, s * 0.14, 0.55, 0, 0.12, 1.1);
-      D(c, s * 0.14, 1.1, 0, 0.12, 0.09, 0.12, 0);
-    }
-    B(DARK, 0, 0.8, 0, 0.56, 0.05, 0.27, 0);
-  });
-  const spool = it(0.7, 1.1, (r) => {
-    C(r < 0.5 ? 0x2b2540 : 0xe39b3a, 0, 0.54, 0, 0.36, 0.5, 0, HP);
-    for (const s of [-1, 1]) C(WOODC, 0, 0.54, s * 0.28, 0.54, 0.06, 2, HP);
-  });
-  const handTruck = it(0.4, 1.2, (r) => {
+  const gasCyl = it('gasCyl', 0.34, 1.35, (r) =>
+    furnished(bay('bottles'), r < 0.5 ? 0x834434 : 0x3b545a),
+  );
+  const spool = it('spool', 0.7, 1.1, (r) =>
+    furnished(bay('spool'), r < 0.5 ? 0x2a2d31 : 0x96522c),
+  );
+  const handTruck = it('handTruck', 0.4, 1.2, (r) => {
     for (const s of [-1, 1]) {
       B(0xe8413c, s * 0.18, 0.6, -0.05, 0.04, 1.14, 0.04, 0, -0.14);
       B(DARK, s * 0.22, 0.11, -0.1, 0.05, 0.22, 0.22, 0);
@@ -1118,25 +825,9 @@ export function buildDressing(
     B(STEEL, 0, 0.03, 0.14, 0.42, 0.03, 0.3);
     if (r < 0.5) B(0xc8a06a, 0, 0.26, 0.14, 0.38, 0.42, 0.28);
   });
-  const jerry = it(0.3, 0.5, (r) => {
-    for (let i = 0; i < (r < 0.5 ? 1 : 2); i++) {
-      const c = i ? 0x4fa36a : 0xe8413c,
-        x = i * 0.38 - (r < 0.5 ? 0 : 0.19);
-      B(c, x, 0.21, 0, 0.3, 0.42, 0.16, 1, 0, i * 0.5);
-      B(DARK, x + 0.08, 0.45, 0, 0.07, 0.07, 0.07, 0);
-      B(c, x - 0.05, 0.46, 0, 0.14, 0.03, 0.04, 0);
-    }
-  });
-  const pipeStack = it(0.6, 0.45, (r) => {
-    const c = r < 0.5 ? 0x8f93a8 : 0xb46a4a;
-    for (const [x, y] of [
-      [-0.11, 0.1],
-      [0.11, 0.1],
-      [0, 0.28],
-    ])
-      prim(CYL, c, 0, y, x, 0.1, 1.6, 0.1, 2, 0, 0, HP);
-  });
-  const lockers = it(0.5, 1.85, (r) => {
+  const jerry = it('jerry', 0.3, 0.5, (r) => furnished(bay('cans'), r < 0.6 ? 0x743927 : 0x634b32));
+  const pipeStack = it('pipeStack', 0.6, 0.45, () => furnished(bay('pipe')));
+  const lockers = it('lockers', 0.5, 1.85, (r) => {
     const c = pick(r, [0x6f7f9a, 0x4fa3a0, 0xb46a4a]);
     B(c, 0, 0.92, 0, 1.2, 1.84, 0.46);
     for (let i = 0; i < 3; i++) {
@@ -1147,86 +838,30 @@ export function buildDressing(
   });
 
   // ---- yards and forest
-  const fern = it(0.6, 0.6, (r) => {
-    for (let i = 0; i < 6; i++) {
-      const a = i * 1.047 + r * 3,
-        l = 0.45 + R(i) * 0.2;
-      prim(
-        BLADE,
-        i % 2 ? 0x3f8f5f : 0x4fae6a,
-        Math.cos(a) * 0.04,
-        0,
-        Math.sin(a) * 0.04,
-        0.09,
-        l,
-        0.09,
-        0,
-        Math.sin(a) * 1.0,
-        0,
-        -Math.cos(a) * 1.0,
-      );
-    }
-  });
-  const bushlet = it(0.6, 0.55, (r) => {
-    SP(r < 0.5 ? 0x4f9f62 : 0x5aa86a, 0, 0.22, 0, 0.36, 0.26, 0.3);
-    SP(0x6cc67a, 0.2, 0.36, 0.05, 0.2, 0.16, 0.18, 0);
-    if (R(1) < 0.4)
-      for (let i = 0; i < 3; i++)
-        B(0xffb3d1, -0.2 + i * 0.16, 0.42 - (i % 2) * 0.06, 0.2, 0.07, 0.07, 0.07, 0, 0.6, i);
-  });
-  const log = it(0.5, 0.42, (r) => {
-    C(0x8a5a3c, 0, 0.2, 0, 0.2, 1.3 + r * 0.3, 2, 0, HP);
-    for (const s of [-1, 1]) C(0xd9b98a, s * (0.655 + r * 0.15), 0.2, 0, 0.15, 0.01, 0, 0, HP);
-    if (R(1) < 0.4) {
-      C(CREAM, 0.2, 0.42, 0, 0.03, 0.1, 0);
-      D(0xe8413c, 0.2, 0.45, 0, 0.09, 0.07, 0.09, 0);
-    }
-  });
-  const stump = it(0.6, 0.4, (r) => {
-    C(0x8a5a3c, 0, 0.16, 0, 0.26, 0.32);
-    C(0xd9b98a, 0, 0.325, 0, 0.21, 0.01, 0);
-    if (r < 0.3) {
-      B(STEEL, 0.05, 0.5, 0, 0.22, 0.14, 0.03, 1, 0, 0, 0.5);
-      B(WOODC, 0.22, 0.56, 0, 0.5, 0.04, 0.04, 0, 0, 0, 0.5);
-    }
-  });
-  const mushrooms = it(0.4, 0.3, (r) => {
-    for (let i = 0; i < 2 + Math.floor(r * 2.5); i++) {
-      const x = (R(i) - 0.5) * 0.4,
-        z = (R(i + 4) - 0.5) * 0.3,
-        s = 0.7 + R(i + 8) * 0.7;
-      C(CREAM, x, 0.06 * s, z, 0.03 * s, 0.12 * s, 0);
-      D(r < 0.6 ? 0xe8413c : 0xc98f6a, x, 0.11 * s, z, 0.1 * s, 0.08 * s, 0.1 * s, i ? 0 : 2);
-    }
-  });
-  const rocks = it(0.5, 0.35, (r) => {
-    SP(0x8a8197, 0, 0.1, 0, 0.26, 0.17, 0.2);
-    if (r < 0.6) SP(0x9a91a8, 0.3, 0.06, 0.1, 0.11, 0.09, 0.1, 0);
-  });
-  const gnome = it(0.36, 0.62, (r) => {
+  const fern = it('fern', 0.6, 0.6, (r) =>
+    furnished(coverPlants[5], r > 0.62 ? 0xf7edc7 : 0xe2e9d9),
+  );
+  const bushlet = it('bushlet', 0.6, 0.55, (r) =>
+    furnished(coverPlants[4], r > 0.47 ? 0xe9f1f6 : 0xffd799),
+  );
+  const [timberStump, rotten, drift, bleached, mushroomCaps, twig, shells, cockles] = woodlandFloor;
+  const [leafFall, leafFall2, cones, stubs] = floorLitter;
+  const log = it('log', 0.5, 0.46, (r) =>
+    furnished(chap === 6 ? (r > 0.52 ? drift : bleached) : rotten),
+  );
+  const stump = it('stump', 0.6, 0.4, () => furnished(timberStump));
+  const mushrooms = it('mushrooms', 0.4, 0.3, () => furnished(mushroomCaps));
+  const pebbles = gravel();
+  const rocks = it('rocks', 0.5, 0.35, (r) => furnished(pebbles, r < 0.61 ? 0x736b5b : 0x938778));
+  const gnome = it('gnome', 0.36, 0.62, (r) => {
     TP(pick(r, [0x3f7cc4, 0x4fa36a, 0x8f6fb0]), 0, 0.14, 0, 0.13, 0.28);
     SP(0xffdcc2, 0, 0.34, 0, 0.11, 0.1, 0.1);
     SP(PAPER, 0, 0.27, 0.07, 0.09, 0.1, 0.06, 0);
     K(0xe8413c, 0, 0.53, 0, 0.12, 0.26);
   });
-  const tricycle = it(0.5, 0.6, (r) => {
-    const c = pick(r, [0xe8413c, 0xff7ac8, 0x39c5bb]);
-    C(DARK, 0.32, 0.16, 0, 0.16, 0.05, 2, HP);
-    for (const s of [-1, 1]) C(DARK, -0.26, 0.11, s * 0.18, 0.11, 0.05, 0, HP);
-    B(c, 0.02, 0.26, 0, 0.6, 0.06, 0.07, 1, 0, 0, 0.25);
-    B(c, 0.3, 0.4, 0, 0.05, 0.4, 0.05, 0);
-    B(DARK, 0.3, 0.6, 0, 0.05, 0.05, 0.38, 0);
-    B(CREAM, -0.16, 0.3, 0, 0.2, 0.05, 0.18, 0);
-  });
-  const lawnChair = it(0.6, 0.85, (r) => {
-    const c = pick(r, [0xff8fa3, 0x74c0fc, 0xffd43b, 0x8ce99a]);
-    for (let i = 0; i < 3; i++) B(i % 2 ? PAPER : c, 0, 0.36, -0.15 + i * 0.17, 0.5, 0.04, 0.17, 0);
-    B(DARK, 0, 0.345, 0.02, 0.52, 0.02, 0.53);
-    B(c, 0, 0.62, -0.33, 0.5, 0.56, 0.04, 1, -0.3);
-    for (const s of [-1, 1])
-      for (const q of [-1, 1]) B(STEEL, s * 0.24, 0.17, q * 0.2, 0.03, 0.36, 0.03, 0, q * 0.25);
-  });
-  const pickets = it(0.2, 0.7, (r) => {
+  const tricycle = it('tricycle', 0.5, 0.63, (r) => furnished(cycles[1], cloth(r)));
+  const lawnChair = it('lawnChair', 0.6, 0.99, (r) => furnished(folder, cloth(r)));
+  const pickets = it('pickets', 0.2, 0.7, (r) => {
     for (let i = 0; i < 5; i++) {
       if (R(i) < 0.15) continue;
       const lean = R(i + 5) < 0.2 ? (R(i + 9) - 0.5) * 0.9 : 0;
@@ -1249,20 +884,20 @@ export function buildDressing(
     B(0xe8e3f0, 0, 0.42, -0.025, 1.2, 0.06, 0.03, 0);
     void r;
   });
-  const birdhouse = it(0.3, 1.75, (r) => {
+  const birdhouse = it('birdhouse', 0.3, 1.75, (r) => {
     C(WOODC, 0, 0.7, 0, 0.035, 1.4, 0);
     B(pick(r, [0xfff1e0, 0x74c0fc, 0xffd43b]), 0, 1.5, 0, 0.26, 0.26, 0.24);
     for (const s of [-1, 1]) B(0xe8413c, s * 0.09, 1.69, 0, 0.24, 0.04, 0.3, 1, 0, 0, -s * 0.7);
     C(DARK, 0, 1.52, 0.122, 0.045, 0.01, 0, HP);
   });
-  const flamingo = it(0.3, 0.85, () => {
+  const flamingo = it('flamingo', 0.3, 0.85, () => {
     C(DARK, 0, 0.2, 0, 0.012, 0.4, 0);
     SP(0xff8fc0, 0, 0.47, 0, 0.14, 0.1, 0.09);
     C(0xff8fc0, 0.12, 0.62, 0, 0.022, 0.3, 0, 0, -0.35);
     SP(0xff8fc0, 0.17, 0.78, 0, 0.05, 0.05, 0.045, 0);
     B(DARK, 0.23, 0.76, 0, 0.07, 0.03, 0.03, 0, 0, 0, -0.5);
   });
-  const bbq = it(0.5, 0.95, (r) => {
+  const bbq = it('bbq', 0.5, 0.95, (r) => {
     SP(r < 0.5 ? 0xe8413c : 0x2b2540, 0, 0.7, 0, 0.26, 0.22, 0.26);
     C(STEEL, 0, 0.72, 0, 0.265, 0.02, 0);
     B(DARK, 0, 0.95, 0, 0.1, 0.05, 0.04, 0);
@@ -1281,18 +916,18 @@ export function buildDressing(
       );
     }
   });
-  const birdBath = it(0.5, 0.8, () => {
+  const birdBath = it('birdBath', 0.5, 0.8, () => {
     C(0xa8a4c4, 0, 0.36, 0, 0.08, 0.72);
     TP(0xa8a4c4, 0, 0.72, 0, 0.3, 0.1);
     C(0x6ad1e3, 0, 0.775, 0, 0.26, 0.01, 0);
   });
-  const mailbox = it(0.26, 1.08, (r) => {
+  const mailbox = it('mailbox', 0.26, 1.08, (r) => {
     C(WOODC, 0, 0.42, 0, 0.04, 0.84, 0);
     B(pick(r, [0x3a3654, 0xe8e6f2, 0x3f7cc4, 0xe8413c]), 0, 0.92, 0, 0.2, 0.16, 0.42);
     C(pick(r, [0x3a3654, 0xe8e6f2, 0x3f7cc4, 0xe8413c]), 0, 1.0, 0, 0.1, 0.42, 2, HP);
     B(0xe8413c, 0.115, 1.02, 0.06, 0.02, 0.16, 0.05, 0);
   });
-  const woodpile = it(0.5, 0.7, (r) => {
+  const woodpile = it('woodpile', 0.5, 0.7, (r) => {
     for (let j = 0; j < 2; j++)
       for (let i = 0; i < 3 - j; i++) {
         B(
@@ -1314,13 +949,13 @@ export function buildDressing(
   });
 
   // ---- safe rooms
-  const sleepingBag = it(0.75, 0.25, (r) => {
+  const sleepingBag = it('sleepingBag', 0.75, 0.25, (r) => {
     const c = pick(r, [0xe8413c, 0x3f7cc4, 0x4fa36a, 0x8f6fb0, 0xffa94d]);
     B(c, 0.1, 0.08, 0, 1.5, 0.15, 0.62, 1, 0, (r - 0.5) * 0.2);
     B(CREAM, 0.1, 0.165, 0, 0.3, 0.02, 0.63, 0, 0, (r - 0.5) * 0.2);
     B(PAPER, -0.72, 0.09, 0, 0.3, 0.14, 0.44, 1, 0, (r - 0.5) * 0.2);
   });
-  const supplyCrate = it(0.62, 1.0, (r) => {
+  const supplyCrate = it('supplyCrate', 0.62, 1.0, (r) => {
     B(0xc8924e, 0, 0.28, 0, 0.62, 0.56, 0.58);
     for (const y of [0.06, 0.5]) B(0xa9763a, 0, y, 0, 0.64, 0.1, 0.6, 0);
     B(PAPER, 0, 0.28, 0.292, 0.24, 0.24, 0.01, 0);
@@ -1339,14 +974,14 @@ export function buildDressing(
           i === 1 ? 2 : 0,
         );
   });
-  const radioCrate = it(0.5, 0.85, () => {
+  const radioCrate = it('radioCrate', 0.5, 0.85, () => {
     B(0xb5894f, 0, 0.2, 0, 0.56, 0.4, 0.46);
     B(0x5a7a5a, 0, 0.53, 0, 0.42, 0.26, 0.16);
     B(DARK, -0.09, 0.53, 0.082, 0.16, 0.14, 0.01, 0);
     C(0xffd43b, 0.12, 0.55, 0.085, 0.04, 0.01, 0, HP);
     C(STEEL, 0.17, 0.9, 0, 0.01, 0.5, 0, 0, -0.2);
   });
-  const candles = it(0.4, 0.3, (r) => {
+  const candles = it('candles', 0.4, 0.3, (r) => {
     C(0x8f7aa8, 0, 0.012, 0, 0.2, 0.024, 0);
     for (let i = 0; i < 3; i++) {
       const x = -0.1 + i * 0.1,
@@ -1358,13 +993,13 @@ export function buildDressing(
     glowSpots.push({ x: ox, y: oy + 0.32, z: oz, size: 0.7, color: 0xffc46b, k: 0.55 });
     void r;
   });
-  const jugs = it(0.36, 0.5, (r) => {
+  const jugs = it('jugs', 0.36, 0.5, (r) => {
     for (let i = 0; i < (r < 0.4 ? 1 : 2); i++) {
       C(0x9fd8ff, -0.17 + i * 0.34, 0.2, 0, 0.14, 0.4);
       C(0x3f7cc4, -0.17 + i * 0.34, 0.43, 0, 0.05, 0.06, 0);
     }
   });
-  const cans = it(0.34, 0.36, (r) => {
+  const cans = it('cans', 0.34, 0.36, (r) => {
     for (let i = 0; i < 3; i++)
       C(
         pick(R(i), [0xe8413c, 0xffa94d, 0x8ce99a]),
@@ -1380,7 +1015,7 @@ export function buildDressing(
     C(PAPER, 0.3, 0.05, 0.1, 0.05, 0.1, 0);
     void r;
   });
-  const lantern = it(0.3, 0.42, () => {
+  const lantern = it('lantern', 0.3, 0.42, () => {
     C(0x4fa36a, 0, 0.03, 0, 0.11, 0.06, 0);
     GL(0xffe9b0, 0, 0.17, 0, 0.13, 0.2, 0.13);
     C(0x4fa36a, 0, 0.3, 0, 0.12, 0.05);
@@ -1389,54 +1024,20 @@ export function buildDressing(
   });
 
   // ---- rooftops (upper storeys only)
-  const acUnit = it(0.8, 0.95, (r) => {
-    const c = r < 0.5 ? 0xc9c6d6 : 0xb4b8cc;
-    for (const s of [-1, 1]) B(DARK, s * 0.36, 0.06, 0, 0.1, 0.12, 0.72, 0);
-    B(c, 0, 0.5, 0, 1.0, 0.76, 0.78);
-    C(DARK, 0, 0.885, 0, 0.3, 0.02, 0);
-    C(0x54506e, 0, 0.9, 0, 0.08, 0.05, 0);
-    for (let i = 0; i < 4; i++) B(DARK, -0.08, 0.3 + i * 0.13, 0.392, 0.72, 0.03, 0.01, 0);
-    B(r < 0.5 ? 0xffd43b : 0x39c5bb, 0.38, 0.7, 0.393, 0.12, 0.08, 0.01, 0);
-  });
-  const acTwin = it(0.9, 1.05, (r) => {
-    const c = r < 0.5 ? 0xb4b8cc : 0xc9c6d6;
-    B(0x54506e, 0, 0.07, 0, 1.7, 0.14, 0.8, 0);
-    B(c, 0, 0.58, 0, 1.8, 0.88, 0.86);
-    for (const s of [-1, 1]) {
-      C(DARK, s * 0.45, 1.025, 0, 0.32, 0.02, 0);
-      C(0x54506e, s * 0.45, 1.04, 0, 0.09, 0.05, 0);
-    }
-    for (let i = 0; i < 5; i++) B(DARK, 0, 0.3 + i * 0.13, 0.432, 1.6, 0.03, 0.01, 0);
-    B(0x8f93a8, 0.98, 0.3, 0, 0.16, 0.09, 0.09, 0);
-    B(0x8f93a8, 1.06, 0.15, 0, 0.09, 0.3, 0.09, 0);
-  });
-  const roofVent = it(0.5, 0.75, (r) => {
-    B(0x54506e, 0, 0.03, 0, 0.5, 0.06, 0.5, 0);
-    C(STEEL, 0, 0.28, 0, 0.14, 0.5);
-    if (r < 0.6) {
-      C(DARK, 0, 0.52, 0, 0.21, 0.04, 0);
-      D(r < 0.3 ? STEEL : 0xc9c6d6, 0, 0.54, 0, 0.27, 0.17, 0.27);
-    } else {
-      B(0xc9c6d6, 0, 0.62, 0, 0.5, 0.24, 0.5);
-      for (let i = 0; i < 2; i++) B(DARK, 0, 0.57 + i * 0.1, 0.252, 0.4, 0.03, 0.01, 0);
-    }
-  });
-  const gooseneck = it(0.4, 0.95, (r) => {
-    const c = r < 0.5 ? 0x8f93a8 : 0xb46a4a;
-    B(0x54506e, 0, 0.03, 0, 0.36, 0.06, 0.36, 0);
-    C(c, 0, 0.42, 0, 0.09, 0.84);
-    SP(c, 0, 0.84, 0, 0.1, 0.1, 0.1, 0);
-    C(c, 0, 0.84, 0.15, 0.09, 0.3, 2, HP);
-    C(DARK, 0, 0.84, 0.305, 0.07, 0.01, 0, HP);
-  });
-  const roofBox = it(0.45, 0.9, (r) => {
-    for (const s of [-1, 1]) B(0x54506e, s * 0.26, 0.15, 0, 0.05, 0.3, 0.05, 0);
-    B(0x6f7f9a, 0, 0.58, 0, 0.7, 0.6, 0.36);
-    B(0x8f93a8, 0, 0.9, 0, 0.76, 0.05, 0.42, 0);
-    B(0xffd43b, -0.16, 0.66, 0.183, 0.16, 0.16, 0.01, 0);
-    B(DARK, 0.2, 0.58, 0.183, 0.03, 0.2, 0.01, 0);
-    if (r < 0.6) B(0x54506e, 0.72, 0.04, 0, 0.8, 0.05, 0.06, 0); // a conduit run across the felt
-  });
+  const [compressor, chiller, extractor, airbox, vent, disconnect] = rooftop;
+  const acUnit = it('acUnit', 0.8, 0.95, (r) =>
+    furnished(compressor, r < 0.5 ? 0xb6b7ac : 0x808988),
+  );
+  const acTwin = it('acTwin', 0.9, 1.06, (r) => furnished(chiller, r < 0.5 ? 0xadafa7 : 0x90948f));
+  const roofVent = it('roofVent', 0.5, 0.75, (r) =>
+    furnished(r < 0.61 ? extractor : airbox, r > 0.31 ? 0x8c928c : 0x99968a),
+  );
+  const gooseneck = it('gooseneck', 0.4, 0.97, (r) =>
+    furnished(vent, r < 0.5 ? 0x797976 : 0x935435),
+  );
+  const roofBox = it('roofBox', 0.45, 0.92, (r) =>
+    furnished(disconnect, r < 0.5 ? 0x5e655a : 0x7c8185),
+  );
 
   // ---- signature pieces: what a named room is known by (placed by `SG` rooms and safe-room themes in dressStorey)
   const RED = 0xe8413c,
@@ -1444,7 +1045,7 @@ export function buildDressing(
     ICE = 0xcfe8f0,
     BRICK = 0xb5563c,
     OLIVE = 0x6b7a4a;
-  const pizzaOven = it(0.95, 2.9, () => {
+  const pizzaOven = it('pizzaOven', 0.95, 2.9, () => {
     B(BRICK, 0, 0.85, 0, 1.5, 1.7, 0.95);
     for (const y of [0.42, 1.38]) B(0x8f3f2c, 0, y, 0.482, 1.5, 0.04, 0.012, 0);
     B(DARK, 0, 1.0, 0.47, 0.8, 0.44, 0.05, 0);
@@ -1463,7 +1064,7 @@ export function buildDressing(
       k: 0.35,
     });
   });
-  const pizzaBoxes = it(0.45, 0.5, (r) => {
+  const pizzaBoxes = it('pizzaBoxes', 0.45, 0.5, (r) => {
     const nb = 3 + Math.floor(r * 3);
     for (let i = 0; i < nb; i++)
       B(
@@ -1480,70 +1081,22 @@ export function buildDressing(
       );
     B(RED, 0, nb * 0.06 + 0.006, 0, 0.2, 0.012, 0.2, 0, 0, (R(nb + 4) - 0.5) * 0.5);
   });
-  const washer = it(0.82, 1.65, (r) => {
+  const washer = it('washer', 0.82, 1.65, (r) => {
+    if (veto) return;
     for (const s of [-1, 1]) {
-      const x = s * 0.45;
-      B(0xe8e6f2, x, 0.4, 0, 0.8, 0.8, 0.8);
-      C(STEEL, x, 0.38, 0.4, 0.27, 0.05, 2, HP);
-      C(s < 0 ? 0x9fd8ff : pick(R(2), PASTEL), x, 0.38, 0.42, 0.2, 0.03, 0, HP);
-      B(0xc9c6d6, x, 0.73, 0.404, 0.7, 0.09, 0.012, 0);
-      B(pick(R(s + 4), [RED, TEAL, 0xffd43b]), x + 0.24, 0.73, 0.414, 0.07, 0.05, 0.012, 0);
-    }
-    if (r < 0.65) {
-      B(0xd8ecf5, -0.45, 1.21, 0, 0.8, 0.8, 0.8);
-      C(STEEL, -0.45, 1.21, 0.4, 0.27, 0.05, 2, HP);
-      C(DARK, -0.45, 1.21, 0.42, 0.2, 0.03, 0, HP);
-    } else {
-      C(0x74c0fc, 0.5, 0.94, 0, 0.1, 0.26);
-      C(PAPER, 0.5, 1.1, 0, 0.045, 0.06, 0);
-    } // a detergent bottle left on top
-  });
-  const foldTable = it(0.8, 1.1, (r) => {
-    B(PAPER, 0, 0.84, 0, 1.6, 0.06, 0.8);
-    for (const s of [-1, 1])
-      for (const q of [-1, 1]) B(STEEL, s * 0.7, 0.4, q * 0.32, 0.05, 0.8, 0.05, 0);
-    for (let i = 0; i < 3; i++) {
-      const nk = 1 + Math.floor(R(i) * 3);
-      for (let k = 0; k < nk; k++)
-        B(
-          pick(R(i * 3 + k + 3), [PAPER, 0xbfeaff, 0xffc9d6, 0xd3f9d8]),
-          -0.5 + i * 0.48,
-          0.905 + k * 0.07,
-          (R(i + 7) - 0.5) * 0.2,
-          0.36,
-          0.065,
-          0.3,
-          k === nk - 1 ? 1 : 0,
-        );
-    }
-    if (r < 0.5) {
-      TP(0x74c0fc, 0.25, 0.2, 0, 0.26, 0.4);
-      SP(pick(R(9), PASTEL), 0.22, 0.41, 0, 0.18, 0.09, 0.17, 0);
+      const x = s * 0.421;
+      stock.place(
+        surfaceModel(washMachine(s < 0 ? 1 : r < 0.29 ? 2 : 0)),
+        trs(ox + ca * x, oy, oz - sa * x, 0, Math.atan2(sa, ca), 0, 0.84, 0.84, 0.61),
+        s < 0 ? 0xb5b8b8 : 0xc8c6be,
+      );
     }
   });
-  const bookcase = it(0.44, 2.3, (r) => {
-    B(0x8a5a3c, 0, 1.12, 0, 1.6, 2.24, 0.42);
-    for (let j = 0, k = 0; j < 4; j++) {
-      const y0 = 0.16 + j * 0.53;
-      B(0x4a2f22, 0, y0 + 0.2, 0.19, 1.44, 0.42, 0.06, 0);
-      for (let x = -0.68, end = j === 2 && r < 0.5 ? 0.1 : 0.6; x < end; k += 2) {
-        const w = 0.1 + R(k) * 0.1,
-          hh = 0.26 + R(k + 1) * 0.13;
-        B(
-          pick(R(k + 40), [RED, 0x3f7cc4, 0x4fa36a, 0xffc94a, 0x8f6fb0, CREAM, 0xff8fa3]),
-          x + w / 2,
-          y0 + hh / 2,
-          0.2,
-          w - 0.014,
-          hh,
-          0.08,
-          0,
-        );
-        x += w;
-      }
-    }
-  });
-  const leverFrame = it(0.6, 1.4, () => {
+  const foldTable = it('foldTable', 0.8, 1.1, () => furnished(washTable(false)));
+  const bookcase = it('bookcase', 0.44, 2.3, (r) =>
+    furnished(shopping[r < 0.481 ? 4 : 5], r < 0.29 ? 0x69463a : 0x634331),
+  );
+  const leverFrame = it('leverFrame', 0.6, 1.4, () => {
     B(0x3a3654, 0, 0.2, 0, 1.7, 0.4, 0.5);
     B(STEEL, 0, 0.42, 0, 1.6, 0.04, 0.36, 0);
     for (let i = 0; i < 5; i++) {
@@ -1563,7 +1116,7 @@ export function buildDressing(
       B(DARK, x, 0.44 + Math.cos(a) * 0.9, Math.sin(a) * 0.9, 0.08, 0.16, 0.08, 0, a);
     }
   });
-  const railMap = it(0.07, 2.45, () => {
+  const railMap = it('railMap', 0.07, 2.45, () => {
     B(0x8a5a3c, 0, 1.8, 0, 1.8, 1.2, 0.06);
     B(0x2f4a3f, 0, 1.8, 0.012, 1.66, 1.06, 0.06, 0);
     for (const [x, y, w] of [
@@ -1589,7 +1142,7 @@ export function buildDressing(
     ])
       B(c, x, y, 0.054, 0.08, 0.08, 0.012, 0);
   });
-  const stainedGlass = it(0.1, 2.62, () => {
+  const stainedGlass = it('stainedGlass', 0.1, 2.62, () => {
     B(DARK, 0, 1.85, 0, 0.96, 1.52, 0.08);
     for (let i = 0; i < 3; i++)
       for (let j = 0; j < 4; j++)
@@ -1611,13 +1164,13 @@ export function buildDressing(
       k: 0.3,
     });
   });
-  const pew = it(0.6, 1.15, (r) => {
+  const pew = it('pew', 0.6, 1.15, (r) => {
     B(0x8a5a3c, 0, 0.45, 0.05, 1.8, 0.08, 0.46);
     B(0x7a4f35, 0, 0.76, -0.2, 1.8, 0.7, 0.07);
     for (const s of [-1, 1]) B(0x6b4a34, s * 0.9, 0.52, 0, 0.08, 1.04, 0.58);
     if (r < 0.7) B(0x3f7cc4, 0.3, 0.52, 0.08, 0.2, 0.05, 0.28, 1, 0, r * 2);
   });
-  const stove = it(0.72, 3.0, () => {
+  const stove = it('stove', 0.72, 3.0, () => {
     for (let i = 0; i < 3; i++) {
       const a = i * 2.094 + 0.5;
       B(DARK, Math.cos(a) * 0.24, 0.08, Math.sin(a) * 0.24, 0.07, 0.16, 0.07, 0);
@@ -1639,7 +1192,7 @@ export function buildDressing(
       k: 0.4,
     });
   });
-  const bunk = it(0.95, 1.85, (r) => {
+  const bunk = it('bunk', 0.95, 1.85, (r) => {
     for (const s of [-1, 1])
       for (const q of [-1, 1]) B(WOODC, s * 0.92, 0.9, q * 0.42, 0.08, 1.8, 0.08);
     for (const y of [0.4, 1.3]) {
@@ -1650,7 +1203,7 @@ export function buildDressing(
     }
     for (let i = 0; i < 3; i++) B(0x8a5a3c, 0.62, 0.55 + i * 0.3, 0.47, 0.34, 0.04, 0.04, 0);
   });
-  const valleyMap = it(0.07, 2.4, () => {
+  const valleyMap = it('valleyMap', 0.07, 2.4, () => {
     B(0x8a5a3c, 0, 1.8, 0, 1.5, 1.1, 0.06);
     B(0xf4ecd8, 0, 1.8, 0.012, 1.36, 0.96, 0.06, 0);
     for (const [x, y, w, hh] of [
@@ -1667,7 +1220,7 @@ export function buildDressing(
       B(0x74c0fc, x, y, 0.05, 0.44, 0.05, 0.012, 0, 0, 0, a);
     for (const a of [0.78, -0.78]) B(RED, 0.45, 1.84, 0.056, 0.2, 0.04, 0.012, 0, 0, 0, a);
   });
-  const liftPanel = it(0.07, 2.0, () => {
+  const liftPanel = it('liftPanel', 0.07, 2.0, () => {
     B(STEEL, 0, 1.5, 0, 0.5, 0.9, 0.06);
     B(DARK, 0, 1.72, 0.034, 0.36, 0.3, 0.012, 0);
     prim(BLADE, 0xffc94a, 0, 1.63, 0.044, 0.1, 0.18, 0.004, 0);
@@ -1676,7 +1229,7 @@ export function buildDressing(
       if (i < 1) B(0x8ce99a, -0.15, 1.3, 0.044, 0.04, 0.1, 0.012, 0);
     }
   });
-  const departures = it(0.1, 2.6, () => {
+  const departures = it('departures', 0.1, 2.6, () => {
     B(DARK, 0, 2.02, 0, 1.7, 1.06, 0.08);
     B(PAPER, 0, 2.44, 0.042, 1.5, 0.1, 0.012, 0);
     for (let j = 0; j < 4; j++) {
@@ -1693,7 +1246,7 @@ export function buildDressing(
       B(0xffc94a, 0.58, 2.24 - j * 0.19, 0.042, 0.3, 0.09, 0.012, 0);
     }
   });
-  const luggage = it(0.6, 1.25, (r) => {
+  const luggage = it('luggage', 0.6, 1.25, (r) => {
     B(0xc9a04a, 0, 0.2, 0, 1.1, 0.06, 0.55);
     for (const s of [-1, 1]) {
       C(0xc9a04a, s * 0.52, 0.72, -0.22, 0.025, 1.0, 0);
@@ -1705,23 +1258,8 @@ export function buildDressing(
     B(0x3f7cc4, -0.1, 0.73, 0, 0.5, 0.2, 0.36, 1, 0, r * 0.4);
     B(CREAM, -0.2, 0.43, 0.215, 0.12, 0.06, 0.012, 0);
   });
-  const peachShelf = it(0.5, 1.95, () => {
-    for (const s of [-1, 1])
-      for (const q of [-1, 1]) B(STEEL, s * 0.74, 0.96, q * 0.2, 0.05, 1.92, 0.05, 0);
-    for (let j = 0; j < 4; j++) {
-      const y = 0.15 + j * 0.55;
-      B(0xc9c6d6, 0, y, 0, 1.5, 0.04, 0.46, j === 3 ? 1 : 0);
-      if (j < 3)
-        for (let i = 0; i < 5; i++)
-          if (R(j * 5 + i) < 0.85) {
-            const x = -0.56 + i * 0.28,
-              z = (i % 2) * 0.1 - 0.05;
-            C(0xffa94d, x, y + 0.115, z, 0.085, 0.19, i === 0 ? 2 : 0);
-            C(CREAM, x, y + 0.115, z, 0.089, 0.08, 0);
-          }
-    }
-  });
-  const ammoCrates = it(0.7, 1.15, (r) => {
+  const peachShelf = it('peachShelf', 0.5, 1.95, () => furnished(shopping[6]));
+  const ammoCrates = it('ammoCrates', 0.7, 1.15, (r) => {
     B(OLIVE, 0, 0.21, 0, 1.3, 0.42, 0.6);
     B(0x5f6e42, -0.15, 0.62, 0, 0.9, 0.38, 0.56, 1, 0, (r - 0.5) * 0.3);
     B(0xffd43b, 0.1, 0.21, 0.306, 0.4, 0.1, 0.012, 0);
@@ -1729,7 +1267,7 @@ export function buildDressing(
     D(0x5f6e42, 0.46, 0.42, 0.04, 0.16, 0.14, 0.18);
     B(0x4f5a3a, -0.18, 0.91, 0, 0.3, 0.2, 0.16);
   });
-  const toolChest = it(0.55, 1.3, (r) => {
+  const toolChest = it('toolChest', 0.55, 1.3, (r) => {
     B(RED, 0, 0.56, 0, 0.9, 0.9, 0.5);
     B(RED, 0, 1.13, 0, 0.86, 0.22, 0.46);
     B(DARK, 0, 0.06, 0, 0.8, 0.12, 0.4, 0);
@@ -1739,37 +1277,9 @@ export function buildDressing(
     }
     if (r < 0.7) C(DARK, 0.68, 0.3, 0.05, 0.3, 0.2, 2, HP - 0.3);
   });
-  const pieRack = it(0.5, 1.75, () => {
-    for (const s of [-1, 1])
-      for (const q of [-1, 1]) B(STEEL, s * 0.42, 0.86, q * 0.2, 0.04, 1.72, 0.04, 0);
-    for (let j = 0; j < 4; j++) {
-      const y = 0.3 + j * 0.42;
-      B(0xc9c6d6, 0, y, 0, 0.86, 0.03, 0.44, j === 3 ? 1 : 0);
-      for (const s of [-1, 1])
-        if (R(j * 2 + s + 1) < 0.8) {
-          C(0xd9a05a, s * 0.2, y + 0.05, 0, 0.17, 0.07, s < 0 ? 2 : 0);
-          C(
-            pick(R(j + s + 9), [0xfff1c9, 0xd9534f, 0xffc94a]),
-            s * 0.2,
-            y + 0.09,
-            0,
-            0.13,
-            0.014,
-            0,
-          );
-        }
-    }
-  });
-  const privacyScreen = it(0.3, 1.8, () => {
-    for (let i = 0; i < 3; i++) {
-      B(0x9fe3cf, -0.62 + i * 0.62, 1.05, 0, 0.56, 1.4, 0.03);
-      for (const s of [-1, 1]) B(STEEL, -0.62 + i * 0.62 + s * 0.29, 0.9, 0, 0.03, 1.8, 0.03, 0);
-    }
-    B(PAPER, 0, 1.35, 0.03, 0.3, 0.3, 0.02, 0);
-    B(RED, 0, 1.35, 0.046, 0.2, 0.06, 0.012, 0);
-    B(RED, 0, 1.35, 0.046, 0.06, 0.2, 0.012, 0);
-  });
-  const palletJack = it(0.7, 1.25, (r) => {
+  const pieRack = it('pieRack', 0.5, 1.75, () => furnished(shopping[7]));
+  const privacyScreen = it('privacyScreen', 0.3, 1.8, () => furnished(portable, 0x658787));
+  const palletJack = it('palletJack', 0.7, 1.25, (r) => {
     for (const s of [-1, 1]) B(0xffc94a, 0.1, 0.08, s * 0.18, 1.1, 0.06, 0.14);
     B(0xffc94a, -0.5, 0.3, 0, 0.2, 0.5, 0.4);
     C(DARK, -0.64, 0.82, 0, 0.025, 0.9, 0, 0, 0.3);
@@ -1777,7 +1287,7 @@ export function buildDressing(
     B(0xc8a06a, 0.22, 0.37, 0, 0.7, 0.5, 0.56);
     B(0xd4ae78, 0.2, 0.79, 0, 0.5, 0.32, 0.44, 1, 0, r);
   });
-  const ticketMachine = it(0.5, 1.75, () => {
+  const ticketMachine = it('ticketMachine', 0.5, 1.75, () => {
     B(0xffd43b, 0, 0.87, 0, 0.7, 1.7, 0.5);
     B(DARK, 0, 0.06, 0, 0.72, 0.12, 0.52, 0);
     B(DARK, 0, 1.3, 0.256, 0.46, 0.32, 0.012, 0);
@@ -1786,19 +1296,10 @@ export function buildDressing(
     B(0x3f7cc4, 0, 1.6, 0.256, 0.3, 0.14, 0.012, 0);
     B(STEEL, 0, 0.72, 0.28, 0.3, 0.05, 0.08, 0);
   });
-  const bigPlush = it(0.95, 1.5, (r) => {
-    const c = pick(r, [0xfff1e0, 0xffc9d6, 0xc9b8ff, 0xbfeaff]);
-    SP(c, 0, 0.42, 0, 0.48, 0.42, 0.42);
-    SP(c, 0, 0.96, 0.06, 0.36, 0.32, 0.33);
-    for (const s of [-1, 1]) {
-      B(c, s * 0.18, 1.34, 0.04, 0.12, 0.34, 0.08, 1, 0, 0, -s * 0.2);
-      B(DARK, s * 0.13, 0.99, 0.378, 0.1, 0.024, 0.012, 0);
-      SP(c, s * 0.44, 0.5, 0.1, 0.14, 0.2, 0.14, 0);
-      SP(c, s * 0.22, 0.13, 0.36, 0.16, 0.12, 0.18, 0);
-    }
-    SP(0xff8fa3, 0, 0.9, 0.385, 0.045, 0.035, 0.03, 0);
-  });
-  const coffeeBar = it(0.6, 1.35, () => {
+  const bigPlush = it('bigPlush', 0.95, 1.5, (r) =>
+    furnishedScaled(shopping[1], 2.08, 2.08, 2.08, 0, soft(r)),
+  );
+  const coffeeBar = it('coffeeBar', 0.6, 1.35, () => {
     B(WOODC, 0, 0.44, 0, 1.35, 0.88, 0.56);
     B(CREAM, 0, 0.9, 0, 1.4, 0.05, 0.6, 0);
     B(DARK, -0.35, 1.12, -0.05, 0.34, 0.38, 0.3);
@@ -1807,24 +1308,15 @@ export function buildDressing(
     for (let i = 0; i < 3; i++)
       C(i === 1 ? 0x2bb3c2 : PAPER, 0.12 + i * 0.18, 0.98, 0.04, 0.05, 0.11, 0);
   });
-  const vipSofa = it(0.85, 0.95, () => {
+  const vipSofa = it('vipSofa', 0.85, 0.95, () => {
     B(0x54408a, 0, 0.24, 0.05, 1.75, 0.36, 0.72);
     B(0x6b52c9, 0, 0.62, -0.24, 1.75, 0.58, 0.22);
     for (const s of [-1, 1]) B(0x6b52c9, s * 0.82, 0.44, 0.04, 0.18, 0.42, 0.74);
     for (const x of [-0.46, 0.46]) B(0xffd6e3, x, 0.48, 0.02, 0.32, 0.24, 0.22, 1, 0, 0.15);
     for (const s of [-1, 1]) B(0xc9a04a, s * 0.76, 0.04, 0.26, 0.08, 0.08, 0.08, 0);
   });
-  const eegCart = it(0.5, 1.5, () => {
-    B(0xe8e6f2, 0, 0.52, 0, 0.6, 0.8, 0.45);
-    B(DARK, 0, 0.07, 0, 0.5, 0.14, 0.36, 0);
-    C(STEEL, 0, 0.97, 0, 0.03, 0.1, 0);
-    B(DARK, 0, 1.24, 0, 0.6, 0.44, 0.1);
-    for (let i = 0; i < 5; i++)
-      GL(0x8ce99a, -0.2 + i * 0.1, 1.24 + [0, 0.09, -0.1, 0.05, 0][i], 0.056, 0.09, 0.026, 0.012);
-    SP(0x9fe3cf, 0.42, 0.14, 0.1, 0.13, 0.1, 0.13);
-    B(DARK, 0.3, 0.5, 0.228, 0.012, 0.7, 0.012, 0);
-  });
-  const chairBank = it(1.1, 0.9, (r) => {
+  const eegCart = it('eegCart', 0.5, 1.5, () => furnished(care[3], 0x5b7574));
+  const chairBank = it('chairBank', 1.1, 0.9, (r) => {
     const c = pick(r, [0x74c0fc, 0x39c5bb, 0xffa94d]);
     B(STEEL, 0, 0.36, 0, 1.7, 0.06, 0.1, 0);
     for (const s of [-1, 1]) B(STEEL, s * 0.7, 0.18, 0, 0.06, 0.36, 0.9, 0);
@@ -1833,7 +1325,7 @@ export function buildDressing(
       for (let i = -1; i <= 1; i++) B(c, i * 0.56, 0.7, q * 0.07, 0.5, 0.36, 0.05);
     }
   });
-  const napPod = it(0.9, 1.1, (r) => {
+  const napPod = it('napPod', 0.9, 1.1, (r) => {
     B(0x54506e, 0, 0.1, 0, 1.5, 0.2, 0.7);
     prim(CYL, 0xe8e6f2, 0, 0.6, 0, 0.42, 1.1, 0.42, 2, 0, 0, HP);
     for (const s of [-1, 1]) SP(0xe8e6f2, s * 0.55, 0.6, 0, 0.42, 0.42, 0.42);
@@ -1849,7 +1341,7 @@ export function buildDressing(
       k: 0.22,
     });
   });
-  const posterCase = it(0.1, 2.5, (r) => {
+  const posterCase = it('posterCase', 0.1, 2.5, (r) => {
     B(DARK, 0, 1.6, 0, 1.1, 1.6, 0.08);
     B(pick(r, [0x3b3a66, 0x8f6fb0, 0x3f7cc4, 0xd9534f]), 0, 1.6, 0.012, 0.94, 1.4, 0.08, 0);
     B(CREAM, 0, 2.1, 0.05, 0.7, 0.14, 0.012, 0);
@@ -1864,41 +1356,16 @@ export function buildDressing(
     B(0xffd43b, x, y0 + 0.2, z, 0.62, 0.2, 0.42, 0);
     B(RED, x, y0 + 0.67, z, 0.72, 0.1, 0.52);
   };
-  const popcornCart = it(0.6, 1.7, () => {
+  const popcornCart = it('popcornCart', 0.6, 1.7, () => {
     B(RED, 0, 0.52, 0, 0.8, 0.76, 0.5);
     for (const s of [-1, 1]) C(DARK, s * 0.3, 0.16, 0.27, 0.16, 0.05, 2, HP);
     for (let i = 0; i < 4; i++) B(CREAM, -0.3 + i * 0.2, 0.52, 0.256, 0.08, 0.7, 0.012, 0);
     popper(0, 0.9, 0);
   });
-  const toyShelf = it(0.5, 1.95, (r) => {
-    const c = pick(r, [0xff8fa3, 0x74c0fc, 0xffd43b, 0x8ce99a, 0xb197fc]);
-    for (const s of [-1, 1]) B(c, s * 0.76, 0.95, 0, 0.06, 1.9, 0.46);
-    B(CREAM, 0, 0.95, -0.2, 1.46, 1.9, 0.05, 0);
-    for (let j = 0; j < 4; j++) {
-      const y = 0.12 + j * 0.58;
-      B(c, 0, y, 0, 1.46, 0.05, 0.46, j === 3 ? 1 : 0);
-      if (j === 3) break;
-      for (let i = 0; i < 3; i++) {
-        const x = -0.46 + i * 0.46,
-          t = Math.floor(R(j * 3 + i) * 4),
-          tc = pick(R(j * 3 + i + 11), PASTEL),
-          b = y + 0.025;
-        if (t === 0) SP(tc, x, b + 0.15, 0.02, 0.15, 0.15, 0.15, i === 1 ? 2 : 0);
-        else if (t === 1) {
-          B(tc, x, b + 0.09, 0, 0.18, 0.18, 0.18, 0);
-          B(pick(R(i + 20), PASTEL), x + 0.03, b + 0.26, 0, 0.16, 0.16, 0.16, 0, 0, 0.5);
-        } else if (t === 2) {
-          SP(tc, x, b + 0.12, 0, 0.13, 0.12, 0.12, 0);
-          SP(tc, x, b + 0.3, 0.01, 0.1, 0.09, 0.09, 0);
-          for (const s of [-1, 1]) B(tc, x + s * 0.05, b + 0.42, 0, 0.04, 0.1, 0.03, 0);
-        } else {
-          C(PAPER, x, b + 0.14, 0, 0.07, 0.28, 0);
-          K(RED, x, b + 0.36, 0, 0.08, 0.16, 0);
-        }
-      }
-    }
-  });
-  const toyBin = it(0.8, 0.75, (r) => {
+  const toyShelf = it('toyShelf', 0.5, 1.95, (r) =>
+    furnished(shopping[8], r < 0.52 ? 0x43655e : 0x694943),
+  );
+  const toyBin = it('toyBin', 0.8, 0.75, (r) => {
     TP(pick(r, PASTEL), 0, 0.25, 0, 0.42, 0.5);
     for (let i = 0; i < 6; i++) {
       const a = i * 1.047 + r * 5;
@@ -1934,7 +1401,7 @@ export function buildDressing(
       HP,
     );
   };
-  const iceCrate = it(0.62, 0.95, (r) => {
+  const iceCrate = it('iceCrate', 0.62, 0.95, (r) => {
     const nk = r < 0.45 ? 1 : 2,
       top = nk * 0.42;
     for (let k = 0; k < nk; k++) {
@@ -1946,7 +1413,7 @@ export function buildDressing(
       SP(ICE, -0.22 + i * 0.22, top + 0.04, (R(i + 2) - 0.5) * 0.25, 0.09, 0.05, 0.08, 0);
     fish(0.05, top + 0.09, 0.02, 0.5, (R(6) - 0.5) * 1.2, R(7));
   });
-  const fishTubs = it(0.6, 0.62, (r) => {
+  const fishTubs = it('fishTubs', 0.6, 0.62, (r) => {
     for (const s of [-1, 1]) {
       TP(s < 0 ? 0x3f7cc4 : TEAL, s * 0.32, 0.2, 0, 0.27, 0.4);
       C(0x9fd8ff, s * 0.32, 0.385, 0, 0.22, 0.03, 0);
@@ -1954,7 +1421,7 @@ export function buildDressing(
     fish(-0.32, 0.43, 0, 0.34, r * 3, r);
     if (r < 0.5) B(STEEL, 0.32, 0.5, 0, 0.04, 0.3, 0.04, 0, 0.4);
   });
-  const fishStall = it(1.0, 1.15, (r) => {
+  const fishStall = it('fishStall', 1.0, 1.15, (r) => {
     for (const s of [-1, 1])
       for (const q of [-1, 1]) B(0x54506e, s * 0.75, 0.39, q * 0.36, 0.06, 0.78, 0.06, 0);
     B(WOODC, 0, 0.8, 0, 1.7, 0.06, 0.9);
@@ -1978,7 +1445,7 @@ export function buildDressing(
         B(i % 2 ? CREAM : TEAL, -0.675 + i * 0.45, 2.53, 0, 0.45, 0.04, 1.28, 0, 0.14);
     }
   });
-  const pipeManifold = it(0.5, 3.4, (r) => {
+  const pipeManifold = it('pipeManifold', 0.5, 3.4, (r) => {
     for (let i = 0; i < 3; i++) {
       const x = -0.4 + i * 0.4;
       C([0x8f93a8, 0xb46a4a, 0xffd43b][i], x, 1.7, -0.06, 0.08, 3.4);
@@ -1991,7 +1458,7 @@ export function buildDressing(
     C(RED, v, 1.3, 0.19, 0.15, 0.03, 2, HP);
     C(PAPER, v > 0.2 ? -0.4 : 0.4, 1.7, 0.06, 0.09, 0.03, 0, HP);
   });
-  const valveStand = it(0.5, 1.15, (r) => {
+  const valveStand = it('valveStand', 0.5, 1.15, (r) => {
     C(0x54506e, 0, 0.03, 0, 0.22, 0.06, 0);
     C(0x6f7f9a, 0, 0.45, 0, 0.1, 0.84);
     C(0x6f7f9a, 0, 0.3, -0.24, 0.08, 0.5, 2, HP);
@@ -1999,7 +1466,7 @@ export function buildDressing(
     C(r < 0.6 ? RED : 0xffd43b, 0, 1.0, 0.03, 0.24, 0.04, 2, 0.5);
     B(0xffd43b, 0.11, 0.6, 0.02, 0.012, 0.14, 0.1, 0);
   });
-  const fumeHood = it(0.7, 2.9, () => {
+  const fumeHood = it('fumeHood', 0.7, 2.9, () => {
     B(0xc9c6d6, 0, 0.45, 0, 1.4, 0.9, 0.66);
     B(DARK, 0, 0.925, 0, 1.46, 0.05, 0.7);
     B(0xe8e6f2, 0, 1.76, -0.05, 1.4, 1.1, 0.56);
@@ -2010,7 +1477,7 @@ export function buildDressing(
       C([0x8ce99a, 0x74c0fc, 0xffa94d][i], -0.36 + i * 0.2, 1.03, 0.28, 0.05, 0.16, 0);
     C(STEEL, 0, 2.6, -0.1, 0.14, 0.58);
   });
-  const labBench = it(0.7, 1.35, (r) => {
+  const labBench = it('labBench', 0.7, 1.35, (r) => {
     B(0xe8e6f2, 0, 0.45, 0, 1.6, 0.9, 0.66);
     B(DARK, 0, 0.925, 0, 1.66, 0.05, 0.7);
     for (const s of [-1, 1]) B(STEEL, s * 0.4, 0.5, 0.336, 0.2, 0.03, 0.012, 0);
@@ -2023,7 +1490,7 @@ export function buildDressing(
     B(DARK, 0.5, 1.18, -0.06, 0.07, 0.3, 0.07, 0, 0.2);
     C(STEEL, 0.5, 1.3, 0.03, 0.045, 0.12, 0, 0.5);
   });
-  const logPile = it(0.95, 0.9, () => {
+  const logPile = it('logPile', 0.95, 0.9, () => {
     let k = 0;
     for (let j = 0; j < 3; j++)
       for (let i = 0; i < 3 - j; i++, k++) {
@@ -2035,7 +1502,7 @@ export function buildDressing(
         for (const s of [-1, 1]) C(0xd9b98a, x + s * 0.905, y, z, 0.115, 0.012, 0, 0, HP);
       }
   });
-  const plankStack = it(0.7, 0.75, (r) => {
+  const plankStack = it('plankStack', 0.7, 0.75, (r) => {
     for (const s of [-1, 1]) B(0x7a4f35, s * 0.6, 0.04, 0, 0.1, 0.08, 0.6, 0);
     for (let j = 0; j < 5; j++)
       B(
@@ -2052,7 +1519,7 @@ export function buildDressing(
       );
     if (r < 0.5) B(0xe8c98a, 0.2, 0.68, 0.1, 1.5, 0.05, 0.2, 1, 0, 0.35);
   });
-  const leanPlanks = it(0.5, 2.55, (r) => {
+  const leanPlanks = it('leanPlanks', 0.5, 2.55, (r) => {
     const nk = 4 + Math.floor(r * 2);
     for (let i = 0; i < nk; i++)
       B(
@@ -2069,7 +1536,7 @@ export function buildDressing(
         (R(i + 6) - 0.5) * 0.07,
       );
   });
-  const sawBench = it(1.0, 1.3, (r) => {
+  const sawBench = it('sawBench', 1.0, 1.3, (r) => {
     for (const s of [-1, 1])
       for (const q of [-1, 1]) B(0x54506e, s * 0.9, 0.38, q * 0.38, 0.08, 0.76, 0.08, 0);
     B(0x6f7f9a, 0, 0.8, 0, 2.0, 0.08, 0.9);
@@ -2080,7 +1547,7 @@ export function buildDressing(
     B(0x4fa36a, 0.7, 0.4, 0, 0.4, 0.4, 0.5);
     D(0xe8c98a, 0.4 + r * 0.3, 0, 0.72, 0.36, 0.16, 0.3, 0);
   });
-  const wheelStop = it(0.22, 0.14, () => {
+  const wheelStop = it('wheelStop', 0.22, 0.14, () => {
     B(0xc9c6d6, 0, 0.07, 0, 1.6, 0.14, 0.22);
     for (const s of [-1, 1]) B(0xffd43b, s * 0.45, 0.076, 0, 0.3, 0.146, 0.226, 0);
   });
@@ -2092,34 +1559,6 @@ export function buildDressing(
       for (let j = 0; j < 3; j++)
         SP(c, x - 0.12 + i * 0.24, y0 + 0.2, z - 0.2 + j * 0.2, 0.105, 0.095, 0.105, 0);
   };
-  /** A seven-segment digit `s` tall and `s / 2` wide, centred at (x, y) on the plane z. */
-  const SEG: Record<number, string> = {
-    0: 'abcdef',
-    1: 'bc',
-    2: 'abged',
-    3: 'abgcd',
-    4: 'fgbc',
-    5: 'afgcd',
-  };
-  const digit = (c: number, dgt: number, x: number, y: number, z: number, s: number) => {
-    const w = s * 0.14;
-    for (const ch of SEG[dgt] ?? '') {
-      if (ch === 'a' || ch === 'g' || ch === 'd')
-        B(c, x, y + (ch === 'a' ? s / 2 : ch === 'd' ? -s / 2 : 0), z, s / 2 + w, w, 0.012, 0);
-      else
-        B(
-          c,
-          x + (ch === 'b' || ch === 'c' ? s / 4 : -s / 4),
-          y + (ch === 'b' || ch === 'f' ? s / 4 : -s / 4),
-          z,
-          w,
-          s / 2 + w,
-          0.012,
-          0,
-        );
-    }
-  };
-
   // -------------------------------------------------------------------- kits
   const K_STREET = [
     bin,
@@ -2732,12 +2171,6 @@ export function buildDressing(
     hero: Item[];
     wall?: Item[];
     dado?: number;
-    /**
-     * The room is the inside of a bus, its driver's end toward this tile direction: bus floor and panelling, a window
-     * band down both sides, grab rails, a windscreen, dashboard and driver's seat, and none of a safe room's own clutter
-     * (no chalk, posters or supplies kit). See `busInside`.
-     */
-    bus?: [number, number];
   }
   const SAFE_TH: (SafeTheme | undefined)[] = [
     undefined,
@@ -2764,16 +2197,6 @@ export function buildDressing(
       chalk: [0xffc9d6, 0xffd43b],
       heart: 0xff8fa3,
       hero: [pieRack],
-    },
-    {
-      chap: 1,
-      re: /MARIGOLD|SHUTTLE/,
-      words: ['GO HOME', 'BUS 4'],
-      chalk: [0xffa94d, 0xfff6e0],
-      heart: 0xffd43b,
-      // Shuttle No. 4's inside (the chapter's end zone): the driver sits at its east end.
-      hero: [],
-      bus: [1, 0],
     },
     {
       chap: 1,
@@ -2968,18 +2391,10 @@ export function buildDressing(
       wall: [departures],
       dado: 0x2bb3c2,
     },
-    {
-      chap: 6,
-      re: /CLOUD MONORAIL/,
-      words: ['HQ', 'EAST'],
-      chalk: [0x9bf6ff, 0xfff3b0],
-      heart: 0xf08fb2,
-      hero: [radioCrate, ammoCrates],
-      dado: 0x1e4d6b,
-    },
   ];
 
   /** Dresses one storey. Storey 0 is the whole of a flat map; upper storeys add rooftop plant and railing-side bits. */
+  const cabinRooms = interiorFinishes(def);
   const dressStorey = (lv: number): void => {
     // ------------------------------------------------------------------ masks
     const n = WH,
@@ -3021,6 +2436,9 @@ export function buildDressing(
       NO_PLANT = 8;
     const mask = new Uint8Array(n),
       hint = new Uint8Array(n);
+    for (const [node, v] of cabinRooms)
+      if (v.lv === lv && v.style === 'carriage') mask[node - o] |= NO_WALL | NO_FLOOR | NO_PAINT;
+    if (ctx.hung) for (let i = 0; i < n; i++) if (ctx.hung[o + i]) mask[i] |= NO_WALL;
     const stamp = (cx: number, cz: number, rad: number, bits: number) => {
       for (
         let z = Math.max(0, Math.floor(cz - rad));
@@ -3161,6 +2579,11 @@ export function buildDressing(
       mask[tz * W + tx] |= d.kind === 'trail' ? NO_FLOOR : NO_FLOOR | NO_WALL;
       if (!onWall) stamp(d.x / T, d.z / T, d.kind === 'trail' ? 0.8 : 1.1, NO_FLOOR);
     }
+    // Leave the full radius of the landing lights clear of loose roof
+    // furniture, even where a quest only marks its central approach.
+    for (const d of def.decos)
+      if (d.kind === 'helipad' && onGround(d))
+        stamp(d.x / T, d.z / T, ((d.w ?? 2) * 0.5 + 1.93) / T, NO_PLANT | NO_FLOOR | NO_PAINT);
     const last = def.steps[def.steps.length - 1];
     // Upstairs, every place the quest sends the team to (a helipad, a holdout deck) stays clear of rooftop plant.
     if (upper)
@@ -3529,7 +2952,6 @@ export function buildDressing(
     };
 
     // ----------------------------------------------------------- open scatter
-    const LEAF = [0xffa94d, 0xffd43b, 0xe8793c, 0xc98f6a];
     function scatter(f: number, x: number, z: number, i: number, r: number, edge: boolean): void {
       const q = hash2(x * 11 + 3, z * 19 + 7),
         px = (x + 0.2 + hash2(x * 5 + 1, z * 3 + 2) * 0.6) * T,
@@ -3537,120 +2959,102 @@ export function buildDressing(
       const yaw = q * 6.283;
       if (f === F.GRASS || f === F.DIRT) {
         if (f === F.DIRT && chap === 6) {
-          // Coastal beach sand (ch6): seashells, smooth pebbles, bleached driftwood twigs & stray ticket stubs — never green grass or ferns.
-          const p = 0.16 * DENSITY;
+          // The open path mask already rejected walkways and interactables.
+          // Salt meadow only at the dry, sheltered edge. Leave the surf bare.
+          const { dry, wet, bank, grass, wrack } = margin(x, z, floorOf);
+          if ((grass || wrack || r < 0.042) && wet > 1) {
+            const cx = (x + 0.5 + (dry === 1 ? 0.224 : 0.372) * Math.sin(yaw)) * T,
+              cz = (z + 0.5 + (dry === 1 ? 0.224 : 0.372) * Math.cos(yaw)) * T;
+            const mat = wrack || (dry <= 1 ? r < 0.74 : grass ? r < 0.49 : r < 0.021);
+            begin(cx, cz, yaw);
+            if (!veto) {
+              stats.scatter++;
+              if (mat) {
+                const angle = wrack
+                  ? floorOf(x, z + wet) === F.WATER || floorOf(x, z - wet) === F.WATER
+                    ? 0
+                    : HP
+                  : yaw;
+                const scale = wrack ? 1.04 : grass ? 0.66 + 0.35 * r : 0.42 + 0.517 * q;
+                furnishedScaled(
+                  backshore[wrack || q < 0.27 ? 1 : 0],
+                  scale,
+                  grass ? 0.73 + 0.27 * q : 0.47 + 0.396 * q,
+                  scale * (0.713 + 0.36 * q),
+                  angle - yaw + 0.581 * (r - 0.5),
+                  wrack ? 0xc6c1b1 : 0xfff5dc,
+                  -0.008,
+                );
+              }
+              if (grass) {
+                const w = (dry <= 1 ? 0.799 : 0.517) + 0.492 * r;
+                const h = (dry <= 1 ? 1.283 : 0.819) * (0.566 + 0.79 * q + 0.21 * bank);
+                stock.place(
+                  field[1],
+                  trs(cx, yb, cz, 0, yaw, 0, w * 1.27, h, w * 0.873),
+                  q > 0.78 ? 0xc4d189 : q > 0.31 ? 0xe6e7cf : 0xae997d,
+                );
+              }
+            }
+            if (mat || grass) return;
+          }
+          const p = (wet < 5 ? 0.248 : 0.153) * DENSITY;
           if (r > p) return;
           begin(px, pz, yaw);
           stats.scatter++;
           const k = r / p;
-          if (k < 0.54) {
-            const SHELL = [0xfff6e0, 0xf7caa8, 0xd8c8b0, 0xffd6e3];
-            for (let b = 0; b < 2 + Math.floor(q * 3); b++)
-              SP(
-                pick(R(b), SHELL),
-                (R(b + 3) - 0.5) * 0.85,
-                0.025,
-                (R(b + 7) - 0.5) * 0.85,
-                0.055 + R(b + 11) * 0.035,
-                0.028,
-                0.05 + R(b + 13) * 0.03,
-                0,
-              );
-          } else if (k < 0.82) {
-            B(0xb89c7a, 0, 0.028, 0, 0.42 + q * 0.25, 0.045, 0.065, 1, 0, q * 6);
-            if (q < 0.5) B(0xa38664, 0.18, 0.024, 0.12, 0.24, 0.036, 0.05, 0, 0, q * 4 + 1.1);
-          } else {
-            for (let b = 0; b < 2; b++)
-              sheet(
-                pick(R(b), [0xffd6e3, 0xfff3b0, 0xc7e8e4]),
-                (R(b + 2) - 0.5) * 0.65,
-                (R(b + 5) - 0.5) * 0.65,
-                0.15,
-                0.1,
-                R(b + 8) * 6,
-              );
-          }
+          furnished(k < 0.54 ? (q > 0.48 ? shells : cockles) : k < 0.82 ? twig : stubs);
           return;
         }
         const grass = f === F.GRASS,
-          forest = chap === 4,
-          p = (grass ? 0.3 : chap === 3 ? 0.1 : 0.2) * DENSITY;
-        if (r > p) return;
+          forest = chap === 4;
+        const swath =
+          0.5 + 0.23 * Math.sin(x * 0.631 + z * 0.261) + 0.21 * Math.cos(z * 0.397 - x * 0.513);
+        const patch = swath * 0.7 + 0.3 * hash2(x * 7 + 5, z * 11 + 91);
+        const coverage = grass
+          ? edge
+            ? 1
+            : 0.79 + patch * 0.67
+          : forest
+            ? edge
+              ? 0.94
+              : patch * 0.53
+            : edge
+              ? 0.45
+              : 0.035;
+        if (r < coverage) {
+          const veg = grass ? (q < 0.092 ? 2 : q < 0.319 ? 1 : 0) : 1;
+          const shade = patch > 0.77 ? 0xe3eed9 : q > 0.68 ? 0xf2d59a : 0xf5edde;
+          const w = grass ? 0.897 + 0.314 * q : edge ? 0.719 : 0.457 + q * 0.39;
+          const h = (grass ? 0.513 + patch * 0.62 : edge ? 0.73 : 0.334) * (edge ? 1.51 : 1);
+          const cx = grass ? (x + 0.43 + 0.14 * q) * T : px,
+            cz = grass ? (z + 0.56 - 0.12 * r) * T : pz;
+          begin(cx, cz, yaw);
+          if (!veto) stock.place(field[veg], trs(cx, yb, cz, 0, yaw, 0, w, h, w), shade);
+          stats.scatter++;
+          if (grass && q < 0.184) {
+            begin(px, pz, yaw);
+            if (!veto)
+              stock.place(field[3], trs(px, yb, pz, 0, yaw, 0, 0.81, h * 1.32, 0.81), shade);
+          }
+        }
+        const k = hash2(x * 13 + 5, z * 721 + 47);
+        if (k > 0.21 * DENSITY) return;
         begin(px, pz, yaw);
         stats.scatter++;
-        const k = r / p;
-        if (k < (grass ? 0.56 : 0.3)) {
-          // Tuft: a few blades, sometimes with flowers.
-          const c = grass ? 0x7fcf8a : 0x8fae6a,
-            nb = 3 + Math.floor(q * 3);
-          for (let b = 0; b < nb; b++) {
-            const a = b * 2.2 + q * 6;
-            G(
-              b % 2 ? c : 0x4f9f62,
-              Math.cos(a) * 0.09,
-              Math.sin(a) * 0.09,
-              0.035,
-              0.2 + R(b) * 0.2,
-              Math.sin(a) * 0.3,
-              -Math.cos(a) * 0.3,
+        if (k < 0.073 && (forest || chap === 1)) {
+          furnished(q < 0.47 ? leafFall : leafFall2);
+        } else if (k < 0.119) {
+          if (!veto)
+            stock.place(
+              surfaceModel(pebbles),
+              trs(ox, oy, oz, 0, yaw, 0, 0.44, 0.316, 0.46),
+              q < 0.61 ? 0x746e5d : 0x847663,
             );
-          }
-          if (grass && q < 0.4)
-            for (let b = 0; b < 3; b++) {
-              const fx = (R(b + 6) - 0.5) * 0.5,
-                fz = (R(b + 9) - 0.5) * 0.5;
-              G(0x4f9f62, fx, fz, 0.012, 0.2);
-              prim(
-                BLADE,
-                pick(R(b + 3), [0xfff1c9, 0xffb3d1, 0xffd43b, 0xc9b8ff]),
-                fx,
-                0.27,
-                fz,
-                0.06,
-                0.09,
-                0.06,
-                0,
-                0,
-                b,
-                Math.PI,
-              );
-            }
-        } else if (k < 0.72 && (forest || chap === 1)) {
-          for (let b = 0; b < 3 + Math.floor(q * 4); b++)
-            sheet(
-              pick(R(b), LEAF),
-              (R(b + 4) - 0.5) * 1.1,
-              (R(b + 9) - 0.5) * 1.1,
-              0.13,
-              0.08,
-              R(b + 14) * 6,
-              false,
-              0.022,
-            );
-        } else if (k < 0.82) {
-          SP(0x8a8197, 0, 0.05, 0, 0.08 + q * 0.035, 0.07, 0.09);
         } // pebble
-        else if (k < 0.88 && forest) {
-          C(CREAM, 0, 0.06, 0, 0.03, 0.12, 0);
-          D(q < 0.6 ? 0xe8413c : 0xc98f6a, 0, 0.11, 0, 0.1, 0.08, 0.1, 0);
-        } else if (k < 0.93 && forest && !grass) {
-          prim(BLADE, 0x8a5a3c, 0, 0.05, 0, 0.05, 0.14, 0.05, 0, HP * 0.9);
-          prim(BLADE, 0x7a4f35, 0.3, 0.05, 0.2, 0.045, 0.12, 0.045, 0, HP * 0.9, 1);
-        } // pinecones
-        else if (forest && !edge) fern.f(q);
-        else
-          for (let b = 0; b < 3; b++) {
-            const a = b * 2.2 + q * 6;
-            G(
-              0x5aa86a,
-              Math.cos(a) * 0.08,
-              Math.sin(a) * 0.08,
-              0.03,
-              0.18 + R(b) * 0.1,
-              Math.sin(a) * 0.3,
-              -Math.cos(a) * 0.3,
-            );
-          }
+        else if (k < 0.133 && forest) furnished(mushroomCaps);
+        else if (k < 0.149 && forest && !grass) furnished(cones);
+        else if (forest && (!grass || edge || q < 0.36)) fern.f(q);
         return;
       }
       if (f === F.SAFE) return;
@@ -3695,18 +3099,7 @@ export function buildDressing(
             ); // flyers
       } else {
         if (k < 0.5 && chap === 1) umbrella.f(q);
-        else if (k < 0.52 && chap === 4)
-          for (let b = 0; b < 5; b++)
-            sheet(
-              pick(R(b), LEAF),
-              (R(b + 4) - 0.5) * 1.1,
-              (R(b + 9) - 0.5) * 1.1,
-              0.13,
-              0.08,
-              R(b + 14) * 6,
-              false,
-              0.022,
-            );
+        else if (k < 0.52 && chap === 4) furnished(q < 0.47 ? leafFall : leafFall2);
         else if (k < 0.57) cone.f(q * 0.5);
         else if (k < 0.7) cardboard.f(q);
         else if (k < 0.8) {
@@ -3826,14 +3219,6 @@ export function buildDressing(
     // Declarative DressingKits from explicit AreaOverrides (`b.areaStyle(..., area, dressing)`).
     if (def.areaOverrides?.some((z) => z.lv === lv && z.dressing)) {
       const kitTaken = new Uint8Array(n);
-      const tplFor = (kind: 'box' | 'cyl' | 'cone' | 'dome' | 'ball' | 'glow'): Tpl => {
-        if (kind === 'cyl') return CYL;
-        if (kind === 'cone') return CONE;
-        if (kind === 'dome') return DOME;
-        if (kind === 'ball') return BALL;
-        return BOX;
-      };
-      let kitTriStart = triCount;
       dressAreaStyleZones({
         W,
         H,
@@ -3850,56 +3235,27 @@ export function buildDressing(
         isPlainWallFace: (wx, wz, di, nf) => faceKind(wx, wz, di, nf) === PLAIN,
         roomTop,
         emitter: {
-          begin: (x, z, yaw) => {
-            kitTriStart = triCount;
-            begin(x, z, yaw);
-          },
-          prim: (kind, color, x, y, z, sx, sy, sz, outline, rx, ry, rz) => {
-            prim(
-              tplFor(kind),
-              color,
-              x,
-              y,
-              z,
-              sx,
-              sy,
-              sz,
-              outline,
-              rx,
-              ry,
-              rz,
-              kind === 'glow' ? glow : S,
-            );
-          },
-          // Vertical wall card in local XY plane at (x, y, z) facing local +Z (outward wall normal [sa, 0, ca])
-          sheet: (color, x, y, w, h, z) => {
+          begin,
+          model: (item, slots, offset) => {
             if (veto) return;
-            const hw = w / 2,
-              hh = h / 2;
-            const p: number[] = [];
-            for (const [dx, dy] of [
-              [-hw, -hh],
-              [hw, -hh],
-              [hw, hh],
-              [-hw, hh],
-            ]) {
-              const lx = x + dx;
-              p.push(ox + ca * lx + sa * z, oy + y + dy, oz - sa * lx + ca * z);
+            if (item.id === 'wet_puddle') {
+              (ctx.spills ??= []).push([ox, oy + offset, oz]);
+              return;
             }
-            quad(S, rgb(color), [sa, 0, ca], p);
-            triCount += 2;
+            stock.place(
+              dressingModel(item, slots),
+              trs(ox, oy + offset, oz, 0, Math.atan2(sa, ca), 0),
+            );
           },
         },
         onWall: () => {
           stats.wall++;
-          stats.trisWall += triCount - kitTriStart;
         },
         onItem: () => {
           stats.items++;
         },
         onScatter: () => {
           stats.scatter++;
-          stats.trisScatter += triCount - kitTriStart;
         },
       });
     }
@@ -4285,16 +3641,9 @@ export function buildDressing(
       for (const p of def.props) {
         if ((p.lv ?? 0) !== lv || p.rot !== undefined || p.x < 0 || p.z < 0 || p.x >= W || p.z >= H)
           continue;
-        if (p.look) continue; // drawn as something else (proplooks.ts): not this type's furniture
+        if (p.look || auditorium(def.id, lv, p.x, p.z)) continue; // drawn as something else (proplooks.ts): not this type's furniture
         const id = sig[Math.floor(p.z) * W + Math.floor(p.x)];
-        if (
-          !id ||
-          (p.type !== 'desk' &&
-            p.type !== 'counter' &&
-            p.type !== 'pillar' &&
-            p.type !== 'terminal')
-        )
-          continue;
+        if (!id || (p.type !== 'counter' && p.type !== 'terminal')) continue;
         const cx = (p.x + p.w / 2) * T,
           cz = (p.z + p.d / 2) * T,
           ry = p.w > p.d ? HP : 0,
@@ -4303,8 +3652,7 @@ export function buildDressing(
         const ux = Math.cos(ry),
           uz = -Math.sin(ry),
           vx = Math.sin(ry),
-          vz = Math.cos(ry),
-          pr = hash2(p.x * 31 + 7, p.z * 17 + 3);
+          vz = Math.cos(ry);
         /** How many tiles beside the prop, `dist` m out on side `s`, are free. */
         const sideFree = (s: number, dist: number): number => {
           let k = 0;
@@ -4346,505 +3694,32 @@ export function buildDressing(
           }
           return k;
         };
-        const top = 1.165,
-          till = 0.125 * len + 0.4; // a counter's top, and the middle stretch its till may stand in
-        if (p.type === 'pillar') {
-          // Level number on every face of a car-park pillar, above its safety band.
-          if (id !== SG.GARAGE || p.w !== p.d) continue;
-          for (let k = 0; k < 4; k++) {
-            begin(cx, cz, k * HP);
-            const fz = wid * 0.3 + 0.02;
-            B(0xffd43b, 0, 2.3, fz, 0.6, 0.6, 0.04);
-            B(DARK, 0, 2.06, fz + 0.024, 0.44, 0.04, 0.012, 0);
-            digit(DARK, lv + 1, 0, 2.34, fz + 0.024, 0.34);
-          }
-          stats.items++;
-        } else if (p.type === 'desk') {
-          if (id !== SG.PIZZA && id !== SG.DINER) continue;
-          // A tablecloth to the floor over the desk, and something on it where the monitor was.
-          const tw = wid * 0.8 + 0.1,
-            tl = len * 0.8 + 0.1,
-            pizza = id === SG.PIZZA;
-          begin(cx, cz, ry);
-          B(pizza ? PAPER : CREAM, 0, 0.495, 0, tw, 0.75, tl);
-          B(pizza ? RED : TEAL, 0, 0.2, 0, tw + 0.02, 0.07, tl + 0.02, 0);
-          if (pizza) {
-            const nx = Math.round(tw / 0.42),
-              nz = Math.round(tl / 0.42);
-            for (let a = 0; a < nx; a++)
-              for (let b = 0; b < nz; b++)
-                if ((a + b) & 1)
-                  sheet(
-                    RED,
-                    -tw / 2 + (a + 0.5) * (tw / nx),
-                    -tl / 2 + (b + 0.5) * (tl / nz),
-                    tw / nx,
-                    tl / nz,
-                    0,
-                    false,
-                    0.882,
-                  );
-            for (let k = 0; k < 5; k++)
-              B(
-                k % 2 ? CREAM : 0xfff1c9,
-                0,
-                0.925 + k * 0.1,
-                0,
-                0.72,
-                0.096,
-                0.72,
-                k === 0 || k === 4 ? 1 : 0,
-                0,
-                (hash2(p.x + k, p.z * 3) - 0.5) * 0.3,
-              );
-            B(RED, 0, 1.378, 0, 0.3, 0.012, 0.3, 0, 0, 0.5);
-            C(0xf2c14e, 0, 0.89, -tl * 0.3, 0.3, 0.03, 2);
-            C(0xd9534f, 0, 0.91, -tl * 0.3, 0.24, 0.014, 0);
-          } else {
-            B(CREAM, 0, 0.9, 0, 0.8, 0.06, 0.8);
-            B(0xbfe6ff, 0, 1.15, 0, 0.72, 0.46, 0.72);
-            B(RED, 0, 1.41, 0, 0.82, 0.06, 0.82);
-            C(0xd9a05a, 0, 1.47, 0, 0.2, 0.07, 2);
-            C(0xfff1c9, 0, 1.51, 0, 0.15, 0.014, 0);
-            for (const s of [-1, 1])
-              for (const q of [-1, 1]) {
-                C(PAPER, s * tw * 0.26, 0.878, q * tl * 0.3, 0.16, 0.016, 0);
-                C(
-                  pick(hash2(p.x + s, p.z + q), [RED, 0xffd43b]),
-                  s * tw * 0.26 + 0.2,
-                  0.93,
-                  q * tl * 0.3 + 0.1,
-                  0.035,
-                  0.12,
-                  0,
-                );
-              }
-            // Booth benches down both long sides, where the floor beside the table is free.
-            for (const s of [-1, 1]) {
-              const bx = s * (wid * 0.4 + 0.42);
-              if (sideFree(s, wid * 0.4 + 0.5) < Math.round(len / T)) continue;
-              B(RED, bx, 0.25, 0, 0.5, 0.5, len * 0.8);
-              B(RED, bx + s * 0.22, 0.8, 0, 0.14, 0.8, len * 0.8);
-              B(CREAM, bx + s * 0.22, 1.22, 0, 0.16, 0.05, len * 0.8 + 0.02, 0);
-              claim(s, wid * 0.4 + 0.5);
-            }
-          }
-          stats.items++;
-        } else if (p.type === 'terminal') {
+        if (p.type === 'terminal') {
           // The take-a-number machine of a waiting room: a queue rope in front of it.
           if (id === SG.WAIT) {
             const s = bestSide(T * 2);
             if (s && !rope(s, T * 2)) rope(s, T * 3);
           }
-        } else if (id === SG.LAUNDRY) {
-          // A counter here is a bank of washers: a round door every metre down each open face, soap and towels on top.
-          begin(cx, cz, ry);
-          const nw = Math.max(1, Math.round(len / 1.0));
-          for (const s of [-1, 1]) {
-            const c = cellOf(cx + ux * s * (wid * 0.4 + 0.6), cz + uz * s * (wid * 0.4 + 0.6));
-            if (c < 0 || isWallC(c)) continue;
-            for (let k = 0; k < nw; k++) {
-              const z = -len / 2 + (k + 0.5) * (len / nw),
-                fx = s * wid * 0.4;
-              C(STEEL, fx, 0.56, z, 0.3, 0.07, 2, 0, HP);
-              C(
-                hash2(p.x + k, p.z + s) < 0.3
-                  ? pick(hash2(p.x * 3 + k, p.z + s), PASTEL)
-                  : 0x9fd8ff,
-                fx + s * 0.03,
-                0.56,
-                z,
-                0.22,
-                0.05,
-                0,
-                0,
-                HP,
-              );
-              B(
-                pick(hash2(p.x + k * 7, p.z - s), [RED, TEAL, 0xffd43b]),
-                fx + s * 0.012,
-                0.98,
-                z + 0.28,
-                0.02,
-                0.06,
-                0.1,
-                0,
-              );
-            }
+        } else if (id === SG.DINER) {
+          // Counters own the worktop. Put the seats on a free side only.
+          const dist = wid * 0.4 + 0.457,
+            s = bestSide(dist);
+          if (!s) continue;
+          for (let t = -len / 2 + 0.6; t < len / 2 - 0.3; t += 1.2) {
+            const x = cx + ux * s * dist + vx * t,
+              z = cz + uz * s * dist + vz * t;
+            const cell = cellOf(x, z);
+            if (cell < 0 || !freeAt(cell)) continue;
+            begin(x, z, ry);
+            furnished(barSeat());
+            stats.items++;
           }
-          for (let k = 0; k < nw; k += 3) {
-            const z = -len / 2 + (k + 0.5) * (len / nw);
-            if (Math.abs(z) < till) continue;
-            if (k % 2) {
-              C(0x74c0fc, 0, top + 0.14, z, 0.1, 0.28);
-              C(PAPER, 0, top + 0.31, z, 0.045, 0.06, 0);
-            } else
-              for (let j = 0; j < 3; j++)
-                B(
-                  pick(hash2(p.x + k, p.z + j), [PAPER, 0xbfeaff, 0xffc9d6]),
-                  0,
-                  top + 0.035 + j * 0.07,
-                  z,
-                  0.4,
-                  0.065,
-                  0.32,
-                  j === 2 ? 1 : 0,
-                );
-          }
-          stats.items++;
-        } else if (id === SG.MARKET) {
-          // Crates of produce on a market stall.
-          begin(cx, cz, ry);
-          if (len < 3) produce(0, top, -0.62, pr);
-          else
-            for (const f of [-0.4, -0.27, 0.27, 0.4])
-              if (Math.abs(f * len) > till + 0.3)
-                produce(
-                  (hash2(p.x * 3 + Math.round(f * 10), p.z) - 0.5) * 0.3,
-                  top,
-                  f * len,
-                  hash2(p.x + Math.round(f * 20), p.z * 5 + 1),
-                );
-          stats.items++;
-        } else if (id === SG.PIZZA || id === SG.DINER) {
-          begin(cx, cz, ry);
-          if (id === SG.PIZZA) {
-            for (const f of [-0.38, 0.24]) {
-              C(0xf2c14e, 0, top + 0.015, f * len, 0.3, 0.03, 2);
-              C(0xd9534f, 0, top + 0.036, f * len, 0.24, 0.014, 0);
-            }
-            for (let k = 0; k < 4; k++)
-              B(
-                k % 2 ? CREAM : 0xfff1c9,
-                0.1,
-                top + 0.03 + k * 0.06,
-                0.36 * len,
-                0.42,
-                0.055,
-                0.42,
-                k === 0 || k === 3 ? 1 : 0,
-                0,
-                (hash2(p.x + k, p.z) - 0.5) * 0.4,
-              );
-            for (let k = 0; k < 3; k++)
-              C(
-                pick(hash2(p.x, p.z + k), [RED, 0x74c0fc, 0xffd43b]),
-                -0.2 + k * 0.2,
-                top + 0.09,
-                -0.26 * len,
-                0.06,
-                0.18,
-                k === 1 ? 2 : 0,
-              );
-          } else {
-            // Pies under a cover, a coffee pot, and chrome stools down the side people sit at.
-            for (const f of [-0.36, 0.3]) {
-              C(STEEL, 0, top + 0.02, f * len, 0.26, 0.04, 2);
-              C(0xd9a05a, 0, top + 0.08, f * len, 0.2, 0.08, 0);
-              C(
-                pick(hash2(p.x, p.z + Math.round(f * 9)), [0xfff1c9, 0xd9534f]),
-                0,
-                top + 0.127,
-                f * len,
-                0.15,
-                0.014,
-                0,
-              );
-            }
-            C(DARK, 0, top + 0.03, 0.42 * len, 0.14, 0.06);
-            C(0x8a5a3c, 0, top + 0.17, 0.42 * len, 0.1, 0.22);
-            C(DARK, 0, top + 0.3, 0.42 * len, 0.06, 0.04, 0);
-            const s = bestSide(wid * 0.4 + 0.5);
-            if (s)
-              for (let t = -len / 2 + 0.6; t < len / 2 - 0.3; t += 1.2) {
-                const c = cellOf(
-                    cx + ux * s * (wid * 0.4 + 0.45) + vx * t,
-                    cz + uz * s * (wid * 0.4 + 0.45) + vz * t,
-                  ),
-                  sxx = s * (wid * 0.4 + 0.45);
-                if (c < 0 || !freeAt(c)) continue;
-                C(STEEL, sxx, 0.02, t, 0.2, 0.04, 0);
-                C(STEEL, sxx, 0.34, t, 0.04, 0.64, 0);
-                C(RED, sxx, 0.7, t, 0.2, 0.1);
-                C(STEEL, sxx, 0.64, t, 0.21, 0.03, 0);
-              }
-            if (s) claim(s, wid * 0.4 + 0.5);
-          }
-          stats.items++;
-        } else if (id === SG.CINE) {
-          // The concession counter: popcorn machines, cups and sweets, and a rope line for the queue.
-          if (len < 6) continue;
-          begin(cx, cz, ry);
-          for (const f of [-0.38, 0.36]) popper(0, top, f * len);
-          for (const f of [-0.26, -0.2, 0.2, 0.26]) {
-            TP(
-              pick(hash2(p.x + Math.round(f * 30), p.z), [RED, 0x74c0fc, 0xffd43b]),
-              0.1,
-              top + 0.11,
-              f * len,
-              0.07,
-              0.22,
-            );
-            C(PAPER, 0.1, top + 0.23, f * len, 0.075, 0.02, 0);
-          }
-          for (let k = 0; k < 5; k++)
-            B(
-              pick(hash2(p.x + k, p.z + 5), PASTEL),
-              -0.3,
-              top + 0.05,
-              (0.27 + k * 0.012) * len,
-              0.24,
-              0.09,
-              0.16,
-              k === 0 ? 1 : 0,
-              0,
-              0.2,
-            );
+          claim(s, dist);
+        } else if ((id === SG.CINE || id === SG.LOBBY || id === SG.WAIT) && len >= 6) {
           const s = bestSide(T * 2);
           if (s) rope(s, T * 2);
-          stats.items++;
-        } else if (id === SG.LOBBY || id === SG.WAIT) {
-          if (len >= 6) {
-            const s = bestSide(T * 2);
-            if (s) rope(s, T * 2);
-          }
-        } else if (id === SG.FISH) {
-          // A slab of ice each side of the till, fish laid out on it, a price flag; a teal awning over some of the big stalls.
-          begin(cx, cz, ry);
-          const z1 = len / 2 - 0.25,
-            sw = wid * 0.8 - 0.3;
-          if (z1 - till >= 0.7)
-            for (const s of [-1, 1]) {
-              const zc = (s * (till + z1)) / 2,
-                sl = z1 - till,
-                nf = Math.max(1, Math.round((sl * sw) / 1.6));
-              B(ICE, 0, top + 0.03, zc, sw, 0.08, sl);
-              for (let k = 0; k < nf; k++)
-                fish(
-                  (hash2(p.x * 5 + k, p.z + s) - 0.5) * (sw - 0.6),
-                  top + 0.1,
-                  zc + ((k + 0.5) / nf - 0.5) * (sl - 0.3),
-                  0.42 + hash2(p.x + k, p.z * 3 + s) * 0.22,
-                  (hash2(p.x + s, p.z + k * 7) - 0.5) * 1.4,
-                  hash2(p.x + k * 3, p.z - s),
-                );
-              B(STEEL, sw * 0.4, top + 0.17, zc, 0.015, 0.2, 0.015, 0);
-              B(PAPER, sw * 0.4, top + 0.3, zc, 0.16, 0.12, 0.012, 0);
-            }
-          if (len >= 8 && wid >= 3 && pr < 0.45) {
-            const al = len * 0.72,
-              ns = 6;
-            for (const s of [-1, 1])
-              for (const q of [-1, 1])
-                C(STEEL, s * (wid * 0.43 - 0.08), top + 0.76, q * al * 0.46, 0.035, 1.52, 0);
-            B(DARK, 0, 2.7, 0, wid + 0.5, 0.04, al + 0.04, 1, 0, 0, 0.06);
-            for (let k = 0; k < ns; k++)
-              B(
-                k % 2 ? CREAM : TEAL,
-                0,
-                2.735,
-                -al / 2 + (k + 0.5) * (al / ns),
-                wid + 0.46,
-                0.04,
-                al / ns,
-                0,
-                0,
-                0,
-                0.06,
-              );
-          }
-          stats.items++;
         }
       }
-
-      /**
-       * The inside of a bus over safe-floor tiles `cells`, its driver's end toward tile direction (fx, fz). Everything is
-       * laid over what arch.ts and ground.ts drew for a safe room (the floor stays F.SAFE: the director reads it):
-       * grey-blue lino with ribs along the aisle and a yellow edge at the door; pale panelling over a teal dado; a
-       * window a tile down both sides and across the back, dark glass with the street's glow low in it; a windscreen,
-       * a dashboard and the driver's seat at the front; yellow grab rails under the roof with hanging straps, and a
-       * pole at the aisle end of every other seat tile. The tiles then take no kit of their own.
-       */
-      const busInside = (cells: number[], [fx, fz]: [number, number]): void => {
-        const LINO = 0x56607a,
-          RIB = 0x485068,
-          PANEL = 0xdfe3ea,
-          BAND = 0x3f8f8c,
-          SEAT = 0x4fa3a0,
-          GLASS = 0x2c3a5e,
-          STREET = 0x56709f,
-          RAIL = 0xffd43b,
-          UP: V3 = [0, 1, 0];
-        const inBus = new Uint8Array(n);
-        for (const i of cells) {
-          inBus[i] = 1;
-          mask[i] |= NO_FLOOR;
-        }
-        const tri0 = triCount;
-        /** A flat quad on the floor of tile (x, z) from (u0, v0) to (u1, v1) in tile units, `y` over the floor. */
-        const fq = (
-          c: number,
-          x: number,
-          z: number,
-          u0: number,
-          v0: number,
-          u1: number,
-          v1: number,
-          y: number,
-        ) => {
-          const xa = (x + u0) * T,
-            xb = (x + u1) * T,
-            za = (z + v0) * T,
-            zb = (z + v1) * T;
-          quad(S, rgb(c), UP, [xa, yb + y, za, xa, yb + y, zb, xb, yb + y, zb, xb, yb + y, za]);
-          triCount += 2;
-        };
-        let driver = -1,
-          far = -1;
-        for (const i of cells) {
-          const x = i % W,
-            z = (i - x) / W;
-          begin((x + 0.5) * T, (z + 0.5) * T, 0);
-          // Floor: lino, three ribs along the bus, a yellow edge where the door is.
-          fq(LINO, x, z, 0, 0, 1, 1, 0.014);
-          if (!propCell[i])
-            for (const k of [0.25, 0.5, 0.75])
-              if (fx) fq(RIB, x, z, 0, k - 0.012, 1, k + 0.012, 0.018);
-              else fq(RIB, x, z, k - 0.012, 0, k + 0.012, 1, 0.018);
-          for (const [dx, dz] of DIRS) {
-            const xx = x + dx,
-              zz = z + dz;
-            if (xx < 0 || zz < 0 || xx >= W || zz >= H || doorCell[zz * W + xx] < 0) continue;
-            if (dx) fq(RAIL, x, z, dx > 0 ? 0.92 : 0, 0, dx > 0 ? 1 : 0.08, 1, 0.022);
-            else fq(RAIL, x, z, 0, dz > 0 ? 0.92 : 0, 1, dz > 0 ? 1 : 0.08, 0.022);
-          }
-          const ch = ceilAt(i) || CEIL_H;
-          // Walls.
-          for (let di = 0; di < 4; di++) {
-            const [dx, dz] = DIRS[di],
-              wx = x - dx,
-              wz = z - dz;
-            if (wx < 0 || wz < 0 || wx >= W || wz >= H || !isWallC(wz * W + wx)) continue;
-            const h = roomTop(F.SAFE, wz * W + wx, i);
-            const mx = (wx + 0.5 + dx * 0.5) * T,
-              mz = (wz + 0.5 + dz * 0.5) * T,
-              tx = -dz,
-              tz = dx,
-              qx = mx + dx * 0.011,
-              qz = mz + dz * 0.011;
-            begin(mx, mz, Math.atan2(dx, dz));
-            // (Over arch.ts's wall, 11 mm proud of it, as a themed room's dado is: its skirting and ink seams still show.)
-            for (const [c, ya, yc] of [
-              [BAND, 0.2, 1.1],
-              [PANEL, 1.1, h - 0.02],
-            ]) {
-              quad(
-                S,
-                rgb(c),
-                [dx, 0, dz],
-                [
-                  qx + tx,
-                  yb + ya,
-                  qz + tz,
-                  qx - tx,
-                  yb + ya,
-                  qz - tz,
-                  qx - tx,
-                  yb + yc,
-                  qz - tz,
-                  qx + tx,
-                  yb + yc,
-                  qz + tz,
-                ],
-              );
-              triCount += 2;
-            }
-            B(STEEL, 0, 1.1, 0.02, T, 0.05, 0.02, 0);
-            if (h < 2.4) continue;
-            const front = dx === -fx && dz === -fz;
-            if (front) {
-              // The windscreen (a wiper parked across it) over the dashboard, its dials lit.
-              const top = Math.min(2.5, h - 0.35),
-                yc = (1.12 + top) / 2,
-                hh = top - 1.12;
-              B(DARK, 0, yc, 0.03, 1.92, hh + 0.12, 0.06);
-              GL(GLASS, 0, yc, 0.062, 1.8, hh, 0.012);
-              GL(STREET, 0, 1.13 + hh * 0.14, 0.066, 1.76, hh * 0.28, 0.012);
-              B(DARK, 0.25, 1.12 + hh * 0.3, 0.085, 0.035, hh * 0.62, 0.02, 0, 0, 0, 0.9);
-              B(0x3a3554, 0, 0.5, 0.3, T, 1.0, 0.6);
-              B(BAND, 0, 1.03, 0.31, T, 0.06, 0.64, 0);
-              B(DARK, 0, 0.78, 0.604, 1.5, 0.3, 0.012, 0);
-              for (const [gx, gc] of [
-                [-0.5, 0x6cf0c2],
-                [-0.2, 0xffd43b],
-                [0.1, 0x6cf0c2],
-                [0.45, 0xff6b6b],
-              ])
-                GL(gc, gx, 0.78, 0.612, 0.2, 0.16, 0.012);
-              // The driver sits at the front-row tile furthest from any door.
-              if (!solid[i] && !propCell[i]) {
-                let dd = 1e9;
-                for (const d of def.doors)
-                  if (d.lv === lv)
-                    dd = Math.min(dd, Math.hypot((d.x0 + d.x1) / 2 - x, (d.z0 + d.z1) / 2 - z));
-                if (dd > far) [far, driver] = [dd, i];
-              }
-            } else {
-              // A window: dark glass in an inked frame, the street's glow low in it, a vent bar across the top.
-              // (The glow sits inside the glass's own edges: two unlit faces in one plane flicker.)
-              B(DARK, 0, 1.68, 0.03, 1.72, 1.02, 0.06);
-              GL(GLASS, 0, 1.68, 0.062, 1.6, 0.9, 0.012);
-              GL(STREET, 0, 1.37, 0.066, 1.56, 0.26, 0.012);
-              B(DARK, 0, 1.94, 0.07, 1.6, 0.035, 0.02, 0);
-              if ((x + z) % 2 === 0)
-                glowSpots.push({
-                  x: mx + dx * 0.3,
-                  y: yb + 1.6,
-                  z: mz + dz * 0.3,
-                  size: 1.3,
-                  color: 0x8fb0e8,
-                  k: 0.16,
-                });
-            }
-            stats.wall++;
-          }
-          // Grab rails: along the tile line on this tile's far side (across the bus), where the bus goes on over it.
-          const j = i + (fx ? W : 1);
-          if (fx ? z + 1 < H && inBus[j] : x + 1 < W && inBus[j]) {
-            const hr = ch - 0.42;
-            begin((x + (fx ? 0.5 : 1)) * T, (z + (fx ? 1 : 0.5)) * T, fx ? 0 : HP);
-            C(RAIL, 0, hr, 0, 0.028, T, 2, 0, HP);
-            C(STEEL, 0, hr + 0.21, 0, 0.018, 0.42, 0);
-            for (const u of [-0.5, 0.5]) {
-              B(DARK, u, hr - 0.14, 0, 0.03, 0.24, 0.012, 0);
-              B(CREAM, u, hr - 0.28, 0, 0.16, 0.035, 0.035);
-            }
-            // (A pole to the floor where seats end at this line: every other tile.)
-            if (!!propCell[i] !== !!propCell[j] && (fx ? x : z) % 2 === 0)
-              C(RAIL, 0.7, hr / 2, 0, 0.03, hr);
-          }
-        }
-        if (driver >= 0) {
-          // The driver's seat on its pedestal, the wheel on its column, a screen behind with a pole at each end.
-          const x = driver % W,
-            z = (driver - x) / W,
-            hr = (ceilAt(driver) || CEIL_H) - 0.42;
-          begin((x + 0.5) * T, (z + 0.5) * T, Math.atan2(fx, fz));
-          B(0x54506e, 0, 0.2, -0.3, 0.4, 0.4, 0.4);
-          B(SEAT, 0, 0.47, -0.28, 0.64, 0.14, 0.6);
-          B(0x54506e, 0, 0.98, -0.6, 0.64, 0.92, 0.1, 1, -0.1);
-          B(SEAT, 0, 0.98, -0.545, 0.52, 0.74, 0.05, 0, -0.1);
-          B(SEAT, 0, 1.52, -0.66, 0.36, 0.2, 0.1, 1, -0.1);
-          C(DARK, 0, 0.93, 0.29, 0.035, 0.44, 0, -0.45);
-          prim(CYL, DARK, 0, 1.13, 0.2, 0.27, 0.04, 0.27, 2, -0.45);
-          prim(CYL, CREAM, 0, 1.145, 0.193, 0.09, 0.04, 0.09, 0, -0.45);
-          B(STEEL, 0, 0.62, -0.96, 1.7, 1.1, 0.05);
-          B(BAND, 0, 1.19, -0.96, 1.74, 0.05, 0.07, 0);
-          for (const s of [-1, 1]) C(RAIL, s * 0.86, hr / 2, -0.96, 0.03, hr);
-          stats.items++;
-        }
-        stats.trisWall += triCount - tri0;
-      };
 
       // Safe rooms: each connected patch of safe floor takes the theme of the labels on or beside it.
       const comp = new Int32Array(n);
@@ -4887,14 +3762,10 @@ export function buildDressing(
           for (let t = 1; t < SAFE_TH.length; t++)
             if (SAFE_TH[t]!.chap === chap && SAFE_TH[t]!.re.test(l.text) && (!th || t < th)) th = t;
         }
-        if (!th) continue;
+        if (!th || cabinRooms.get(o + s0)?.style === 'carriage') continue;
         const t = SAFE_TH[th]!,
           open = cells.filter((i) => !burstCell[i]);
         for (const i of open) safeTheme[i] = th;
-        if (t.bus) {
-          busInside(cells, t.bus);
-          continue;
-        }
         // (A safe room is full of supplies, each with a wide clearing: the hero pieces only keep off the supplies themselves.)
         // A piece hung on the wall needs no floor: it may hang over a clearing (the chapter's last room is one), only not by a door.
         if (t.wall) wallSet(open, t.wall, t.wall.length, 2, maskHung, true, 0.9);
@@ -4949,8 +3820,25 @@ export function buildDressing(
       for (let x = 0; x < W; x++) {
         const i = z * W + x,
           f = floor[i];
-        if (f === F.NONE || f === F.WATER || solid[i] || doorCell[i] >= 0 || mask[i] & NO_FLOOR)
+        if (f === F.NONE || f === F.WATER || solid[i] || doorCell[i] >= 0) continue;
+        if (mask[i] & NO_FLOOR) {
+          // Paths through grass are trodden short. Keep a low layer of
+          // ground detail below item height and leave the door tile clear.
+          if (f === F.GRASS) {
+            const r = hash2(x * 3 + 21, z * 7 + 77),
+              a = r * 6.28;
+            const cx = (x + 0.5) * T,
+              cz = (z + 0.5) * T;
+            begin(cx, cz, a);
+            if (!veto)
+              stock.place(
+                field[6],
+                trs(cx, yb, cz, 0, a, 0, 1.062, 0.64 + r * 0.273, 1.062),
+                0xded7bb,
+              );
+          }
           continue;
+        }
         const walls: number[] = [],
           props: number[] = [];
         for (let di = 0; di < 4; di++) {
@@ -5157,6 +4045,7 @@ export function buildDressing(
         if (
           (f === F.INTERIOR || f === F.WOOD) &&
           chap === 2 &&
+          !auditorium(def.id, lv, x, z) &&
           runX[i] >= 9 &&
           runZ[i] >= 9 &&
           !walls.length &&
@@ -5241,7 +4130,10 @@ export function buildDressing(
 
     stats.trisItems = triCount - stats.trisScatter - stats.trisWall;
     // ---------------------------------------------------------- pass 2: walls
-    const NEONS = [0xff7ac8, 0x5ff0e0, 0xffd45e, 0x9d8cff, 0xff8a6a];
+    const written = new Set<string>();
+    // End pieces depend on which adjacent panels survive all placement masks.
+    const mains = new Map<string, { i: number; di: number; y: number; paint: number }>();
+    const pipeKey = (i: number, di: number, y: number) => [i, di, y].join('/');
     for (let z = 0; z < H; z++)
       for (let x = 0; x < W; x++) {
         const i = z * W + x,
@@ -5274,350 +4166,101 @@ export function buildDressing(
             yb + y,
             mz + tz * u + dz * o,
           ];
-          const rq = (
-            c: number,
+          const panelKey = (o + i) * 4 + di;
+          let ceiling = ctx.highFittings?.get(panelKey) ?? h;
+          const rocker = ctx.switches?.get(panelKey);
+          const noteWall = (id: string, p: number[], batch = 2, models: string[] = []) =>
+            observe?.({
+              id,
+              x: p[0],
+              y: yb,
+              z: p[2],
+              mount: p[1] - yb,
+              yaw: Math.atan2(dx, dz),
+              batch,
+              models,
+            });
+          const mount = (
+            bp: SurfaceBlueprint,
             u: number,
             y: number,
-            hw: number,
-            hh: number,
-            o = 0.05,
-            ang = 0,
+            height: number,
+            paint = 0x797a6f,
           ) => {
-            const cs = Math.cos(ang),
-              sn = Math.sin(ang),
-              p: number[] = [];
-            for (const [a, b] of [
-              [hw, -hh],
-              [-hw, -hh],
-              [-hw, hh],
-              [hw, hh],
-            ])
-              p.push(...P(u + a * cs - b * sn, y + a * sn + b * cs, o));
-            quad(S, rgb(c), nrm, p);
-            triCount += 2;
-          };
-          /** A flat card with an ink border behind it. */
-          const card = (c: number, u: number, y: number, hw: number, hh: number, ang = 0) => {
-            rq(0x1a1226, u, y, hw + 0.022, hh + 0.022, 0.03, ang);
-            rq(c, u, y, hw, hh, 0.048, ang);
-          };
-          /** A chalk/paint stroke between two points given in the viewer's frame (x to the right). */
-          const stroke = (
-            c: number,
-            x0: number,
-            y0: number,
-            x1: number,
-            y1: number,
-            w = 0.035,
-            o = 0.03,
-          ) =>
-            rq(
-              c,
-              -(x0 + x1) / 2,
-              (y0 + y1) / 2,
-              Math.hypot(x1 - x0, y1 - y0) / 2 + w * 0.4,
-              w / 2,
-              o,
-              Math.atan2(y1 - y0, -(x1 - x0)),
-            );
-          const glyphs: Record<string, number[][]> = {
-            S: [
-              [1, 1, 0, 1],
-              [0, 1, 0, 0.5],
-              [0, 0.5, 1, 0.5],
-              [1, 0.5, 1, 0],
-              [1, 0, 0, 0],
-            ],
-            A: [
-              [0, 0, 0.5, 1],
-              [0.5, 1, 1, 0],
-              [0.22, 0.4, 0.78, 0.4],
-            ],
-            F: [
-              [0, 0, 0, 1],
-              [0, 1, 1, 1],
-              [0, 0.5, 0.7, 0.5],
-            ],
-            E: [
-              [0, 0, 0, 1],
-              [0, 1, 1, 1],
-              [0, 0.5, 0.7, 0.5],
-              [0, 0, 1, 0],
-            ],
-            Z: [
-              [0, 1, 1, 1],
-              [1, 1, 0, 0],
-              [0, 0, 1, 0],
-            ],
-            O: [
-              [0, 0, 0, 1],
-              [0, 1, 1, 1],
-              [1, 1, 1, 0],
-              [1, 0, 0, 0],
-            ],
-            K: [
-              [0, 0, 0, 1],
-              [0, 0.5, 1, 1],
-              [0, 0.5, 1, 0],
-            ],
-            W: [
-              [0, 1, 0.25, 0],
-              [0.25, 0, 0.5, 0.6],
-              [0.5, 0.6, 0.75, 0],
-              [0.75, 0, 1, 1],
-            ],
-            R: [
-              [0, 0, 0, 1],
-              [0, 1, 1, 1],
-              [1, 1, 1, 0.5],
-              [1, 0.5, 0, 0.5],
-              [0.4, 0.5, 1, 0],
-            ],
-            D: [
-              [0, 0, 0, 1],
-              [0, 1, 0.7, 1],
-              [0.7, 1, 1, 0.7],
-              [1, 0.7, 1, 0.3],
-              [1, 0.3, 0.7, 0],
-              [0.7, 0, 0, 0],
-            ],
-            3: [
-              [0, 1, 1, 1],
-              [1, 1, 1, 0],
-              [1, 0, 0, 0],
-              [0.3, 0.5, 1, 0.5],
-            ],
-            T: [
-              [0, 1, 1, 1],
-              [0.5, 1, 0.5, 0],
-            ],
-            H: [
-              [0, 0, 0, 1],
-              [1, 0, 1, 1],
-              [0, 0.5, 1, 0.5],
-            ],
-            I: [
-              [0.5, 0, 0.5, 1],
-              [0.2, 1, 0.8, 1],
-              [0.2, 0, 0.8, 0],
-            ],
-            L: [
-              [0, 1, 0, 0],
-              [0, 0, 1, 0],
-            ],
-            N: [
-              [0, 0, 0, 1],
-              [0, 1, 1, 0],
-              [1, 0, 1, 1],
-            ],
-            P: [
-              [0, 0, 0, 1],
-              [0, 1, 1, 1],
-              [1, 1, 1, 0.5],
-              [1, 0.5, 0, 0.5],
-            ],
-            M: [
-              [0, 0, 0, 1],
-              [0, 1, 0.5, 0.4],
-              [0.5, 0.4, 1, 1],
-              [1, 1, 1, 0],
-            ],
-            U: [
-              [0, 1, 0, 0],
-              [0, 0, 1, 0],
-              [1, 0, 1, 1],
-            ],
-            Y: [
-              [0, 1, 0.5, 0.5],
-              [1, 1, 0.5, 0.5],
-              [0.5, 0.5, 0.5, 0],
-            ],
-            C: [
-              [1, 1, 0, 1],
-              [0, 1, 0, 0],
-              [0, 0, 1, 0],
-            ],
-            B: [
-              [0, 0, 0, 1],
-              [0, 1, 0.8, 1],
-              [0.8, 1, 1, 0.75],
-              [1, 0.75, 0.8, 0.5],
-              [0, 0.5, 0.8, 0.5],
-              [0.8, 0.5, 1, 0.25],
-              [1, 0.25, 0.8, 0],
-              [0.8, 0, 0, 0],
-            ],
-            G: [
-              [1, 1, 0, 1],
-              [0, 1, 0, 0],
-              [0, 0, 1, 0],
-              [1, 0, 1, 0.5],
-              [1, 0.5, 0.5, 0.5],
-            ],
-            X: [
-              [0, 0, 1, 1],
-              [0, 1, 1, 0],
-            ],
-            V: [
-              [0, 1, 0.5, 0],
-              [0.5, 0, 1, 1],
-            ],
-            Q: [
-              [0, 0, 0, 1],
-              [0, 1, 1, 1],
-              [1, 1, 1, 0],
-              [1, 0, 0, 0],
-              [0.6, 0.35, 1.05, -0.05],
-            ],
-            4: [
-              [0, 1, 0, 0.5],
-              [0, 0.5, 1, 0.5],
-              [1, 1, 1, 0],
-            ],
-            '<': [
-              [0.5, 0, 0, 0.6],
-              [0.5, 0, 1, 0.6],
-              [0, 0.6, 0.25, 0.95],
-              [0.25, 0.95, 0.5, 0.65],
-              [0.5, 0.65, 0.75, 0.95],
-              [0.75, 0.95, 1, 0.6],
-            ], // heart
-          };
-          const write = (
-            text: string,
-            c: number,
-            x0: number,
-            y0: number,
-            size: number,
-            w = 0.035,
-            o = 0.03,
-          ) => {
-            let cx = x0;
-            for (const ch of text) {
-              for (const [a, b, c2, d2] of glyphs[ch] ?? [])
-                stroke(
-                  c,
-                  cx + a * size * 0.6,
-                  y0 + b * size,
-                  cx + c2 * size * 0.6,
-                  y0 + d2 * size,
-                  w,
-                  o,
-                );
-              cx += size * (ch === ' ' ? 0.5 : 0.85);
+            if (veto) return;
+            const wide = bp.parts[0].size[0] * 0.5;
+            if (y + height * 0.5 > ceiling - 0.023) {
+              // Drop high grilles a little. Leave crowded walls clear.
+              if (y < 2.32 || ceiling - height < Math.max(2.15, below + 0.11)) return;
+              y = ceiling - height * 0.5 - 0.035;
             }
+            if (indoor && y - height * 0.5 < 1.353) {
+              // Keep the crash rail continuous below a mounted case and shift
+              // the case away from an existing switch on the same panel.
+              if (y - height * 0.5 < 1.143) y = 1.143 + height * 0.5;
+              if (rocker !== undefined && Math.abs(rocker - u) < wide + 0.134) {
+                u = rocker + (rocker > 0 ? -1 : 1) * (wide + 0.134);
+                if (Math.abs(u) + wide > 0.987) return;
+              }
+            }
+            if (y + height * 0.5 > ceiling - 0.015) return;
+            const p = P(u, y, 0.004);
+            const model = surfaceModel(bp);
+            stock.place(
+              model,
+              trs(p[0], p[1] - height * 0.5, p[2], 0, Math.atan2(dx, dz), 0),
+              paint,
+            );
+            if (observe) noteWall(bp.id, p, 0, [model.key]);
           };
           const poster = (u: number, y: number) => {
-            const c = pick(q, PASTEL),
-              ang = (hash2(x + di, z * 3) - 0.5) * 0.14,
-              hw = 0.3,
-              hh = 0.42;
-            card(c, u, y, hw, hh, ang);
-            rq(CREAM, u, y + 0.2, hw * 0.75, 0.08, 0.055, ang);
-            rq(pick(1 - q, PASTEL), u, y - 0.1, hw * 0.6, 0.16, 0.055, ang);
+            const roll = hash2(x * 113 + di * 73, z * 1137 + lv);
+            const set = chap === 6 ? [1, 3, 4, 0] : chap === 2 && indoor ? [2, 0, 9] : [0, 1, 2, 3];
+            const k = (Math.floor(roll * set.length) + (u < 0 ? 1 : 0)) % set.length;
+            mount(placards[set[k]], Math.max(-0.646, Math.min(0.646, u)), y, 0.857);
           };
-          const picture = (u: number, y: number) => {
-            const hw = 0.3 + q * 0.12,
-              hh = 0.24;
-            B(q < 0.5 ? 0x8a5a3c : 0xc9a04a, -u, y, 0.03, hw * 2 + 0.1, hh * 2 + 0.1, 0.05);
-            rq(pick((r * 7) % 1, [0xbfe6ff, 0xffd9a0, 0xc9b8ff]), u, y, hw, hh, 0.062);
-            rq(pick(q, [0x5fbb72, 0x8f6fb0, 0xe8793c]), u, y - hh * 0.55, hw, hh * 0.45, 0.066);
-            rq(0xfff1c9, u + hw * 0.4, y + hh * 0.4, 0.06, 0.06, 0.066, 0.78);
-          };
+          const picture = (u: number, y: number) => mount(placards[q > 0.595 ? 5 : 6], u, y, 0.582);
           const clock = (u: number, y: number) => {
-            prim(CYL, PAPER, -u, y, 0.03, 0.22, 0.05, 0.22, 2, HP);
-            rq(0x1a1226, u, y + 0.07, 0.014, 0.08, 0.062);
-            rq(0x1a1226, u - 0.055, y, 0.06, 0.016, 0.062); // stopped at 3:00
+            if (veto) return;
+            y = Math.min(y, ceiling - 0.326);
+            if (y - 0.261 < Math.max(1.732, below + 0.091)) return;
+            const p = P(u, y, 0.004),
+              model = service('clock');
+            stock.place(
+              model,
+              trs(p[0], p[1] - 0.257, p[2], 0, Math.atan2(dx, dz), 0, 0.8, 0.8, 0.83),
+            );
+            if (observe) noteWall('clock', p, 0, [model.key]);
           };
-          const vent = (u: number, y: number) => {
-            B(0x8f93a8, -u, y, 0.03, 0.66, 0.4, 0.06);
-            for (let k = 0; k < 3; k++) rq(DARK, u, y - 0.1 + k * 0.1, 0.27, 0.018, 0.064);
-          };
-          const fuseBox = (u: number, y: number) => {
-            B(0x6f7f9a, -u, y, 0.07, 0.42, 0.56, 0.14);
-            rq(0xffd43b, u, y + 0.08, 0.08, 0.08, 0.144);
-            rq(DARK, u - 0.14, y - 0.05, 0.015, 0.05, 0.144);
-            const top = indoor ? h - 0.45 : 2.6;
-            B(0x54506e, -u, (y + 0.28 + top) / 2, 0.04, 0.05, top - y - 0.28, 0.05, 0);
-          };
-          const extinguisher = (u: number) => {
-            rq(CREAM, u, 1.2, 0.13, 0.3, 0.02);
-            C(0xe8413c, -u, 1.16, 0.12, 0.085, 0.44);
-            B(DARK, -u + 0.03, 1.43, 0.12, 0.12, 0.08, 0.05, 0);
-          };
-          const sanitiser = (u: number) => {
-            B(PAPER, -u, 1.42, 0.06, 0.16, 0.26, 0.11);
-            rq(0x39c5bb, u, 1.42, 0.05, 0.05, 0.118);
-            B(0x8f93a8, -u, 1.26, 0.09, 0.07, 0.04, 0.1, 0);
-          };
-          const board = (u: number, y: number) => {
-            B(0x8a5a3c, -u, y, 0.025, 1.2, 0.8, 0.04);
-            rq(0xd9b98a, u, y, 0.55, 0.35, 0.05);
-            for (let k = 0; k < 5; k++) {
-              const a = hash2(x * 3 + k, z + di),
-                b = hash2(x + k * 5, z * 7 + di);
-              rq(
-                pick(a, [PAPER, 0xfff3bf, 0xffc9d6, 0xbfeaff, 0xd3f9d8]),
-                u - 0.42 + k * 0.21,
-                y + (b - 0.5) * 0.3,
-                0.085,
-                0.11,
-                0.056,
-                (a - 0.5) * 0.4,
-              );
-            }
-          };
-          const signPlate = (u: number, y: number, kind: number) => {
-            if (kind === 0) {
-              card(0xffd43b, u, y, 0.26, 0.26);
-              stroke(0x1a1226, u * -1 - 0.14, y - 0.12, u * -1, y + 0.14, 0.04, 0.055);
-              stroke(0x1a1226, u * -1, y + 0.14, u * -1 + 0.14, y - 0.12, 0.04, 0.055);
-              stroke(0x1a1226, u * -1 - 0.14, y - 0.12, u * -1 + 0.14, y - 0.12, 0.04, 0.055);
-            } // hazard triangle
-            else if (kind === 1) {
-              card(0x4fa36a, u, y, 0.34, 0.15);
-              rq(PAPER, u + 0.1, y, 0.14, 0.035, 0.055);
-              rq(PAPER, u - 0.16, y, 0.07, 0.07, 0.055, 0.78);
-            } // exit arrow
-            else if (kind === 2) {
-              card(PAPER, u, y, 0.24, 0.24);
-              rq(0x39c5bb, u, y, 0.16, 0.055, 0.055);
-              rq(0x39c5bb, u, y, 0.055, 0.16, 0.055);
-            } // cross
-            else {
-              card(0xe8413c, u, y, 0.3, 0.12);
-              rq(PAPER, u, y, 0.22, 0.03, 0.055);
-            } // red notice
-          };
+          const vent = (u: number, y: number) =>
+            mount(fittings[1], u, y, 0.391, indoor ? 0x9c9e91 : q > 0.5 ? 0x6f7161 : 0x676a6b);
+          const fuseBox = (u: number, y: number) =>
+            mount(fittings[7], u, y + 0.1, 0.962, q > 0.52 ? 0x766f5d : 0x5c6967);
+          const extinguisher = (u: number) => mount(fittings[4], u, 1.265, 0.733);
+          const sanitiser = (u: number) => mount(fittings[2], u, 1.376, 0.414);
+          const board = (u: number, y: number) =>
+            mount(placards[7], Math.max(-0.31, Math.min(0.31, u)), y, 0.856);
+          const signPlate = (u: number, y: number, kind: number) =>
+            mount(
+              wayplates[kind],
+              Math.max(-0.61, Math.min(0.61, u)),
+              y,
+              [0.497, 0.301, 0.41, 0.245][kind] ?? 0.332,
+            );
           const graffiti = (u: number, y: number) => {
-            const c = pick(q, NEONS),
-              k = hash2(x * 7 + di, z * 3 + 5);
-            if (k < 0.45) {
-              write('Z', c, -u - 0.4, y - 0.1, 0.36, 0.06);
-              write('Z', c, -u - 0.05, y + 0.05, 0.5, 0.07);
-              write('Z', pick(1 - q, NEONS), -u + 0.42, y + 0.3, 0.3, 0.05);
-            } else if (k < 0.7) {
-              write('<', c, -u - 0.3, y - 0.2, 0.6, 0.07);
-            } else {
-              for (let s = 0; s < 4; s++)
-                stroke(
-                  c,
-                  -u - 0.5 + s * 0.26,
-                  y - 0.25 + (s % 2) * 0.5,
-                  -u - 0.24 + s * 0.26,
-                  y + 0.25 - (s % 2) * 0.5,
-                  0.07,
-                );
-              stroke(pick(1 - q, NEONS), -u - 0.55, y - 0.36, -u + 0.55, y - 0.36, 0.05);
-            }
-            if (k > 0.8 || k < 0.1) rq(c, u + 0.2, y - 0.5, 0.02, 0.14, 0.03); // a drip
+            if (veto) return;
+            const k = hash2(x * 7 + di, z * 3 + 5);
+            const p = P(u * 0.56, y, 0.014);
+            const design = marks.mark(p, nrm, k, q);
+            if (observe) noteWall('paint-' + design, p);
+            triCount += 2;
           };
-          const pipeRun = (y: number, c: number) => {
-            prim(CYL_S, c, 0, y, 0.1, 0.06, 2, 0.06, 2, 0, 0, HP);
-            if ((x * Math.abs(tx) + z * Math.abs(tz)) % 3 === 0)
-              B(DARK, 0, y, 0.07, 0.07, 0.17, 0.14, 0);
+          const pipeRun = (y: number, paint: number) => {
+            if (veto || y + 0.116 > ceiling || y < 2.084) return false;
+            mains.set(pipeKey(i, di, y), { i, di, y, paint });
+            ceiling = y - 0.108;
+            return true;
           };
-
           if (corr[i] & (dz ? CX : CZ)) {
             // Hospital corridor wall: a fixed rhythm of fittings instead of the random scatter.
             const a = dz ? x : z,
@@ -5635,17 +4278,7 @@ export function buildDressing(
                 open = s * (dz ? tx : tz);
             if (open) {
               const pu = open * 0.66;
-              card(PAPER, pu, 1.62, 0.2, 0.12);
-              rq(pick(q, [0x39c5bb, 0xff8fa3, 0x74c0fc, 0xffa94d]), pu, 1.7, 0.2, 0.04, 0.055);
-              write(
-                '3' + pick(r, ['OS', 'Z3', 'SO', '3Z', 'OZ']),
-                0x1a1226,
-                -pu - 0.14,
-                1.53,
-                0.1,
-                0.02,
-                0.056,
-              );
+              mount(pick(r, hospitalRooms), pu, 1.62, 0.199);
               stats.wall++;
               continue;
             }
@@ -5673,17 +4306,7 @@ export function buildDressing(
                 if (to) {
                   const sd = (to.x - x - 0.5) * tx + (to.z - z - 0.5) * tz,
                     left = Math.abs(sd) > 2 ? sd > 0 : q < 0.5;
-                  const text = ward ? 'WARD 3' : 'ER',
-                    tw = ward ? 0.7 : 0.24,
-                    x0 = -(tw + 0.3) / 2 + (left ? 0.3 : 0),
-                    xa = left ? x0 - 0.3 : x0 + tw + 0.06,
-                    hd = left ? 1 : -1,
-                    tipx = left ? xa : xa + 0.2;
-                  card(ward ? 0x3f7cc4 : 0xe8413c, 0, 2.42, (tw + 0.3) / 2 + 0.1, 0.14);
-                  write(text, PAPER, x0, 2.35, 0.14, 0.026, 0.056);
-                  stroke(PAPER, xa, 2.42, xa + 0.2, 2.42, 0.03, 0.056);
-                  stroke(PAPER, tipx, 2.42, tipx + hd * 0.08, 2.49, 0.03, 0.056);
-                  stroke(PAPER, tipx, 2.42, tipx + hd * 0.08, 2.35, 0.03, 0.056);
+                  signPlate(0, 2.42, (ward ? 4 : 6) + (left ? 0 : 1));
                 } else signPlate(cu, hi(2.9), 1);
               } else if (g % 4 === 1) clock(cu, hi(2.75));
               else signPlate(cu, hi(2.9), 1);
@@ -5697,16 +4320,8 @@ export function buildDressing(
                 if (below <= 1.5 && g % 2) board(0, 2.05);
               } else if (g % 3 === 0) board(0, 1.95);
               else if (g % 3 === 1) {
-                B(0xe8413c, -cu, 1.25, 0.06, 0.42, 0.68, 0.12);
-                rq(0xd8f6ff, cu, 1.25, 0.15, 0.27, 0.125);
-                rq(0xc0322e, cu, 1.2, 0.055, 0.17, 0.13);
-                rq(DARK, cu, 1.4, 0.03, 0.035, 0.13);
-              } // extinguisher cabinet
-              else {
-                B(0xffd43b, -cu, 1.34, 0.07, 0.24, 0.3, 0.14);
-                B(0xe8413c, -cu, 1.51, 0.07, 0.26, 0.05, 0.16, 0);
-                rq(DARK, cu, 1.32, 0.05, 0.05, 0.145, 0.78);
-              } // sharps box
+                mount(fittings[3], cu, 1.254, 0.827);
+              } else mount(fittings[5], cu, 1.35, 0.424);
             } else if (m === 5 && q < 0.6) signPlate(cu, below > 1.5 ? hi(2.7) : 2.05, 2);
             else continue;
             stats.wall++;
@@ -5720,18 +4335,16 @@ export function buildDressing(
           );
           let pipes = false;
           if ((industrial && stretch < 0.3) || (f === F.INTERIOR && chap !== 2 && stretch < 0.12)) {
-            pipes = true;
-            pipeRun(indoor ? hi(3.55) - 0.25 : 2.4, stretch < 0.1 ? 0xb46a4a : 0x8f93a8);
-            if (stretch < 0.15) pipeRun(indoor ? hi(3.55) - 0.5 : 2.18, 0xffd43b);
-            stats.wall++;
+            pipes = pipeRun(indoor ? hi(3.55) - 0.25 : 2.4, stretch < 0.1 ? 0x915439 : 0x747978);
+            if (pipes && stretch < 0.15) pipeRun(indoor ? hi(3.55) - 0.5 : 2.18, 0x997033);
+            if (pipes) stats.wall++;
           }
           const u = (q - 0.5) * 0.8;
           if (f === F.SAFE) {
             // Each themed safe room (`SAFE_TH`) chalks its own words in its own colours, and hangs its own thing where the others have a pin-board.
             const tn = safeTheme[i],
               th = SAFE_TH[tn];
-            // (A bus has its windows there: `busInside`.)
-            if (th?.bus || r > 0.55 * DENSITY) continue;
+            if (r > 0.55 * DENSITY) continue;
             stats.wall++;
             const chalk = pick(q, th ? th.chalk : [0xfff6e0, 0xfff1c9, 0xbfeaff, 0xffc9d6]),
               heart = th ? th.heart : 0xff8fa3;
@@ -5740,22 +4353,22 @@ export function buildDressing(
               continue;
             }
             const k = r / 0.55;
-            /** A word centred on the panel, sized to fit it. */
-            const word = (text: string, y: number) => {
-              const sz = Math.min(0.42, 1.5 / (text.length * 0.85));
-              write(text, chalk, (-(text.length * 0.85 - 0.25) * sz) / 2, y, sz, 0.02 + sz * 0.07);
+            const scrawl = (text: string, y: number, offset = 0) => {
+              if (veto) return;
+              const place = tn + ' ' + text;
+              if (written.has(place)) return;
+              written.add(place);
+              const p = P(offset, y, 0.015);
+              marks.chalk(p, nrm, text, text === '*' ? heart : chalk, q);
+              if (observe) noteWall('chalk-' + text, p);
+              triCount += 2;
             };
             if (k < 0.28) {
-              word(th ? th.words[0] : 'SAFE', 1.7);
-              write('<', heart, 0.3, 2.3, 0.3, 0.05);
+              scrawl(th?.words[0] ?? 'SAFE', 1.77);
             } else if (k < 0.42) {
-              for (let s = 0; s < 4; s++)
-                stroke(chalk, -0.3 + s * 0.14, 1.6, -0.3 + s * 0.14 + 0.02, 2.0, 0.04);
-              stroke(chalk, -0.4, 1.66, 0.24, 1.94, 0.04);
-            } // days survived
-            else if (k < 0.56) {
-              word(th ? th.words[1] : 'OK', 1.7);
-              write('<', heart, th ? 0.3 : 0.36, th ? 2.3 : 1.72, 0.3, 0.05);
+              scrawl('/', 1.75);
+            } else if (k < 0.56) {
+              scrawl(th?.words[1] ?? 'OK', 1.73);
             } else if (k < 0.7) picture(u, 1.95);
             else if (k < 0.84) poster(u, 1.95);
             else if (tn % 3 === 0) board(0, 1.95);
@@ -5763,17 +4376,8 @@ export function buildDressing(
               poster(u - 0.36, 1.9);
               signPlate(u + 0.4, 2.05, tn % 2 ? 2 : 1);
             } else {
-              for (let s = 0; s < 3; s++)
-                rq(
-                  pick(hash2(x + s * 3, z + di), [PAPER, 0xfff3bf, 0xffc9d6, 0xbfeaff]),
-                  -0.4 + s * 0.4,
-                  1.9 + (hash2(x + s, z * 3 + di) - 0.5) * 0.2,
-                  0.14,
-                  0.18,
-                  0.04,
-                  (hash2(x * 5 + s, z + di) - 0.5) * 0.3,
-                );
-              write('<', heart, -0.15, 2.35, 0.26, 0.04);
+              mount(placards[8], 0, 1.89, 0.377);
+              scrawl('*', 2.34, 0.175);
             } // taped-up notes
             continue;
           }
@@ -5841,25 +4445,14 @@ export function buildDressing(
             else if (k < 0.8) signPlate(u, 1.9, 3);
             else if (k < 0.9) vent(u, 1.6);
             else {
-              B(DARK, -u, 1.9, 0.04, 0.05, 0.08, 0.08, 0);
-              for (let s = 0; s < 5; s++)
-                B(
-                  s % 2 ? 0x54506e : 0x8f93a8,
-                  -u,
-                  1.75 - s * 0.2,
-                  0.05 + (s % 2) * 0.02,
-                  0.05,
-                  0.2,
-                  0.04,
-                  0,
-                );
+              mount(fittings[6], u, 1.468, 1.112);
             } // hanging chain
           } else if (chap === 4) {
             if (k < 0.4) vent(u, 0.7);
             else if (k < 0.7) fuseBox(u, 1.4);
             else poster(u, 1.6);
           } else if (chap === 6 && hint[i] !== HINT.ALLEY) {
-            // Pastel boardwalk & pier exteriors: seaside posters, coastal pictures & notices — keep ZZZ graffiti strictly in back alleys.
+            // On the boardwalk, leave the scratched warnings in the alleys.
             if (k < 0.38) {
               poster(u - 0.34, 1.6);
               if (q < 0.6) poster(u + 0.36, 1.66);
@@ -5875,18 +4468,38 @@ export function buildDressing(
             } else if (k < 0.74) vent(u, 0.75);
             else if (k < 0.86) fuseBox(u, 1.45);
             else if (k < 0.93) signPlate(u, 2.0, 3);
-            else {
-              const pipeH = Math.min(h - 0.35, 3.6);
-              B(0x3a364c, -u, 0.12, 0.06, 0.14, 0.24, 0.12, 0);
-              B(0x54506e, -u, pipeH / 2, 0.05, 0.07, pipeH, 0.07, 0);
-              for (const cy of [0.85, 1.85, Math.min(pipeH - 0.25, 2.85)])
-                B(DARK, -u, cy, 0.06, 0.13, 0.05, 0.1, 0);
-              B(0x3f3c56, -u, Math.min(pipeH - 0.1, 1.5), 0.08, 0.22, 0.26, 0.14, 0);
-            } // grounded full-height conduit + junction box
+            else if (!veto && !below && ceiling > 2.4) {
+              // A grounded riser follows the exposed wall height. Keep the
+              // collar below any high fitting on this particular face.
+              const height = Math.min(ceiling - 0.35, 3.6);
+              const p = P(u, 0, 0.004);
+              const model = surfaceModel(fittings[0]);
+              stock.place(
+                model,
+                trs(p[0], p[1], p[2], 0, Math.atan2(dx, dz), 0, 1, height / 2.54, 1),
+                q > 0.59 ? 0x696854 : 0x797875,
+              );
+              if (observe) noteWall(fittings[0].id, P(u, height / 2, 0.004), 0, [model.key]);
+            }
           }
         }
       }
 
+    for (const { i, di, y, paint } of mains.values()) {
+      const [dx, dz] = DIRS[di],
+        x = i % W,
+        z = (i - x) / W;
+      const has = (s: number) =>
+        x + s * dz >= 0 && x + s * dz < W && mains.has(pipeKey(i + s * (dz - dx * W), di, y));
+      const bp = plumbing[(has(-1) ? 1 : 0) + (has(1) ? 2 : 0)];
+      const px = (x + 0.5) * T - dx * (T * 0.5 - 0.004),
+        pz = (z + 0.5) * T - dz * (T * 0.5 - 0.004);
+      const yaw = Math.atan2(dx, dz),
+        model = surfaceModel(bp);
+      stock.place(model, trs(px, yb + y - 0.093, pz, 0, yaw, 0), paint);
+      if (observe)
+        observe({ id: bp.id, x: px, y: yb, z: pz, yaw, mount: y, batch: 0, models: [model.key] });
+    }
     // ------------------------------------- pass 3: corridor rails and stripes
     // One beam (or one painted quad) per straight run, cut at chunk edges so culling stays tight.
     if (chap === 2)
@@ -5927,11 +4540,30 @@ export function buildDressing(
             b,
             (a, i) => (corr[i] & bit) !== 0 && !(mask[i] & NO_WALL) && wallSide(a, b),
             (a0, a1, e0, e1) => {
-              const s0 = a0 * T + (e0 ? 0.14 : 0),
-                s1 = (a1 + 1) * T - (e1 ? 0.14 : 0),
-                [px, pz] = place((s0 + s1) / 2 / T, b, 0);
-              begin(px, pz, Math.atan2(dx, dz));
-              B(0xe8b98a, 0, 0.92, 0.05, s1 - s0, 0.1, 0.06);
+              const yaw = Math.atan2(dx, dz),
+                reverse = dz - dx < 0;
+              for (let j = a0; j <= a1; j++) {
+                const [px, pz] = place(j + 0.5, b, 0.003);
+                const low = j === a0 && e0,
+                  high = j === a1 && e1;
+                const tag = (low ? (reverse ? 2 : 1) : 0) | (high ? (reverse ? 1 : 2) : 0);
+                const bp = handrails[tag];
+                begin(px, pz, yaw);
+                if (veto) continue;
+                const model = surfaceModel(bp);
+                stock.place(model, trs(px, yb + 0.822, pz, 0, yaw, 0));
+                if (observe)
+                  observe({
+                    id: bp.id,
+                    x: px,
+                    y: yb,
+                    z: pz,
+                    mount: 0.922,
+                    yaw,
+                    batch: 0,
+                    models: [model.key],
+                  });
+              }
               stats.wall++;
             },
           );
@@ -5951,11 +4583,19 @@ export function buildDressing(
                 [px, pz] = place((a0 + a1 + 1) / 2, b, 0),
                 hs = hash2(a0 * 5 + di, b * 3 + 1);
               begin(px, pz, Math.atan2(dx, dz));
-              B(STEEL, 0, 2.66, -0.16, len, 0.045, 0.045, 0);
-              const cx = (hs < 0.5 ? -1 : 1) * (len / 2 - 0.22),
-                c = pick((hs * 2) % 1, [0x9fe3cf, 0xffc9d6, 0xbfeaff, 0xfff3bf]);
-              B(c, cx, 1.6, -0.16, 0.36, 2.08, 0.14);
-              for (const s of [-1, 1]) B(DARK, cx + s * 0.07, 1.6, -0.085, 0.012, 2.0, 0.01, 0);
+              if (veto) return;
+              const bp = curtains[len - 2 + (hs < 0.5 ? 1 : 0)];
+              const yaw = Math.atan2(dx, dz),
+                model = surfaceModel(bp);
+              const x = px - 0.16 * dx,
+                z = pz - 0.16 * dz;
+              stock.place(
+                model,
+                trs(x, yb + 0.49, z, 0, yaw, 0),
+                pick((hs * 2) % 1, [0x7d9180, 0x788a8b, 0x628287, 0x918979]),
+              );
+              if (observe)
+                observe({ id: bp.id, x, y: yb, z, mount: 1.6, yaw, batch: 0, models: [model.key] });
               stats.wall++;
             },
           );
@@ -5977,7 +4617,7 @@ export function buildDressing(
                 begin(px, pz, Math.atan2(dx, dz));
                 for (let k = 0; k < 2; k++)
                   sheet(
-                    [0x39c5bb, 0xff8fa3, 0xffd43b, 0x74c0fc, 0xff8a3c, 0x8ce99a][hs * 2 + k],
+                    [0x23746c, 0xbb695a, 0xc1a04d, 0x33697b, 0xa35733, 0x486c4a][hs * 2 + k],
                     0,
                     1.2 + k * 0.2,
                     len,
@@ -5998,9 +4638,10 @@ export function buildDressing(
   stats.trisWall = triCount - stats.trisItems - stats.trisScatter;
   // ---------------------------------------------------------------- handoff
   for (const c of chunkGeo.values()) {
-    batchFor(c.x, c.z).raw(c.s, c.h);
+    batchFor(c.x, c.z).raw(c.s);
   }
   if (glow.idx.length) glows.push(glow);
+  marks.finish();
   stats.tris = triCount;
   stats.ms = Math.round(performance.now() - t0);
   return stats;

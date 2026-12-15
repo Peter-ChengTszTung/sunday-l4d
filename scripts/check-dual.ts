@@ -316,7 +316,8 @@ assert.equal(
 // 6. Verify PolyBuilding PVS occlusion headlessly (cull.ts must hide geometry behind solid Tier 2/3 PolyBuildings!)
 {
   await import('./headless');
-  const { buildWorld } = await import('../client/src/world');
+  // Preserve the original static-part checks against Classic's baked props.
+  const { buildWorld } = await import('../client/src/classic/world');
   const world = buildWorld(L);
   // Stand in front of the hero Tier 2 round tower at street level (y=1.6) — PVS must actively hide occluded parts!
   world.cull.update(152, 1.6, 41.8);
@@ -375,6 +376,41 @@ assert.equal(
   world.dispose();
   wOpen.dispose();
   wOcc.dispose();
+
+  // Realism streams the five 2×2 stacks separately from the static meshes.
+  // A triangle batch count alone cannot tell whether the PVS hid a crate.
+  // Check every tile of every stack, once per placement (both LODs share it).
+  const { buildWorld: realistic } = await import('../client/src/world');
+  const demo = realistic(L);
+  demo.update(0, 0.016, 152, 1.6, 41.8);
+  assert(demo.culled().shownParts < demo.culled().parts, 'Realism tower must occlude scenery');
+  demo.dispose();
+  const expected = new Set<string>();
+  for (let z = 6; z <= 32; z += 6)
+    for (const x of [46, 47])
+      for (const row of [z, z + 1]) expected.add(`${(x + 0.5) * TILE},${(row + 0.5) * TILE}`);
+  for (const divider of [false, true]) {
+    const yard = realistic(makeYard(divider));
+    yard.update(0, 0.016, 10 * TILE, 1.6, 20 * TILE);
+    const { shownParts, parts } = yard.culled();
+    const hidden = new Set<string>();
+    for (const { key, row } of yard.debugHiddenStock())
+      if (key.startsWith('form/cargo-')) hidden.add(`${row[12]},${row[14]}`);
+    assert.deepEqual(
+      hidden,
+      divider ? expected : new Set(),
+      'Divider must hide all and only the far cargo',
+    );
+    if (divider) {
+      assert(shownParts < parts, 'Realism divider must also occlude static scenery');
+      assert(parts - shownParts + hidden.size >= 15);
+    } else {
+      assert.equal(shownParts, parts);
+      const { near, far, total } = yard.stockStats();
+      assert.equal(near + far, total, 'Open yard must show all instanced props');
+    }
+    yard.dispose();
+  }
 }
 
 // 7. Unit check standalone builders + C1 Dual-Grid SDF continuity

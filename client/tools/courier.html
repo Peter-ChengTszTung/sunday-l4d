@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Courier · PlayCanvas animation test</title>
+    <style>
+      body {
+        margin: 0;
+        background: #17213c;
+        color: #fff;
+        font: 16px system-ui;
+      }
+      canvas {
+        display: block;
+        touch-action: none;
+        cursor: grab;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      nav {
+        position: fixed;
+        bottom: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #101c31e6;
+        padding: 8px 12px 8px 20px;
+        border-radius: 32px;
+        font-size: 14px;
+        white-space: nowrap;
+      }
+      button {
+        font: inherit;
+        font-weight: 600;
+        border-radius: 24px;
+        margin-left: 12px;
+        padding: 8px 16px;
+        border: 0;
+        background: #88f2dc;
+        color: #102031;
+        cursor: pointer;
+      }
+      label {
+        position: fixed;
+        top: 2em;
+        left: 2em;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas></canvas>
+    <label>Open the generated Courier GLB <input type="file" accept=".glb" /></label>
+    <nav hidden>Drag to rotate <button>Pause</button></nav>
+    <script type="module" src="./courier.ts"></script>
+  </body>
+</html>

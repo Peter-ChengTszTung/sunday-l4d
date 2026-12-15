@@ -1,8 +1,8 @@
 # Chibi Outbreak
 
-A browser co-op zombie survival shooter for up to 4 players. Chibi characters, cel-shaded
-toon rendering with ink outlines, and a server-driven horde. TypeScript end to end, rendered
-with [PlayCanvas](https://playcanvas.com).
+A desktop browser co-op zombie survival shooter for up to eight players, tuned for squads of four.
+The default look pairs chibi characters and ink outlines with a server-driven horde. Built with
+TypeScript and [PlayCanvas](https://playcanvas.com) on WebGL2.
 
 ## Run it
 
@@ -29,6 +29,12 @@ or **QUICK PLAY** to drop into any room with a free seat. **New room** picks the
 where to start: the chapter start or any of its checkpoint safe rooms. Tick _Private_ to keep
 the room off the list. In game, the top-right button copies an invite link (the room code is
 the URL hash), and opening it shows a one-click join.
+
+Open **Graphics** in the lobby or pause menu to choose **Classic** or **Realism**.
+Each player can change modes and quality in the same room. A brief loading panel
+covers a mode change. The room keeps running, so choose a quiet moment to switch.
+Use **Advanced graphics** to adjust filtering, anti-aliasing and individual effects.
+The live readout shows the world and display resolutions and the frame rate.
 
 | Key                 | Action                                                             |
 | ------------------- | ------------------------------------------------------------------ |
@@ -128,14 +134,16 @@ docs/     campaign.md — story bible and per-chapter quest briefs
   (`shared/regions.ts`; `b.density(...)` in a chapter scales or zeroes an area), so a cleared
   street stays cleared. Run the server with `DIRECTOR_DEBUG=1` to log phase changes, ambush
   releases, lone-wolf picks, the rolled Brute point and wanderer placement.
-- **Look:** PlayCanvas has no built-in toon material, so `client/src/gfx.ts` holds a few small
-  custom GLSL shaders: 4-step banded lighting, a stepped flashlight cone, fog, and inverted-hull
-  ink outlines. Architecture ink lines are thin beam geometry. Lamps light the scene through a
-  baked top-down light map (`atmo.ts`: sky exposure, warm street lamps, cool ceiling fixtures) that
-  the toon shader samples by world position and bands. `arch.ts` builds walls, shopfronts, door
-  frames and ceilings, `ground.ts` the painted ground, curbs and water, per 32x32-tile chunk. `client/src/geo.ts` is a small
-  primitive/merge kit; all models are built from it in code and all sound is synthesised, so
-  there are no asset files. The shaders are GLSL only, so rendering uses WebGL2 (not WebGPU).
+- **Presentation** starts in Classic at Sharp on a new profile. Realism loads its
+  procedural assets, interface and Web Audio mix on demand. The session owns one
+  PlayCanvas application, connection, input loop and audio context.
+  Everyone shares the same simulation, level, objectives, collision and rooms.
+  See the [developer review and reproduction guide](docs/realism.md) for the layer
+  boundaries, local benchmarks and evidence viewer.
+- **Rendering** uses PlayCanvas with GLSL. Classic’s banded lighting, flashlight,
+  fog and ink outlines live in `client/src/classic/gfx.ts`. The enhanced renderer
+  starts at `client/src/gfx.ts`. Both generate the world and all models in code
+  and synthesise their sound in the browser.
 
 ## Checks
 

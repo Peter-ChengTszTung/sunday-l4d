@@ -45,14 +45,16 @@
 // up: the ride camera, and the spectator's over a jumping teammate), the same rules are worked out on
 // the spot for the tile the camera enters (1 to 4 ms), and kept. `npm run check:cull` casts rays at
 // everything hidden, either way.
+import type { Probe } from './realism/contact';
 import * as pc from 'playcanvas';
 import { TILE, STOREY } from '../../shared/constants';
 import { F, isIndoor, normalizePoly, pointInPoly, type Level } from '../../shared/level';
 import type { Geo } from './geo';
-import { device, meshEntity } from './gfx';
+import type { meshEntity as createMesh } from './gfx';
 import { type Storeys, SLAB_T } from './worldkit';
-import { PVS } from './pvs';
+import type { PVS as ChapterTables } from './pvs';
 import { wallCaps, ceilingUnder, indoorAtriumMap, enclosedStairCapMap } from './areas';
+import { unpackVisibility } from './visibility-pack';
 
 const T = TILE;
 /** Tiles per side of a part, and of one of the boxes a part's triangles are sorted into (the boxes are what is tested). */
@@ -101,7 +103,7 @@ const LOBBY = { r: 4, lift: 3.2 };
 /** How far (tiles) from a floor's edge a jump can carry a player out over a drop: those tiles are baked for a falling eye. */
 const DROP_REACH = 3;
 /** Bump when the rules above or the table's layout change: older bakes then read as stale. */
-const VERSION = 2,
+const VERSION = 3,
   MAGIC = 0x31535650,
   HEAD = 28;
 /** Tiles per side of the squares the baked table has an answer for (the union over every eye in the square). */
@@ -113,8 +115,6 @@ const CELL = 2;
  * `?cull=single`: one range per mesh even where the device could multi-draw (the gaps between parts in sight are drawn).
  */
 const MODE = new URLSearchParams(location.search).get('cull') ?? '';
-/** Each mesh drawn as its runs of parts in sight, in one multi-draw call (see the top). */
-const MULTI = MODE !== 'off' && MODE !== 'single' && device.supportsMultiDraw;
 
 interface Batch {
   deco: boolean;
@@ -129,6 +129,7 @@ interface Batch {
  * MULTI, entry i is also drawn as runs `runAt[i]`..`runAt[i + 1] - 1` (index ranges `rBase`, `rCount`), inside its range.
  */
 interface DrawList {
+  regions: Uint8Array;
   slot: Int32Array;
   base: Int32Array;
   count: Int32Array;
@@ -156,12 +157,17 @@ export interface CullStats {
     | 'off';
 }
 export interface WorldCull {
+  probe(query: Probe): void;
   /**
    * Adds static world geometry drawn with `mat`. `deco`: it lies within a few centimetres of solid geometry put here too.
    * Returns its mesh instances (one per draw range: per-mesh parameters go on each).
    */
   put(g: Geo, mat: pc.Material, deco?: boolean): pc.MeshInstance[];
   update(camX: number, camY: number, camZ: number): void;
+  /** Stock groups share these conservative witness boxes with the
+   * baked and live sweeps. No dummy vertices or material slots. */
+  watch(bounds: Float32Array): number;
+  regions(): Uint8Array | undefined;
   stats(): CullStats;
   dispose(): void;
   /** Settles once the chapter's baked table is in use, or known to be missing or stale. */
@@ -284,10 +290,35 @@ export function buildCull(
   fogFar: number,
   add: (e: pc.Entity) => pc.Entity,
   mesh: (g: Geo) => pc.Mesh,
+  {
+    device,
+    meshEntity,
+    prepass,
+    PVS,
+  }: {
+    device: Pick<pc.GraphicsDevice, 'supportsMultiDraw'>;
+    meshEntity: typeof createMesh;
+    /** Optional matching depth draw. Uses the exact same boxes and ranges. */
+    prepass?: (mat: pc.Material) => pc.Material | undefined;
+    PVS: typeof ChapterTables;
+  },
 ): WorldCull {
+  const MULTI = MODE !== 'off' && MODE !== 'single' && device.supportsMultiDraw;
   const { W, H } = L,
     def = L.def,
-    { levels, WH, wall, base, top, look } = S;
+    { levels, WH, base, top, look } = S;
+  // The sweep assumes rectangular walls. Both a sight line and a
+  // camera may occupy the open triangle of a bevel. Project the same
+  // cuts as structure.bevelOf through auto-continued wall stacks.
+  // Leave S.wall intact for mesh construction, and hash the resulting
+  // occluders so a change to a cut invalidates the affected tables.
+  const bevel = def.bevel;
+  const wall = bevel
+    ? S.wall.map((v, n) =>
+        v && (bevel[n] || bevel[Math.round(base[n] / STOREY) * WH + (n % WH)]) ? 0 : v,
+      )
+    : S.wall;
+  const regions: Float32Array[] = [];
   const off = MODE === 'off';
   /** Storeys, walls and floors hide things only on maps that have storeys (a flat map draws no wall-against-wall faces). */
   const occl = !off && levels > 1;
@@ -301,10 +332,12 @@ export function buildCull(
   const batches: Batch[] = [],
     slotMesh: pc.Mesh[] = [],
     slotMi: pc.MeshInstance[] = [],
+    slotDepth: (pc.MeshInstance | undefined)[] = [],
     extra: pc.Mesh[] = [];
   /** Per part: its range of the index buffer (indices), its boxes `pBox[p]..pBox[p + 1]`, its mesh. */
   const pBase: number[] = [],
     pCount: number[] = [],
+    bFrom: number[] = [],
     pBox: number[] = [0],
     pBatch: number[] = [];
 
@@ -337,18 +370,22 @@ export function buildCull(
       extra.push(m);
       ms.push(m);
     }
-    const mis = [
+    const drawSlots = (material: pc.Material) => [
       ...add(
         meshEntity(
           ms,
-          ms.map(() => mat),
+          ms.map(() => material),
         ),
       ).render!.meshInstances,
     ];
+    const mis = drawSlots(mat);
+    const depth = prepass?.(mat);
+    const early = depth && drawSlots(depth);
     for (let j = 0; j < n; j++) {
       slotMesh.push(ms[j]);
       slotMi.push(mis[j]);
-      if (j) mis[j].visible = false;
+      slotDepth.push(early?.[j]);
+      if (j) show(slotMi.length - 1, false);
     }
     return mis;
   }
@@ -462,6 +499,7 @@ export function buildCull(
             for (let i = pi; i < Math.min(nbx, pi + RB); i++) {
               const k = (s * nbz + j) * nbx + i;
               if (!bCount[k]) continue;
+              bFrom[nb] = at;
               bAt[k] = at;
               at += bCount[k] * 3;
               if ((nb + 1) * 6 > boxes.length) {
@@ -507,6 +545,7 @@ export function buildCull(
         pos: pos as unknown as number[],
         nor: g.nor,
         col: g.col,
+        finish: g.finish,
         uv: g.uv,
         idx: sorted as unknown as number[],
       },
@@ -1010,7 +1049,7 @@ export function buildCull(
     if (occl) sweep(tx, tz, n, k);
     const b = boxes,
       hard = MODE === 'hard';
-    for (let p = 0; p < vis.length; p++) {
+    for (let p = 0; p < pBase.length; p++) {
       const fog = hard || batches[pBatch[p]].deco;
       let show = 0;
       for (let i = pBox[p] * 6, end = pBox[p + 1] * 6; i < end && !show; i += 6) {
@@ -1028,6 +1067,10 @@ export function buildCull(
         }
       }
       vis[p] = show;
+    }
+    for (let j = 0; j < regions.length; j++) {
+      const q = regions[j];
+      vis[pBase.length + j] = !occl || visible(q[0], q[1], q[2], q[3], q[4], q[5]) ? 1 : 0;
     }
   }
 
@@ -1131,6 +1174,7 @@ export function buildCull(
     const n = out.length / 9,
       ns = subs.length / 2;
     const dl: DrawList = {
+      regions: v.slice(pBase.length),
       slot: new Int32Array(n),
       base: new Int32Array(n),
       count: new Int32Array(n),
@@ -1158,7 +1202,13 @@ export function buildCull(
     return dl;
   }
   /** MULTI: per slot, its multi-draw commands (room for one sub-draw per part of its mesh). */
-  let cmds: (pc.DrawCommands | undefined)[] = [];
+  const cmds: (pc.DrawCommands | undefined)[] = [],
+    earlyCmds: (pc.DrawCommands | undefined)[] = [];
+  function show(s: number, on: boolean) {
+    slotMi[s].visible = on;
+    const depth = slotDepth[s];
+    if (depth) depth.visible = on;
+  }
   /** The list in force, and per slot the last change that turned it on. */
   let current: DrawList | null = null,
     turn = 0,
@@ -1179,10 +1229,15 @@ export function buildCull(
       prim.count = cnt[i];
       if (MULTI) {
         const cmd = cmds[s]!,
+          early = earlyCmds[s],
           r0 = dl.runAt[i],
           r1 = dl.runAt[i + 1];
-        for (let r = r0; r < r1; r++) cmd.add(r - r0, dl.rCount[r], 1, dl.rBase[r]);
+        for (let r = r0; r < r1; r++) {
+          cmd.add(r - r0, dl.rCount[r], 1, dl.rBase[r]);
+          early?.add(r - r0, dl.rCount[r], 1, dl.rBase[r]);
+        }
         cmd.update(r1 - r0);
+        early?.update(r1 - r0);
       }
       bb.center.set(
         (box[o] + box[o + 3]) / 2,
@@ -1195,14 +1250,13 @@ export function buildCull(
         (box[o + 5] - box[o + 2]) / 2,
       );
       m.aabb = bb; // (tells its mesh instance the box changed)
-      slotMi[s].visible = true;
+      show(s, true);
     }
     // Off: what the list before had on and this one has not (at first: everything else).
     if (current) {
       const was = current.slot;
-      for (let i = 0; i < was.length; i++)
-        if (onAt[was[i]] !== turn) slotMi[was[i]].visible = false;
-    } else for (let s = 0; s < slotMi.length; s++) if (onAt[s] !== turn) slotMi[s].visible = false;
+      for (let i = 0; i < was.length; i++) if (onAt[was[i]] !== turn) show(was[i], false);
+    } else for (let s = 0; s < slotMi.length; s++) if (onAt[s] !== turn) show(s, false);
     current = dl;
   }
 
@@ -1298,6 +1352,8 @@ export function buildCull(
         ...BANDS.flat(),
       ),
     );
+    h.add(regions.length);
+    for (const region of regions) h.floats(region);
     h.all(pBase);
     h.all(pCount);
     h.all(pBox);
@@ -1321,17 +1377,22 @@ export function buildCull(
   function adopt(text: string | undefined): void {
     let why = 'none baked';
     if (text) {
-      const [ha, hb] = hashOf(),
-        bin = atob(text),
-        d = new Uint8Array(bin.length);
-      for (let i = 0; i < d.length; i++) d[i] = bin.charCodeAt(i);
+      const [ha, hb] = hashOf();
+      let d;
+      try {
+        d = unpackVisibility(text);
+      } catch {
+        console.warn('Invalid visibility data for ' + def.id);
+        adopt(undefined);
+        return;
+      }
       const head = new DataView(d.buffer);
       if (
         d.length >= HEAD &&
         head.getUint32(0, true) === MAGIC &&
         head.getUint32(4, true) === ha &&
         head.getUint32(8, true) === hb &&
-        head.getUint32(12, true) === pBase.length &&
+        head.getUint32(12, true) === vis.length &&
         head.getUint32(24, true) === nCells
       ) {
         const nSets = head.getUint32(16, true),
@@ -1347,7 +1408,7 @@ export function buildCull(
             m *= 128;
           }
         };
-        classOf = new Uint16Array(pBase.length);
+        classOf = new Uint16Array(vis.length);
         for (let p = 0; p < classOf.length; p++) classOf[p] = u();
         // Runs of squares without and with a set, in turn; then each set as the classes that differ from a guess.
         const tb = new Int32Array(nCells).fill(-1);
@@ -1391,7 +1452,7 @@ export function buildCull(
   function seal(): void {
     if (sealed) return;
     sealed = true;
-    vis = new Uint8Array(pBase.length).fill(1);
+    vis = new Uint8Array(pBase.length + regions.length).fill(1);
     pBound = new Float32Array(pBase.length * 6);
     for (let p = 0; p < pBase.length; p++) {
       const o = p * 6;
@@ -1404,7 +1465,10 @@ export function buildCull(
         }
     }
     if (MULTI)
-      for (const bt of batches) cmds[bt.slot] = slotMi[bt.slot].setMultiDraw(null, bt.p1 - bt.p0);
+      for (const bt of batches) {
+        cmds[bt.slot] = slotMi[bt.slot].setMultiDraw(null, bt.p1 - bt.p0);
+        earlyCmds[bt.slot] = slotDepth[bt.slot]?.setMultiDraw(null, bt.p1 - bt.p0);
+      }
     everything = drawList(vis);
     if (off) return;
     if (occl) {
@@ -1576,7 +1640,7 @@ export function buildCull(
     seal();
     if (!occl) return null;
     const bands = bakeBands(),
-      P = pBase.length,
+      P = vis.length,
       bytes = (P + 7) >> 3;
     // Per square: the bands to bake. (Any tile of it says so. The answer is for every eye in the square.)
     const want = new Uint8Array(perBand);
@@ -1709,6 +1773,13 @@ export function buildCull(
 
   return {
     put,
+    watch(bounds) {
+      if (sealed) throw new Error('cull: watch after seal');
+      return regions.push(bounds) - 1;
+    },
+    regions() {
+      return current?.regions;
+    },
     update,
     bake,
     get ready() {
@@ -1731,8 +1802,37 @@ export function buildCull(
         mode: off ? 'off' : table ? 'baked' : stale ? 'live' : 'loading',
       };
     },
+    probe(query) {
+      for (let p = 0; p < pBase.length; p++) {
+        const batch = batches[pBatch[p]];
+        if (batch.deco) continue;
+        const mesh = slotMesh[batch.slot];
+        if (off) {
+          if (query.box(mesh.aabb)) query.range(mesh, pBase[p], pCount[p]);
+          continue;
+        }
+        const end = pBox[p + 1];
+        for (let b = pBox[p]; b < end; b++) {
+          const i = b * 6;
+          if (
+            query.touches(
+              boxes[i],
+              boxes[i + 1],
+              boxes[i + 2],
+              boxes[i + 3],
+              boxes[i + 4],
+              boxes[i + 5],
+            )
+          ) {
+            const to = b + 1 < end ? bFrom[b + 1] : pBase[p] + pCount[p];
+            query.range(mesh, bFrom[b], to - bFrom[b]);
+          }
+        }
+      }
+    },
     debugRanges(mi) {
-      const s = slotMi.indexOf(mi);
+      const colour = slotMi.indexOf(mi);
+      const s = colour >= 0 ? colour : slotDepth.indexOf(mi);
       if (s < 0) return null;
       const dl = current ?? everything,
         i = dl.slot.indexOf(s);

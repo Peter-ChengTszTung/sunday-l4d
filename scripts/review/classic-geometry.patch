@@ -1,0 +1,226 @@
+--- a/client/src/shells.ts
++++ b/client/src/shells.ts
+@@ -368,7 +368,10 @@
+     // Matching interior cabin night-glass windows, sills, transit bench seating & overhead grab rail on INNER bus walls!
+     for (const [iu0, iu1] of runsOf(
+       f,
+-      (u) => wallAt(...f.P(u, -T / 2)) && !wallAt(...f.P(u, -T * 1.5)),
++      (u) =>
++        Math.abs(u) < (f.n / 2 - 1) * T &&
++        wallAt(...f.P(u, -T / 2)) &&
++        !wallAt(...f.P(u, -T * 1.5)),
+     )) {
+       if (iu1 - iu0 < 1.6) continue;
+       const a = iu0 + 0.36,
+@@ -519,7 +522,10 @@
+     // Walkable interior front cabin: inner windscreen, driver dashboard console with glowing gauges & tilted steering wheel!
+     for (const [iu0, iu1] of runsOf(
+       f,
+-      (u) => wallAt(...f.P(u, -T / 2)) && !wallAt(...f.P(u, -T * 1.5)),
++      (u) =>
++        Math.abs(u) < (f.n / 2 - 1) * T &&
++        wallAt(...f.P(u, -T / 2)) &&
++        !wallAt(...f.P(u, -T * 1.5)),
+     )) {
+       if (iu1 - iu0 < 1.6) continue;
+       const a = iu0 + 0.26,
+@@ -650,7 +656,10 @@
+     // Interior rear bulkhead emergency exit door & dark night-glass rear window on solid back wall
+     for (const [iu0, iu1] of runsOf(
+       f,
+-      (u) => wallAt(...f.P(u, -T / 2)) && !wallAt(...f.P(u, -T * 1.5)),
++      (u) =>
++        Math.abs(u) < (f.n / 2 - 1) * T &&
++        wallAt(...f.P(u, -T / 2)) &&
++        !wallAt(...f.P(u, -T * 1.5)),
+     )) {
+       if (iu1 - iu0 < 1.6) continue;
+       const mid = (iu0 + iu1) * 0.5;
+--- a/client/src/world.ts
++++ b/client/src/world.ts
+@@ -717,7 +717,12 @@
+   // Automatic overhead lateral portal & sway-bracing frames linking paired parallel bridge trusses (e.g. Freight Bridge)
+   {
+     const trsList = def.decos.filter(
+-      (d) => d.kind === 'truss' && d.x1 !== undefined && d.z1 !== undefined,
++      (d) =>
++        d.kind === 'truss' &&
++        d.h !== undefined &&
++        d.h >= 2.1 &&
++        d.x1 !== undefined &&
++        d.z1 !== undefined,
+     );
+     for (let i = 0; i < trsList.length; i++) {
+       const a = trsList[i];
+@@ -730,7 +735,7 @@
+         ah = a.h ?? 4.2;
+       for (let j = i + 1; j < trsList.length; j++) {
+         const b2 = trsList[j];
+-        if (Math.abs(a.y - b2.y) > 0.5 || Math.abs(ah - (b2.h ?? 4.2)) > 0.8) continue;
++        if (Math.abs(a.y + ah - b2.y - b2.h!) > 0.03) continue;
+         const bdx = b2.x1! - b2.x,
+           bdz = b2.z1! - b2.z,
+           bLen = Math.hypot(bdx, bdz);
+@@ -3546,75 +3551,89 @@
+       case 'lanterns': {
+         // A string of paper lanterns from (x, z) to (x1, z1), `h` above the ground, sagging between wall brackets (when
+         // anchored near a wall or indoors) or grounded wrought-iron poles in open outdoor space.
+-        const x1 = d.x1 ?? d.x,
+-          z1 = d.z1 ?? d.z,
++        const elevated = def.id === 'ch6b' && d.h === undefined;
++        const lv = storeyOfY(d.y - (elevated ? STOREY : 0), S.levels);
++        const base = elevated ? lv * STOREY : d.y;
++        const top = elevated ? d.y : base + (d.h ?? 4.4);
++        function anchor(x: number, z: number) {
++          for (const [dx, dz] of [
++            [1, 0],
++            [-1, 0],
++            [0, 1],
++            [0, -1],
++          ]) {
++            const tx = Math.floor((x + dx * 1.15) / T),
++              tz = Math.floor((z + dz * 1.15) / T);
++            if (tx < 0 || tz < 0 || tx >= W || tz >= H) continue;
++            const n = lv * WH + tz * W + tx;
++            if (!closedS.wall[n] || closedS.top[n] < top - 0.16) continue;
++            const distance = Math.max(0, (tx * T - x) * dx + (tz * T - z) * dz - (dx + dz < 0 ? T : 0));
++            return { kind: 'wall', x, z, dx, dz, distance, cap: closedS.top[n] } as const;
++          }
++          const tx = Math.floor(x / T),
++            tz = Math.floor(z / T);
++          const ceiling = lookKit.ceil!(tx, tz, lv);
++          if (ceiling > 0)
++            return { kind: 'ceiling', x, z, y: base + Math.min(ceiling, CEIL_H - 0.04) } as const;
++          return {
++            kind: 'post',
++            x,
++            z,
++            y: floorOf(tx, tz, lv) === F.WATER ? lookKit.waterY! : base,
++          } as const;
++        }
++        const from = anchor(d.x, d.z);
++        const to = anchor(
++          elevated && d.x1 === 192 ? d.x1 - 0.235 : d.x1 ?? d.x,
++          d.z1 ?? d.z,
++        );
++        const x1 = to.x,
++          z1 = to.z,
+           len = Math.hypot(x1 - d.x, z1 - d.z),
+-          n = Math.max(2, Math.round(len / 3)),
+-          top = d.y + (d.h ?? 4.4),
+-          dlv = storeyOfY(d.y, S.levels);
++          n = Math.max(2, Math.round(len / 3));
+         const at = (k: number): [number, number, number] => [
+           d.x + (x1 - d.x) * k,
+           top - 0.7 * Math.sin(Math.PI * k),
+           d.z + (z1 - d.z) * k,
+         ];
+-        for (const [x, z] of [
+-          [d.x, d.z],
+-          [x1, z1],
+-        ]) {
++        for (const anchor of [from, to]) {
++          const { x, z } = anchor;
+           const eb = batchFor(x, z);
+-          let wallHit: [number, number] | null = null;
+-          for (const [ox, oz] of [
+-            [1, 0],
+-            [-1, 0],
+-            [0, 1],
+-            [0, -1],
+-          ]) {
+-            if (isWall(Math.floor((x + ox * 1.15) / T), Math.floor((z + oz * 1.15) / T), dlv)) {
+-              wallHit = [ox, oz];
+-              break;
++          if (anchor.kind === 'wall') {
++            const { dx, dz, distance, cap } = anchor;
++            if (distance < 0.14) {
++              const low = Math.min(top - 0.24, cap - 0.18);
++              strut(eb, 0x2b2840, x, top, z, x, low, z, 0.075);
++              eb.add(cube, 0x2b2840, trs(x, low, z, 0, 0, 0, 0.144, 0.2, 0.144), 'box', 0.012);
++            } else {
++              const run = Math.max(1.1, distance + 0.03);
++              strut(eb, 0x2b2840, x, top, z, x + dx * run, top + 0.14, z + dz * run, 0.06);
++              strut(
++                eb,
++                0x2b2840,
++                x + dx * 0.4,
++                top - 0.35,
++                z + dz * 0.4,
++                x + dx * run,
++                top - 0.1,
++                z + dz * run,
++                0.04,
++              );
+             }
+-          }
+-          const indoorEnd = isIndoor(floorOf(Math.floor(x / T), Math.floor(z / T), dlv));
+-          if (wallHit) {
+-            // Wrought-iron wall bracket reaching cleanly into the adjacent facade wall (no floor pole!)
+-            strut(
+-              eb,
+-              0x2b2840,
+-              x,
+-              top,
+-              z,
+-              x + wallHit[0] * 1.1,
+-              top + 0.14,
+-              z + wallHit[1] * 1.1,
+-              0.06,
+-            );
+-            strut(
+-              eb,
+-              0x2b2840,
+-              x + wallHit[0] * 0.4,
+-              top - 0.35,
+-              z + wallHit[1] * 0.4,
+-              x + wallHit[0] * 1.1,
+-              top - 0.1,
+-              z + wallHit[1] * 1.1,
+-              0.04,
+-            );
+-          } else if (indoorEnd) {
+-            // Indoor string anchored cleanly up to the ceiling instead of planting a pole in the middle of a room
+-            const cy = d.y + CEIL_H - 0.04;
+-            if (cy > top + 0.06) strut(eb, 0x2b2840, x, top, z, x, cy, z, 0.035);
++          } else if (anchor.kind === 'ceiling') {
++            if (anchor.y > top + 0.06) strut(eb, 0x2b2840, x, top, z, x, anchor.y, z, 0.035);
+           } else {
+             eb.add(
+               cyl,
+               0x2b2840,
+-              trs(x, d.y + 0.22, z, 0, 0, 0, 0.13, 0.44, 0.13),
++              trs(x, anchor.y + 0.22, z, 0, 0, 0, 0.13, 0.44, 0.13),
+               'smooth',
+               0.014,
+             );
+             eb.add(
+               cube,
+               0x2b2840,
+-              trs(x, (top + d.y) / 2, z, 0, 0, 0, 0.09, top - d.y, 0.09),
++              trs(x, (top + anchor.y) / 2, z, 0, 0, 0, 0.09, top - anchor.y, 0.09),
+               'none',
+             );
+           }
+--- a/client/src/cull.ts
++++ b/client/src/cull.ts
+@@ -287,7 +287,18 @@
+ ): WorldCull {
+   const { W, H } = L,
+     def = L.def,
+-    { levels, WH, wall, base, top, look } = S;
++    { levels, WH, base, top, look } = S;
++  // The sweep assumes rectangular walls. Both a sight line and a
++  // camera may occupy the open triangle of a bevel. Project the same
++  // cuts as structure.bevelOf through auto-continued wall stacks.
++  // Leave S.wall intact for mesh construction, and hash the resulting
++  // occluders so a change to a cut invalidates the affected tables.
++  const bevel = def.bevel;
++  const wall = bevel
++    ? S.wall.map((v, n) =>
++        v && (bevel[n] || bevel[Math.round(base[n] / STOREY) * WH + (n % WH)]) ? 0 : v,
++      )
++    : S.wall;
+   const off = MODE === 'off';
+   /** Storeys, walls and floors hide things only on maps that have storeys (a flat map draws no wall-against-wall faces). */
+   const occl = !off && levels > 1;

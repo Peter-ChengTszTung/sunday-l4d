@@ -3529,6 +3529,7 @@ export const CH1_V2_BLUEPRINTS: PropBlueprint[] = [
           },
           {
             kind: 'cyl',
+            id: 'wheel',
             at: [0.84, 0.32, 0],
             rot: [0, 0, 90],
             size: [0.32, 0.16],
@@ -3631,6 +3632,7 @@ export const CH1_V2_BLUEPRINTS: PropBlueprint[] = [
           },
           {
             kind: 'cyl',
+            id: 'wheel',
             at: [0.84, 0.32, 0],
             rot: [0, 0, 90],
             size: [0.32, 0.16],
@@ -3827,6 +3829,7 @@ export const CH1_V2_BLUEPRINTS: PropBlueprint[] = [
           },
           {
             kind: 'cyl',
+            id: 'wheel',
             at: [0.84, 0.32, 0],
             rot: [0, 0, 90],
             size: [0.32, 0.16],
@@ -4023,6 +4026,7 @@ export const CH1_V2_BLUEPRINTS: PropBlueprint[] = [
           },
           {
             kind: 'cyl',
+            id: 'wheel',
             at: [0.84, 0.32, 0],
             rot: [0, 0, 90],
             size: [0.32, 0.16],

@@ -4,6 +4,7 @@
 // Dev server: http://localhost:3000/tools/level.html (?ch&step&x&y&z&yaw&pitch keep the view; angles in degrees).
 // Scripts and agents: `window.__level` (bottom of this file). README.md "Level viewer" lists the controls.
 import * as pc from 'playcanvas';
+import { installLens } from '../src/realism/lens';
 import { CHAPTERS, chapterNo, getLevel } from '../../shared/chapters';
 import {
   ALL_OPEN,
@@ -26,11 +27,13 @@ import { BLUEPRINTS } from '../src/blueprints';
 import { DRESSING_KITS } from '../src/dressing/index';
 import { PLAYER, STOREY, TILE } from '../../shared/constants';
 import { TESTROOM_CH, isTestRoom } from '../../shared/testroom';
-import { app, setTorch, setFog, prewarmShaders } from '../src/gfx';
+import { app, setTorch, prewarmShaders } from '../src/gfx';
 import { quatYXZ } from '../src/geo';
 import { buildWorld, type World } from '../src/world';
 import { buildSetPieces } from '../src/setpieces';
 import { buildMounts } from '../src/mounts';
+import { previewRide } from './level-ride';
+import { previewTrap } from './level-traps';
 import { buildTraps } from '../src/traps';
 import { Chibi, survivorLook } from '../src/chibi';
 import { Ch5View } from '../src/ch5view';
@@ -75,6 +78,7 @@ function fitFov(): void {
 fitFov();
 window.addEventListener('resize', fitFov);
 app.root.addChild(camera);
+installLens(app, camera);
 
 const fly = new FlyCam(canvas);
 const map = new Minimap($<HTMLCanvasElement>('minimap'));
@@ -99,6 +103,7 @@ let picked: PickInfo | null = null;
 /** Storey for the minimap and the cutaway: -1 follows the camera, else fixed. */
 let storeyChoice = -1;
 let time = 0;
+let previewHandle: { id: number; position: number } | undefined;
 
 // ------------------------------------------------------------------ toggles
 /** A two-state button: the `on` class follows the value. */
@@ -158,8 +163,9 @@ function applyFog(): void {
   if (!world) return;
   const th = L.def.theme;
   // Off: pushed out past anything the camera can see (the far plane is 600 m).
-  if (fog.get()) setFog(th.fog, th.fogNear, th.fogFar);
-  else setFog(th.fog, 1e5, 2e5);
+  app.graphicsDevice.scope
+    .resolve('uFogRange')
+    .setValue(fog.get() ? [th.fogNear, th.fogFar] : [1e5, 2e5]);
 }
 function applyPickups(): void {
   if (!world) return;
@@ -247,7 +253,8 @@ function mountLevel(next: Level, atStep = 0, pose?: Pose): void {
   marks.dispose();
   L = next;
   world = buildWorld(L);
-  pieces = buildSetPieces(L, sfx, fx);
+  fx.paper.setLevel(L);
+  pieces = buildSetPieces(L, sfx, fx, world);
   mounts = buildMounts(L);
   traps = buildTraps(L, sfx);
   ch5.level(L);
@@ -684,7 +691,10 @@ function loadSiteDemo(themeCh = 4): void {
 
 // -------------------------------------------------------------------- steps
 /** Show the map as it stands when quest step `i` begins: its items and objective marker, the doors, the vehicles. */
+let previewWheel: ReturnType<typeof previewRide> | undefined;
 function setStep(i: number, instant = true): void {
+  previewWheel = undefined;
+  previewHandle = undefined;
   const steps = L.def.steps;
   step = Math.max(0, Math.min(steps.length - 1, i | 0));
   world.setStep(step);
@@ -1043,14 +1053,22 @@ app.on('update', (dt: number) => {
   setTorch(torch.get(), x, y - 0.1, z, f[0], f[1], f[2]);
   mounts.update(dt, () => null);
   ch5.update(dt, { myId: 0, x, y: y - EYE, z, yaw: fly.yaw });
-  world.update(time, dt, x, y, z);
   // The culling answers for an eye in the fog, under the ceilings: with either gone (or switched off here), draw
   // everything. An eye off the map's storeys is told the same by cull.ts itself.
   drawAll = !culling.get() || !fog.get() || cutY < Infinity;
-  if (drawAll) world.cull.update(x, 1e6, z);
+  if (previewHandle) {
+    const { id, position } = previewHandle;
+    world.setControl(
+      id,
+      position,
+      position === 1 ? 0x4dce90 : position === 0 ? 0xde4522 : 0xedab47,
+      true,
+    );
+  }
+  world.update(time, dt, x, y, z, drawAll, camera);
   traps.update(time, dt, x, y, z);
-  pieces.update(time, dt, step, false);
-  fx.update(dt, rot);
+  pieces.update(time, dt, step, !!previewWheel, previewWheel?.qx, undefined, previewWheel?.seat);
+  fx.update(dt, rot, camera.getPosition());
 
   const lv = shownStorey();
   map.lv = lv;
@@ -1169,6 +1187,40 @@ const api = {
     await settle();
     return api.stats();
   },
+  async ride(phase: number, pitch: number) {
+    previewWheel = previewRide(L, step, fly, phase, pitch);
+    await settle();
+  },
+  async signal(state: number) {
+    const preview = previewTrap(L, traps, fly, state);
+    time = preview.time;
+    await settle();
+    return preview;
+  },
+  /** Lock the nearest quest handle to a known point along its stroke. */
+  async control(position?: number) {
+    if (position == null) {
+      if (previewHandle) world.setControl(previewHandle.id, 0, undefined, true);
+      previewHandle = undefined;
+      await settle();
+      return;
+    }
+    const d = (p: { x: number; y: number; z: number }) =>
+      Math.hypot(p.x - fly.x, p.y + 1.112 - fly.y, p.z - fly.z);
+    const p = L.def.pickups.filter((p) => p.kind === 'obj').sort((a, b) => d(a) - d(b))[0];
+    if (!p || d(p) > 9) throw Error('No machine within nine metres');
+    const i = L.def.steps.findIndex((s) => s.target === p.id || s.pair?.includes(p.id));
+    if (i >= 0 && step !== i) setStep(i);
+    previewHandle = { id: p.id, position };
+    await settle();
+    return { target: p.id, label: p.label, step: i };
+  },
+  /** Set the animation clock for renders made with an externally paused app. */
+  async atTime(t: number) {
+    if (!Number.isFinite(t)) throw Error('Invalid scene time');
+    time = t;
+    await settle();
+  },
   /** Load a PropBlueprint in the studio courtyard for contact-sheet capture. */
   async loadBlueprint(bpId: string, skin?: string, type?: PropType, themeCh = 4) {
     loadBlueprintStudio(bpId, skin, type, themeCh);
@@ -1221,6 +1273,27 @@ const api = {
     await settle();
     return api.pose();
   },
+  /** Fixed, level camera normal to door id. Negative distance gives the reverse view. */
+  async portal(id: number, distance?: number) {
+    const d = L.def.doors.find((d) => d.id === id);
+    if (!d) throw Error('Unknown door ' + id);
+    const horizontal = d.x1 - d.x0 >= d.z1 - d.z0;
+    const length = TILE * (1 + Math.max(d.x1 - d.x0, d.z1 - d.z0));
+    const dist = distance || Math.max(4.38, 0.523 * length);
+    const dx = horizontal ? 0 : dist,
+      dz = horizontal ? dist : 0;
+    const x = (d.x0 + d.x1 + 1) * TILE * 0.5,
+      z = (d.z0 + d.z1 + 1) * TILE * 0.5;
+    return api.goto(x + dx, 1.58 + d.lv * STOREY, z + dz, Math.atan2(dx, dz) / DEG, 3.1);
+  },
+  /** Inspect actual door travel through the normal world update at a fixed rate. */
+  async operate(id: number, seconds: number) {
+    setDoorMode('closed', true);
+    if (seconds > 0) world.setDoors(1 << id);
+    const ticks = Math.round(Math.min(10, Math.max(seconds, 0)) * 60);
+    for (let j = 0; j < ticks; j++) world.update(j / 60, 1 / 60, fly.x, fly.y, fly.z, drawAll);
+    await settle();
+  },
   /** Show the map at quest step `i` (no camera move). */
   async step(i: number) {
     setStep(i);
@@ -1250,6 +1323,7 @@ const api = {
     fps: Math.round(app.stats.frame.fps),
     drawCalls: app.stats.drawCalls.total,
     cull: { ...world.culled(), everything: drawAll },
+    stock: world.stockStats(),
     dressing: world.dressing,
     shots: shots.length,
   }),

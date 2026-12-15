@@ -5,13 +5,15 @@
 // siren on a 'beacon', library stacks on a 'shelf', a wire-topped roadblock on a 'barrier'. Looks only: each keeps inside its type's tile
 // footprint and about its gameplay height (PROP_TOP), and goes into the same per-chunk batch as any other prop.
 import * as pc from 'playcanvas';
+import { basin, spill } from './basin';
 import { TILE, STOREY, CEIL_H } from '../../shared/constants';
 import { hash2, type Deco, type Prop } from '../../shared/level';
 import { type Geo, box, sphere, cylinder, ring, trs, make, merge } from './geo';
-import type { Batch } from './gfx';
+import type { GeometryBatch } from './worldkit';
+type Batch = Pick<GeometryBatch, 'add'>;
 import type { FogSource } from './atmo';
-import { BLUEPRINTS, liftColor as lift, toneColor as tone } from './blueprints';
-import { BAG as bag, drawBlueprint, PRISM as prism, spanMat } from './blueprints/render';
+import { liftColor as lift, toneColor as tone } from './blueprints';
+import { BAG as bag, PRISM as prism, spanMat } from './blueprints/assembly';
 
 const T = TILE;
 const cube = box(),
@@ -20,6 +22,18 @@ const cube = box(),
   bell = cylinder(14, 1, 0.42);
 const ball = sphere(10, 7),
   cone = cylinder(10, 0, 1);
+const capital = cylinder(14, 1.24, 0.96);
+export function formKind(g: Geo) {
+  if (g === cube) return 'box';
+  if (g === cyl) return 'cyl';
+  if (g === bag) return 'bag';
+  if (g === ball) return 'sphere';
+  if (g === cone) return 'cone';
+  if (g === bell) return 'bell';
+  if (g === capital) return 'capital';
+  if (g === prism) return 'prism';
+  throw Error('Unregistered prop surface');
+}
 const DK = 0x2b2540,
   STEEL = 0x8f93a8,
   CREAM = 0xfff1e0,
@@ -28,27 +42,8 @@ const DK = 0x2b2540,
   LEVERS = [0xe8413c, 0xe8413c, 0x4f7fe0, 0x2b2540, 0xffd43b, 0xe8413c, 0x2b2540, 0x4f7fe0];
 /** A library's cloth bindings. */
 const BOOKS = [0xb5524f, 0x3f7cc4, 0x4fa36a, 0xe3b23a, 0x8f61bd, 0xfff1c9];
-/** What a look may ask of the world besides its batch (world.ts hands these in). */
-export interface LookKit {
-  /** A lettered plate `w` x `h` m centred on `m`'s origin in its xy plane, read from +z (the chapter's sign atlas). */
-  sign(text: string, m: pc.Mat4, w: number, h: number, fg: number, bg: number, lit?: boolean): void;
-  /** A lamp that flashes (atmo.ts `blinks`), at a point of the world. */
-  blink(x: number, y: number, z: number, size: number, color: number): void;
-  /** A piece that is lit (a light strip, a bulb): unlit and unfogged, in the world's one glow mesh. `m` is in the world. */
-  glow?(g: Geo, color: number, m: pc.Mat4): void;
-  /** A soft halo at a point of the world (atmo.ts `glows`), `k` its strength at night. */
-  halo?(x: number, y: number, z: number, size: number, color: number, k: number): void;
-  /** How dark the chapter is: 0 by day, 1 at night. */
-  night?: number;
-  /** The ceiling over tile (tx, tz) of storey `lv`, in metres above that floor; 0 under the sky or under glazing. */
-  ceil?(tx: number, tz: number, lv: number): number;
-  /** The glazing of an atrium over the point (x, z) metres, in metres above the floor at height `y`; 0 where there is none. */
-  skylight?(x: number, z: number, y: number): number;
-  /** Whether tile (tx, tz) is water, or off the map (a crane booms out over it). */
-  water?(tx: number, tz: number): boolean;
-  /** Water surface Y level (metres) so moored barge/ferry blueprints float cleanly at waterline. */
-  waterY?: number;
-}
+import type { LookKit } from './look-kit';
+export type { LookKit } from './look-kit';
 type V3 = readonly [number, number, number];
 type Outline = 'box' | 'smooth' | 'none';
 /** Unit-height geometry `g` (a cylinder: `r` its radius; a box: `r` its side) laid from `a` to `c`. */
@@ -64,22 +59,16 @@ function span(_g: Geo, a: V3, c: V3, r: number): pc.Mat4 {
  * it to the side that is, and bus seats put their aisle there. Without it they face south or east.
  * `kit`: lettered plates and flashing lamps (a tram's destination board, a siren's lamp); without it those are left off.
  */
-export function drawPropLook(
+export function drawPropForms(
   b: Batch,
   p: Prop,
   props: readonly Prop[],
   fog?: FogSource[],
   open?: (tx: number, tz: number) => boolean,
   kit?: LookKit,
+  ceiling = 0,
+  tie?: (color: number, a: V3, b: V3, r: number) => void,
 ): boolean {
-  let bp = p.look ? BLUEPRINTS.get(p.look) : undefined;
-  let propIn = p;
-  if (!bp && p.look === 'dead_shuttle') {
-    bp = BLUEPRINTS.get('transit_vehicle_kit');
-    propIn = { ...p, skin: p.skin ?? 'dead_shuttle' };
-  }
-  if (bp) return drawBlueprint(bp, b, propIn, fog, open, kit);
-
   const cx = (p.x + p.w / 2) * T,
     cz = (p.z + p.d / 2) * T,
     y0 = (p.lv ?? 0) * STOREY,
@@ -1511,17 +1500,11 @@ export function drawPropLook(
         if (Math.hypot(gx - cx, gz - cz) > 12 * T) continue;
         const hh = half(15),
           d = Math.hypot(gx - cx, gz - cz) || 1;
-        b.add(
-          cube,
-          DK,
-          span(
-            cube,
-            [cx + ((gx - cx) / d) * hh, y0 + 15, cz + ((gz - cz) / d) * hh],
-            [gx, (g.lv ?? 0) * STOREY + 3.2, gz],
-            0.035,
-          ),
-          'none',
-        );
+        const start: V3 = [cx + ((gx - cx) / d) * hh, y0 + 15, cz + ((gz - cz) / d) * hh];
+        const end: V3 = [gx, (g.lv ?? 0) * STOREY + 3.2, gz];
+        if (tie)
+          tie(DK, [start[0] - cx, 15, start[2] - cz], [gx - cx, end[1] - y0, gz - cz], 0.0175);
+        else b.add(cube, DK, span(cube, start, end, 0.035), 'none');
       }
       return true;
     }
@@ -1690,7 +1673,7 @@ export function drawPropLook(
       // Non-square architectural glazing always aligns to its footprint (1x1 square bays still honor p.rot).
       if (p.w !== p.d) yaw = p.w > p.d ? Math.PI / 2 : 0;
       const c = col ?? 0x9aa6b8,
-        ch = kit?.ceil?.(Math.floor(p.x + p.w / 2), Math.floor(p.z + p.d / 2), lv0) ?? 0,
+        ch = kit?.ceil?.(Math.floor(p.x + p.w / 2), Math.floor(p.z + p.d / 2), lv0) ?? ceiling,
         H = ch > 0 ? Math.min(2.4, ch - 0.1) : 1.1,
         L = len - 0.1,
         n = Math.max(1, Math.round(L / 2)),
@@ -1732,7 +1715,7 @@ export function drawPropLook(
       // Non-square architectural glazing always aligns to its footprint (1x1 square bays still honor p.rot).
       if (p.w !== p.d) yaw = p.w > p.d ? Math.PI / 2 : 0;
       const c = col ?? 0x424a62,
-        ch = kit?.ceil?.(Math.floor(p.x + p.w / 2), Math.floor(p.z + p.d / 2), lv0) ?? 0,
+        ch = kit?.ceil?.(Math.floor(p.x + p.w / 2), Math.floor(p.z + p.d / 2), lv0) ?? ceiling,
         H = ch > 0 ? Math.max(2.8, ch - 0.04) : STOREY - 0.08,
         // Inset 0.03 m per end so the 0.02 m sill ink hull stays 1 cm clear of abutting doors/walls.
         L = len - 0.06,
@@ -2458,20 +2441,21 @@ export function drawPropLook(
           a3 = on(0.74, 0.25, 0.04),
           e1 = on(0.4, -0.45, 0.04),
           e2 = on(0.66, -0.3, 0.04);
-        rod(pale, p2, a1, 0.03);
-        rod(pale, a1, a2, 0.03);
-        rod(pale, a2, a3, 0.03);
-        rod(pale, a3, q2, 0.03);
-        rod(pale, p1, e1, 0.03);
-        rod(pale, e1, e2, 0.03);
-        rod(pale, e2, q1, 0.03);
+        const crossing = tie ?? rod;
+        crossing(pale, p2, a1, 0.03);
+        crossing(pale, a1, a2, 0.03);
+        crossing(pale, a2, a3, 0.03);
+        crossing(pale, a3, q2, 0.03);
+        crossing(pale, p1, e1, 0.03);
+        crossing(pale, e1, e2, 0.03);
+        crossing(pale, e2, q1, 0.03);
         for (const [t, o, r] of [
           [0.3, 0.1, 0.5],
           [0.5, -0.3, -0.7],
           [0.7, 0.05, 1.3],
         ]) {
           const g = on(t, o, 0.035);
-          rod(
+          crossing(
             0xffd43b,
             [g[0] - Math.cos(r) * 0.3, 0.035, g[2] - Math.sin(r) * 0.3],
             [g[0] + Math.cos(r) * 0.3, 0.035 + (t === 0.5 ? 0.22 : 0), g[2] + Math.sin(r) * 0.3],
@@ -4156,4 +4140,250 @@ export function maskNoteGeo(): Geo {
   add(cyl, 0xfff6e0, span(cyl, [-0.2, 0.5, 0.07], [-0.24, 0.38, 0.08], 0.004));
   add(cube, 0xfff6e0, trs(-0.25, 0.33, 0.08, 0, 0, 0.3, 0.09, 0.12, 0.008));
   return (maskGeo = merge(parts));
+}
+
+/** Architectural looks whose shaft depends on the closed building survey. */
+export function drawColumn(b: Batch, p: Prop, ph: number) {
+  const wid = Math.min(p.w, p.d) * T,
+    len = Math.max(p.w, p.d) * T;
+  const col = p.color;
+  const at = (m: pc.Mat4) =>
+    trs(
+      (p.x + p.w / 2) * T,
+      (p.lv ?? 0) * STOREY,
+      (p.z + p.d / 2) * T,
+      0,
+      p.rot ?? (p.w > p.d ? Math.PI / 2 : 0),
+      0,
+    ).mul(m);
+  if (p.look === 'stone_column') {
+    // Classical fluted stone column with stepped plinth, torus base, necking collar & carved abacus capital
+    const c = col ?? 0xe6dfd0,
+      trim = tone(c, 0.86),
+      rCol = Math.min(wid, len) * 0.34;
+    b.add(cube, trim, at(trs(0, 0.17, 0, 0, 0, 0, rCol * 2.55, 0.34, rCol * 2.55)), 'box', 0.02);
+    b.add(cube, c, at(trs(0, 0.41, 0, 0, 0, 0, rCol * 2.2, 0.14, rCol * 2.2)), 'none');
+    b.add(cyl, trim, at(trs(0, 0.54, 0, 0, 0, 0, rCol * 1.14, 0.12, rCol * 1.14)), 'smooth', 0.015);
+    const shY0 = 0.6,
+      shY1 = Math.max(1.2, ph - 0.44);
+    b.add(
+      cyl,
+      c,
+      at(trs(0, (shY0 + shY1) * 0.5, 0, 0, 0, 0, rCol, shY1 - shY0, rCol)),
+      'smooth',
+      0.025,
+    );
+    for (let f = 0; f < 4; f++) {
+      const a = (f * Math.PI) / 4;
+      b.add(
+        cube,
+        tone(c, 0.92),
+        at(trs(0, (shY0 + shY1) * 0.5, 0, 0, a, 0, rCol * 2.03, shY1 - shY0 - 0.1, 0.06)),
+        'none',
+      );
+    }
+    b.add(cyl, trim, at(trs(0, ph - 0.4, 0, 0, 0, 0, rCol * 1.12, 0.1, rCol * 1.12)), 'none');
+    b.add(capital, c, at(trs(0, ph - 0.27, 0, 0, 0, 0, rCol, 0.18, rCol)), 'smooth', 0.018);
+    b.add(
+      cube,
+      trim,
+      at(trs(0, ph - 0.09, 0, 0, 0, 0, rCol * 2.55, 0.18, rCol * 2.55)),
+      'box',
+      0.02,
+    );
+    return true;
+  }
+  if (p.look === 'crimson_post') {
+    // Ornate crimson lacquered column with dark stone pedestal, gilded brass collars & timber bracket capital
+    const c = col ?? 0xc8324b,
+      stone = 0x565268,
+      gold = 0xf2c14e,
+      dk = 0x2b2540,
+      rCol = Math.min(wid, len) * 0.27;
+    b.add(cube, stone, at(trs(0, 0.23, 0, 0, 0, 0, wid * 0.68, 0.46, len * 0.68)), 'box', 0.02);
+    b.add(
+      cube,
+      tone(stone, 0.8),
+      at(trs(0, 0.51, 0, 0, 0, 0, wid * 0.56, 0.1, len * 0.56)),
+      'none',
+    );
+    const shY0 = 0.56,
+      shY1 = Math.max(1.2, ph - 0.36);
+    b.add(
+      cyl,
+      c,
+      at(trs(0, (shY0 + shY1) * 0.5, 0, 0, 0, 0, rCol, shY1 - shY0, rCol)),
+      'smooth',
+      0.024,
+    );
+    for (const gy of [0.68, 1.65, ph - 0.5]) {
+      if (gy > shY0 && gy < shY1)
+        b.add(cyl, gold, at(trs(0, gy, 0, 0, 0, 0, rCol + 0.03, 0.09, rCol + 0.03)), 'none');
+    }
+    b.add(cube, dk, at(trs(0, ph - 0.26, 0, 0, 0, 0, wid * 0.72, 0.14, 0.22)), 'box', 0.018);
+    b.add(cube, dk, at(trs(0, ph - 0.26, 0, 0, 0, 0, 0.22, 0.14, len * 0.72)), 'box', 0.018);
+    b.add(cube, gold, at(trs(0, ph - 0.16, 0, 0, 0, 0, wid * 0.62, 0.06, len * 0.62)), 'none');
+    b.add(cube, dk, at(trs(0, ph - 0.065, 0, 0, 0, 0, wid * 0.74, 0.13, len * 0.74)), 'box', 0.018);
+    return true;
+  }
+  if (p.look === 'steel_beam') {
+    // Structural industrial steel H-beam column on concrete footing pad + bolted steel baseplate
+    const c = col ?? 0x4a5064,
+      flange = tone(c, 0.84),
+      pad = 0x7c7b8e,
+      dk = 0x2b2540;
+    b.add(cube, pad, at(trs(0, 0.14, 0, 0, 0, 0, wid * 0.72, 0.28, len * 0.72)), 'box', 0.02);
+    b.add(cube, dk, at(trs(0, 0.31, 0, 0, 0, 0, wid * 0.56, 0.06, len * 0.56)), 'none');
+    const shY0 = 0.34,
+      shY1 = Math.max(1.0, ph - 0.14),
+      shH = shY1 - shY0,
+      shMid = (shY0 + shY1) * 0.5;
+    b.add(cube, c, at(trs(0, shMid, 0, 0, 0, 0, wid * 0.16, shH, len * 0.42)), 'box', 0.018);
+    for (const sz of [-1, 1])
+      b.add(
+        cube,
+        flange,
+        at(trs(0, shMid, sz * len * 0.21, 0, 0, 0, wid * 0.48, shH, 0.11)),
+        'box',
+        0.018,
+      );
+    if (shH > 2.2)
+      b.add(cube, dk, at(trs(0, shMid, 0, 0, 0, 0, wid * 0.51, 0.22, len * 0.51)), 'none');
+    b.add(cube, dk, at(trs(0, ph - 0.07, 0, 0, 0, 0, wid * 0.64, 0.14, len * 0.64)), 'box', 0.018);
+    return true;
+  }
+  if (p.look === 'brick_pier') {
+    // Masonry brick pier / chimney stack with limestone plinth, stringcourses & coping cap
+    const c = col ?? 0x9c4f44,
+      cap = 0xc9c2b8;
+    b.add(cube, cap, at(trs(0, 0.19, 0, 0, 0, 0, wid * 0.72, 0.38, len * 0.72)), 'box', 0.02);
+    const shY0 = 0.38,
+      shY1 = Math.max(1.0, ph - 0.22);
+    b.add(cube, c, at(trs(0, (shY0 + shY1) * 0.5, 0, 0, 0, 0, wid * 0.6, shY1 - shY0, len * 0.6)));
+    for (const sy of [1.5, 2.8]) {
+      if (sy < shY1 - 0.25)
+        b.add(cube, cap, at(trs(0, sy, 0, 0, 0, 0, wid * 0.64, 0.1, len * 0.64)), 'none');
+    }
+    b.add(cube, cap, at(trs(0, ph - 0.11, 0, 0, 0, 0, wid * 0.74, 0.22, len * 0.74)), 'box', 0.02);
+    return true;
+  }
+
+  return false;
+}
+
+export function basinFrame(p: Prop) {
+  return trs(
+    (p.x + p.w / 2) * T,
+    (p.lv ?? 0) * STOREY,
+    (p.z + p.d / 2) * T,
+    0,
+    p.rot ?? (p.w > p.d ? Math.PI / 2 : 0),
+    0,
+  );
+}
+
+/** Identical water lights for the original beads and sculpted jets. */
+export function basinCues(p: Prop, kit?: LookKit, spray?: { crown: Geo; impact: Geo }) {
+  if (p.color !== undefined || !kit) return;
+  const at = (m: pc.Mat4) => basinFrame(p).mul(m);
+  kit.glow?.(spray?.crown ?? ball, 0xd8fbff, at(trs(0, 2.56, 0, 0, 0, 0, 0.11, 0.08, 0.11)));
+  for (let k = 0; k < basin.lower.count; k++) {
+    const [x, , z] = spill(false, k, 1);
+    kit.glow?.(spray?.impact ?? cyl, 0xd8fbff, at(trs(x, 0.655, z, 0, 0, 0, 0.15, 0.025, 0.15)));
+  }
+  kit.halo?.(
+    (p.x + p.w / 2) * T,
+    (p.lv ?? 0) * STOREY + 1.9,
+    (p.z + p.d / 2) * T,
+    2.6,
+    0x74e4f8,
+    0.34,
+  );
+}
+
+/** The basin, wet/dry variants, jets and spray share a common centre. */
+export function drawBasin(b: Batch, p: Prop, kit?: LookKit) {
+  const col = p.color;
+  const at = (m: pc.Mat4) => basinFrame(p).mul(m);
+  // Multi-tiered carved limestone civic fountain (dry stone variant when `color` is passed).
+  const stone = col ?? 0xb8b3cc,
+    stoneDk = tone(stone, 0.78),
+    stoneLt = lift(stone, 0.24),
+    dry = col !== undefined;
+  // Stepped outer stone basin plinth + molded coping rim + recessed inner basin
+  b.add(
+    cyl,
+    stoneDk,
+    at(trs(0, 0.09, 0, 0, 0, 0, basin.plinth, 0.18, basin.plinth)),
+    'smooth',
+    0.024,
+  );
+  b.add(cyl, stone, at(trs(0, 0.38, 0, 0, 0, 0, 1.88, 0.44, 1.88)), 'smooth', 0.026);
+  b.add(
+    cyl,
+    stoneLt,
+    at(trs(0, 0.63, 0, 0, 0, 0, basin.coping, 0.12, basin.coping)),
+    'smooth',
+    0.02,
+  );
+  // Water pool (or dry recessed basin floor) + central foam ripple ring
+  b.add(
+    cyl,
+    dry ? tone(stone, 0.68) : 0x52bcd6,
+    at(trs(0, dry ? 0.34 : 0.58, 0, 0, 0, 0, 1.66, 0.1, 1.66)),
+    'none',
+  );
+  if (!dry) {
+    // Concentric frothy splash ripple rings on the main pool surface where the cascading jets land
+    b.add(cyl, 0x9cecf5, at(trs(0, basin.pool, 0, 0, 0, 0, 1.32, 0.02, 1.32)), 'none');
+    b.add(cyl, 0x52bcd6, at(trs(0, 0.644, 0, 0, 0, 0, 1.18, 0.02, 1.18)), 'none');
+    b.add(cyl, 0xbef6ff, at(trs(0, 0.648, 0, 0, 0, 0, 0.86, 0.018, 0.86)), 'none');
+    b.add(cyl, 0x52bcd6, at(trs(0, 0.652, 0, 0, 0, 0, 0.74, 0.018, 0.74)), 'none');
+  }
+  // Stepped central pedestal + fluted shaft + wide mid-tier scalloped catch-basin bowl
+  b.add(cube, stoneDk, at(trs(0, 0.72, 0, 0, Math.PI / 4, 0, 0.74, 0.34, 0.74)), 'box', 0.02);
+  b.add(cyl, stone, at(trs(0, 1.1, 0, 0, 0, 0, 0.3, 0.68, 0.3)), 'smooth', 0.02);
+  b.add(cyl, stoneLt, at(trs(0, 1.46, 0, 0, 0, 0, 0.96, 0.2, 0.96)), 'smooth', 0.024);
+  b.add(cyl, stoneDk, at(trs(0, 1.35, 0, 0, 0, 0, 0.76, 0.12, 0.76)), 'none');
+  if (!dry) {
+    b.add(cyl, 0x76dcf0, at(trs(0, 1.56, 0, 0, 0, 0, 0.82, 0.05, 0.82)), 'none');
+  }
+  // Upper sculpted finial urn + multi-segment curved parabolic cascading water arcs & frothy mist crown
+  b.add(cyl, stone, at(trs(0, 1.78, 0, 0, 0, 0, 0.22, 0.42, 0.22)), 'smooth', 0.018);
+  b.add(cyl, stoneLt, at(trs(0, 2.02, 0, 0, 0, 0, 0.44, 0.14, 0.44)), 'smooth', 0.018);
+  b.add(ball, stoneLt, at(trs(0, 2.16, 0, 0, 0, 0, 0.16, 0.2, 0.16)), 'smooth', 0.014);
+  if (!dry) {
+    // Soft tiered misty water crown + graceful multi-bead cascading parabolic arcs (zero stiff neon cylinder sticks!)
+    b.add(ball, 0xc8f4ff, at(trs(0, 2.34, 0, 0, 0, 0, 0.09, 0.14, 0.09)), 'none');
+    b.add(ball, 0xe4fbff, at(trs(0, 2.52, 0, 0, 0, 0, 0.16, 0.11, 0.16)), 'none');
+    // 4 upper beaded parabolic fountain arcs curving from finial nozzle into mid catch-basin
+    for (let k = 0; k < basin.upper.count; k++) {
+      for (let s = 0; s < 6; s++) {
+        const t = (s + 0.5) / 6;
+        const [x, y, z] = spill(true, k, t);
+        const rDrop = 0.044 - t * 0.012;
+        b.add(
+          ball,
+          s >= 4 ? 0xd8fbff : 0x8ae2f4,
+          at(trs(x, y, z, 0, 0, 0, rDrop, rDrop * 1.45, rDrop)),
+          'none',
+        );
+      }
+    }
+    // 8 curved beaded spill cascades arcing from mid-basin rim down to frothy splash rings in main pool
+    for (let k = 0; k < basin.lower.count; k++) {
+      for (let s = 0; s < 7; s++) {
+        const t = (s + 0.5) / 7;
+        const [x, y, z] = spill(false, k, t);
+        const rDrop = 0.042 - t * 0.01;
+        b.add(
+          ball,
+          s >= 5 ? 0xd8fbff : 0x7cdaf0,
+          at(trs(x, y, z, 0, 0, 0, rDrop, rDrop * 1.6, rDrop)),
+          'none',
+        );
+      }
+    }
+    basinCues(p, kit);
+  }
 }
