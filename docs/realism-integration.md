@@ -1,10 +1,14 @@
 # Project Realism integration report
 
-Classic and Realism now share the same running game. A player can change presentation or quality in a room without reconnecting. **Native 1080p60 remains unmet on the Apple M1.** The fixed four-player test reached 38.12 FPS with a 31.61 FPS 1% low. The sustained skirmish benchmark improved most in consistency. The median 1% low rose from 11.19 to 29.59 FPS. The [measurements](realism-measurements.md) include the range across trials, per-map performance, memory and separate results for adaptive resolution.
+Classic and Realism now share the same running game. A player can change presentation or quality in a room without reconnecting. **Native 1080p60 remains unmet on the Apple M1.** The fixed four-player test reached 38.12 FPS with a 31.61 FPS 1% low. In the 15-second skirmish, frame times became more consistent. The median 1% low rose from 11.19 to 29.59 FPS. The [measurements](realism-measurements.md) include the range across trials, per-map performance, memory and separate results for adaptive resolution.
+
+**What was verified.** Three four-player lineups, all 24 infected types in a mixed room, both campaign transition loops and 72 simultaneous or coordinated changes of presentation across seven four-player rooms passed their checks. A separate single-client test exercised another 24 changes and two recoveries. The latest review covers 193 successful commands in 14 groups, including reruns. It also includes a [one-minute paired recording](reviews/realism/one-minute.mp4), [the fixed native results](#final-native-results), [the original and final comparisons](#original-integrated-and-final-releases) and [the remaining work](#remaining-work).
+
+Open `docs/reviews/realism/index.html` locally for the 838-view review. For a separate copy, extract `docs/reviews/Project-Realism.zip` and open its `index.html`. The package includes selected audio, recordings, logs and performance traces. The backup branch, bundle and working archives stay in the repository workspace.
 
 ## Scope and provenance
 
-The local `graphics` branch follows `peter/main`. Both remotes advertise `main` as HEAD. Peter's branch contained 121 commits beyond `origin/main` and agreed with local `main` at the start. No upstream ref was updated by this integration. The [integration log](realism-integration-log.md) contains the register of all 54 incoming commits, experiments, rejected runs and repairs. [Maintenance and reproduction](realism-sync.md) covers ownership, verification commands and the next sync.
+The local `graphics` history includes `peter/main`. The tracking branch remains `origin/graphics`. Both remotes advertise `main` as HEAD. At 00:23 UTC on 15 December 2026 a fresh fetch and remote HEAD check still identified `f7bcbe9` as the tip of Peter’s branch. Peter's branch contained 121 commits beyond `origin/main` and agreed with local `main` at the start. No upstream ref was updated by this integration. The [integration log](realism-integration-log.md) contains the register of all 54 incoming commits, experiments, rejected runs and repairs. [Maintenance and reproduction](realism-sync.md) covers ownership, verification commands and the next sync.
 
 | Point                                                 | Git object                                 |
 | ----------------------------------------------------- | ------------------------------------------ |
@@ -18,6 +22,8 @@ The local `graphics` branch follows `peter/main`. Both remotes advertise `main` 
 | Native image control with the art repairs             | `3219f0f` (pinned by `2c117f0`)            |
 | Final renderer and shared light filtering             | `687be46`                                  |
 | Client with regenerated visibility tables             | `53a905986e432f3fc2557f3affa3da71a947da52` |
+| Final review tooling                                  | `997ea8a15c8c19dc890dd55e7e2256bf001e6336` |
+| Review checkpoint before the archive comparison       | `896ce1e2f24818ab559cb6ecc08e748dfffa82ad` |
 
 The original worktree was clean. The original tip remains available at `backup/realism-pre-sync-20261214` and in a verified, self-contained local bundle at `docs/reviews/sync/backup/realism-0aeb7bd.bundle`. The replay kept empty commits and disabled automatic branch updates. The 223 original graphics commits and two local integration commits account for the 225 commits from upstream to the end of replay. Further work is committed separately on the same branch.
 
@@ -66,9 +72,11 @@ High matched the [original 23 + 5 shader](reviews/realism/wet-interior/indoor-ss
 
 ## Verification of the integrated build
 
-The [check logs](reviews/realism/runs/check/) contain 66 successful commands in one run, including typechecking, the smoke and boss contracts, **153 gameplay scenarios**, both sight checks, map and content validation, draw order, localisation and formatting. The production build passed. The compiled entry page has SHA-256 `248fcc27e65bf7b77386396ff0823a7087c5451a8e374da3c291b659ec9678ce`. The bundle check found 421.3 KiB of common compressed JavaScript, 872.4 KiB for the Classic path and 1,511.0 KiB for the Realism path. These are module sizes, separate from runtime graphics allocations.
+The [check logs](reviews/realism/runs/check/) contain 66 successful commands in one run, including typechecking, the smoke and boss contracts, **153 gameplay scenarios**, both sight checks, map and content validation, draw order, localisation and formatting. The production build passed. A fresh build in a second directory matched all 28 files of the timed release byte for byte. Vite still warns about the 2,555 kB minified `trapgfx` chunk exceeding the configured 2,500 kB threshold. The compiled entry page has SHA-256 `248fcc27e65bf7b77386396ff0823a7087c5451a8e374da3c291b659ec9678ce`. The bundle check found 421.3 KiB of common compressed JavaScript, 872.4 KiB for the Classic path and 1,511.0 KiB for the Realism path. These are module sizes, separate from runtime graphics allocations.
 
-The unmodified upstream snapshot had seven formatting failures. Formatting passes here. All **326 map warnings** match upstream in order and text, including decorative equipment that resembles an objective and burst doors facing walls. They remain open for map design review.
+The [horde tests](reviews/realism/runs/check/check-horde.txt) also ran with glslang 16.7.0. The ordinary and multi-draw variants compiled and linked 53 of 53 and 61 of 61 GLSL ES 3.00 programs respectively. Each test compared 2,730 animated poses and 1,381,163 shadow vertices.
+
+The unmodified upstream snapshot had seven formatting failures. Formatting passes here. The [complete map report](reviews/realism/runs/check/check-maps.txt) matches the upstream output from Chapter 1 onward. That includes all **326 map warnings** in order, including decorative equipment that resembles an objective and burst doors facing walls. They remain open for map design review.
 
 | Check                                                                                                                                | Observations                                                                                                                                                                                                                                |
 | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -211,27 +219,77 @@ The same 96 infected were present when [Ivo used Classic](reviews/realism/switch
 
 The table uses one active renderer in production Chromium. In the three multiplayer rows all four clients were connected and playing. The gap in milliseconds is the reduction in mean frame time needed to reach the lower bound of each target. The street and initial surge reached their target on average. Their 1% lows were lower. The 24 exploration cameras across all eight chapters ranged from 38.65 to 60.00 FPS.
 
-| Scenario                         | Goal FPS |   FPS | 1% low | p95 ms | p99 ms | CPU ms | Gap FPS | Gap ms |
-| -------------------------------- | -------: | ----: | -----: | -----: | -----: | -----: | ------: | -----: |
-| Arrival in 5B                    |       60 | 51.08 |  46.51 |   20.8 |   21.3 |   1.65 |    8.92 |   2.91 |
-| Street walk                      |       60 | 60.03 |  50.76 |   18.7 |   19.6 |   1.98 |       0 |      0 |
-| Chapter 4 interior               |       60 | 38.65 |  29.59 |   32.5 |   33.8 |   3.49 |   21.35 |   9.21 |
-| Four-player squad                |       60 | 38.12 |  31.61 |   29.6 |   30.8 |   4.23 |   21.88 |   9.57 |
-| Replenished four-player skirmish |       60 | 36.33 |  29.59 |   30.9 |   32.8 |   4.95 |   23.67 |  10.86 |
-| Four-player Bell boss            |       55 | 38.05 |  28.12 |   30.6 |   32.7 |   3.79 |   16.95 |   8.10 |
-| 96-infected surge                |       45 | 49.52 |  42.28 |   22.6 |   23.5 |   3.42 |       0 |      0 |
-| First contact                    |       45 | 37.41 |  27.78 |   33.6 |   35.5 |   4.20 |    7.59 |   4.51 |
-| 96 infected held close           |       45 | 36.08 |  27.88 |   31.9 |   33.2 |   4.53 |    8.92 |   5.50 |
+| Scenario                   | Goal FPS |   FPS | 1% low | p95 ms | p99 ms | CPU ms | Gap FPS | Gap ms |
+| -------------------------- | -------: | ----: | -----: | -----: | -----: | -----: | ------: | -----: |
+| Arrival in 5B              |       60 | 51.08 |  46.51 |   20.8 |   21.3 |   1.65 |    8.92 |   2.91 |
+| Street walk                |       60 | 60.03 |  50.76 |   18.7 |   19.6 |   1.98 |       0 |      0 |
+| Chapter 4 interior         |       60 | 38.65 |  29.59 |   32.5 |   33.8 |   3.49 |   21.35 |   9.21 |
+| Four-player squad          |       60 | 38.12 |  31.61 |   29.6 |   30.8 |   4.23 |   21.88 |   9.57 |
+| Four-player skirmish, 15 s |       60 | 36.33 |  29.59 |   30.9 |   32.8 |   4.95 |   23.67 |  10.86 |
+| Four-player Bell boss      |       55 | 38.05 |  28.12 |   30.6 |   32.7 |   3.79 |   16.95 |   8.10 |
+| 96-infected surge          |       45 | 49.52 |  42.28 |   22.6 |   23.5 |   3.42 |       0 |      0 |
+| First contact              |       45 | 37.41 |  27.78 |   33.6 |   35.5 |   4.20 |    7.59 |   4.51 |
+| 96 infected held close     |       45 | 36.08 |  27.88 |   31.9 |   33.2 |   4.53 |    8.92 |   5.50 |
 
 Relative to the earlier SSR-off native control, skirmish frame time at p99 fell from 67.3 to 32.8 ms and mean CPU time from 8.49 to 4.95 ms. The 96-enemy close-up rose from 34.12 to 36.08 FPS. The Chapter 4 interior rose from 37.96 to 38.65 FPS. The fixed baseline still needs about 9–11 ms per frame in the most demanding ordinary scenes.
 
-The final fixed series accepted 42 launches with 120 sampling windows and 22,975 independently checked frame intervals. All 54 Realism camera checks in the suite passed, including the sample counts of both the world and foreground, SSR plan, shadows, AO, fog and post-processing. The 86 machine-wide GPU readings inside those windows ranged from 92% to 100% with nominal thermal state.
+The fixed native series accepted 42 launches with 120 sampling windows and 22,975 independently checked frame intervals. All 54 Realism camera checks in the suite passed, including the sample counts of both the world and foreground, SSR plan, shadows, AO, fog and post-processing. The 86 machine-wide GPU readings inside those windows ranged from 92% to 100% with nominal thermal state.
 
 With all four clients rendering at native resolution on this one M1, a simultaneous measurement gave **33.25, 7.62, 33.22 and 8.85 FPS** in Classic, Realism, Classic and Realism seat order. In the separate 120-frame stress windows the measured Realism client achieved 7.87 FPS in the opening fight and 8.06 FPS at the boss. One stress run in room 2W7F failed the enemy-count gate. It remains in the local rejected folder. The same-build retry passed without a threshold change. These results describe contention on one GPU and do not predict four separate computers.
+
+### Original, integrated and final releases
+
+The first row below preserves the historical M1 numbers provided with the task. I also ran the original production client and matching server from the backup using the current benchmark driver. That replay gives a fresh three-trial control. The integrated 810p control at `f9b4840` includes the new maps and predates the subsequent rendering work. The native trials began later. At 1080p, `native-start` is the first integrated control with the original reflections and `native-sharp` is the first SSR-off control. A dash means no comparable run.
+
+| Realism configuration       | Arrival | Street | 96 surge | Contact | Crowd | Chapter 4 indoors | 96 close |
+| --------------------------- | ------: | -----: | -------: | ------: | ----: | ----------------: | -------: |
+| 810p historical reference   |   45.58 |  56.13 |    44.88 |   31.81 | 37.69 |                 — |        — |
+| 810p original replay, High  |   47.52 |  59.23 |    47.63 |   34.14 | 37.06 |             37.63 |    35.53 |
+| 810p integrated, High       |   44.67 |  56.26 |    45.47 |   34.54 | 36.62 |             35.30 |    37.07 |
+| 810p final, High            |   60.04 |  60.01 |    60.03 |   57.59 | 52.58 |             54.73 |    53.14 |
+| 1080p original replay, High |   31.51 |  40.06 |    31.35 |   25.95 | 28.86 |             26.06 |    24.25 |
+| 1080p integrated, High      |   47.98 |  57.48 |    46.26 |   35.27 | 37.99 |             36.41 |    33.95 |
+| 1080p integrated, Off       |   50.09 |  57.95 |    47.09 |   34.62 | 36.55 |             37.96 |    34.12 |
+| 1080p final, High           |   50.16 |  60.01 |    48.89 |   37.29 | 41.44 |             38.05 |    35.66 |
+| 1080p final, Off            |   51.08 |  60.03 |    49.52 |   37.41 | 40.98 |             38.65 |    36.08 |
+
+Values are FPS. The same Chapter 5B route, inputs and wave size can leave different numbers of survivors and falling bodies in the camera at a given sample. The close test keeps the pressure near 96 active infected. At 1080p the original and final map tests share a starting location and two camera poses on seven maps. The original Chapter 1 route no longer corresponds to the rebuilt chapter. The [all-map comparison](realism-measurements.md#all-campaigns) therefore leaves its original cells empty. These comparisons measure the whole release, including changes to content, browser work and rendering.
+
+Classic averaged close to the refresh ceiling in both releases. The 21 matching map camera medians at 1080p ranged from 59.98 to 60.05 FPS originally and 59.97 to 60.03 in the final version. The 96-close median changed from 60.00 to 60.01 FPS and its 1% low from 52.20 to 52.12. In the final four-player Bell test Classic averaged 59.78 FPS with a 30.21 FPS 1% low. The frame cap can conceal differences in cost below the display budget.
+
+### Adaptive resolution and 810p
+
+The 60 FPS adaptive controller kept foreground rendering at 1920 × 1080 and the DOM HUD at browser resolution. The table uses the actual range of world sizes observed over three runs. Fixed 810p here means a 1440 × 810 display with High SSR. These comparisons change more than one setting. Use the separate reflection samples above to isolate SSR.
+
+| Scene              | Native Off | Adaptive Off | Adaptive world           | Fixed 810p High |
+| ------------------ | ---------: | -----------: | ------------------------ | --------------: |
+| Chapter 1 indoors  |      44.21 |        58.69 | 1280 × 720 to 1493 × 840 |           59.97 |
+| Chapter 4 indoors  |      38.65 |        55.22 | 1280 × 720               |           54.73 |
+| Squad              |      38.12 |        51.41 | 1280 × 720               |           53.44 |
+| 15-second skirmish |      36.33 |        49.11 | 1280 × 720               |           50.92 |
+| Bell               |      38.05 |        52.36 | 1280 × 720               |           55.15 |
+| 96 close           |      36.08 |        46.47 | 1280 × 720 to 1387 × 780 |           53.14 |
+
+The adaptive 1% low in the skirmish was 37.37 FPS. In the 96-close test it was 35.66. Adaptive mode reached the lower bound of its resolution range in both. None of its results count toward the fixed 1080p target.
+
+### Three-minute combat checks
+
+Each row combines three independent launches of the same production release. Each reported number is the median of the three per-launch values, except for the longest interval and the total number over 50 ms. The [individual runs](realism-measurements.md#whole-session-frame-distributions) give the first and last minute, snapshot counts and memory ranges.
+
+| Fixed native scene                    |   FPS | 1% low | p50 ms | p95 ms | p99 ms | CPU ms | Longest ms |  Over 50 ms |
+| ------------------------------------- | ----: | -----: | -----: | -----: | -----: | -----: | ---------: | ----------: |
+| Four players, replenished group of 20 | 36.07 |  26.41 |   27.6 |   31.2 |   33.2 |   4.63 |      185.4 | 7 of 19,471 |
+| 96 infected at close range            | 36.00 |  28.91 |   27.8 |   31.7 |   33.1 |   4.37 |       67.5 | 1 of 19,311 |
+
+The skirmish ran continuously with four clients firing and reloading. The driver replenished reserves and opponents. The first and last minute measured 36.61 and 35.62 FPS. During the [third fight](reviews/realism/final-steady-endurance-3/benchmark.json), the seventh window contained both a 134 ms interval and a 185.4 ms interval. The shorter one included 35.7 ms of update work. The trace does not establish the cause of the entire pause. The close-range test reformed the wave between fifteen 12-second legs. Its timings exclude setup. Both tests exclude the initial arrival.
+
+In each squad run the estimated GPU allocation stayed level at 431, 433 or 435 MiB. Sampled heap use was 65–113 MiB and backing storage 248–256 MiB. In close combat estimated graphics usage spanned 422–444 MiB. No forced collections ran in the timed windows. All 216 in-window host readings showed 99–100% GPU activity and a nominal thermal state. This is a short stability test. It does not rule out leaks or throttling over a full evening of play.
 
 ### Reading the measurements
 
 The primary comparison is the production browser game at **1920 × 1080, Sharp, 4× MSAA, fixed resolution, SSR Off**. Realism keeps the original authored geometry, material detail, draw distances, lights, shadows, fog, ambient occlusion and bloom. High SSR and the 1440 × 810 history have separate results. A native target counts only if every measured world frame has that size. World pixels in adaptive trials can differ from the display and foreground.
+
+The [trial inventory](realism-measurements.md#trial-inventory) covers 22 series and 438 accepted launches. Eleven series use the final client across 216 launches, 687 sampling windows and 153,127 checked intervals. All final measurements use the release hash above. The two earliest 810p controls retained summary distributions only.
 
 Runs used Chromium WebGL2 through ANGLE Metal on the 16 GB Apple M1. Unless labelled otherwise, each figure is the median of three independent browser runs after warm-up. Each trial's FPS is frames divided by wall time. Interval p50, p95 and p99 are in milliseconds. The 1% low is the reciprocal of the mean duration of the slowest 1% of frames. CPU measures PlayCanvas update and render submission. Heap, backing stores and estimated graphics allocations can overlap on unified memory. They are not additive.
 
@@ -268,3 +326,16 @@ The table gives the **time saved per frame in isolated probes**, in milliseconds
 The probes used the earlier production builds recorded under `drain-4indoor`, `seal-close96`, `seal-skirmish`, `copper-4indoor`, `copper-close96`, `copper-skirmish` and `lens-4indoor`. The Chapter 4 SSR experiment `isolated-ray-4indoor` measured 28.35 ms with SSR and 28.12 ms without it across the blocks. Comparing within the six blocks instead gives a 0.43 ms median saving. Both results are small relative to the gap to 16.67 ms. Changing to two samples changed 536,836 pixels indoors and 562,131 in the close-up. Omitting the light grid changed 360,369 pixels in the close-up. Those changes would compromise the requested quality.
 
 The evidence points to the cost of processing and resolving visible fragments at 4× MSAA, including local lighting on the infected. It does not establish a hard limit on the M1. There is also a separate CPU cost from coordinating, mixing audio and sending updates for four clients on one host. The next round should test reductions in redundant shading at unchanged visual quality against the same frozen images and live rooms. The shadow caster experiment remains outside the shipped renderer. It reduced submitted geometry on held views, but its live timing and full visibility coverage are unverified.
+
+## Recommended settings
+
+- **M1, fixed Realism.** For a balance of detail and frame rate, start at 1440 × 810 with 16× Sharp filtering, 4× MSAA and High lighting, shadows and effects. High SSR retains the original reflections. On this configuration the squad reached 53.44 FPS, the Bell fight 55.15 and the 15-second skirmish 50.92. The historical arrival, street and surge averaged about 60. Use Classic for the closest measured match to 60 FPS in demanding fights.
+- **M1, 1080p display.** To retain native UI and first-person rendering while trading world sharpness for frame rate, enable adaptive resolution with target 60 and disable SSR. To keep every world frame native, disable adaptive resolution, select 100% scale, 16× Sharp filtering, Smooth edges (4× MSAA) and SSR Off. Expect the fixed scores above. Check the effective world and display dimensions in the live panel, particularly on high-density displays.
+- **Faster hardware.** Start with fixed native High, Sharp, 4× MSAA and High SSR. Try Ultra with the statistics panel open if there is frame-time headroom. This is a suggested starting point. Only the M1 was timed in this review.
+
+## Remaining work
+
+1. Revisit the native 9–11 ms gap in a separate optimisation session. Profile the cost of visible lighting and multisample resolves with complete images. Retest the 185.4 ms multiplayer pause with correlated CPU, audio and compositor traces. Use separate hosts to isolate local contention and repeat the fixed trials before considering changes to defaults.
+2. Run a longer thermal and resource test with repeated cold chapter loads and mode changes. Cold switches can leave a player exposed for seconds. Test concurrent joins on separate devices and a remote server with network latency and packet loss.
+3. Verify visible Safari scheduling and input. Play both complete campaigns with the normal director and damage enabled. The targeted tests cover all maps and transitions, the full guided Chapter 1 route and individual encounter contracts. They cannot prove every interaction sequence or unrestricted multiplayer campaign.
+4. Review the 326 inherited map warnings with the map author. Keep the current controls and the [synchronisation guide](realism-sync.md) for the next upstream update. No branch has been published, merged into upstream or deployed.
