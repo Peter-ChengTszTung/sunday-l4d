@@ -1596,18 +1596,18 @@ export const SURVIVORS: SurvivorLook[] = [
 /**
  * Room difficulty, picked when a room is created (quick play and code joins are always 'normal').
  * The wire carries the id ('j' create path, the 'w' welcome and GET /api/rooms); the director's
- * multipliers per id live server-side in room.ts DIFFICULTY.
+ * multipliers per id live server-side in server/tuning.ts DIFFICULTY.
  */
 export const DIFFICULTIES = [
   { id: 'easy', label: 'Easy', hint: 'Smaller hordes, softer bites' },
   { id: 'normal', label: 'Normal', hint: 'The intended outbreak' },
-  { id: 'hard', label: 'Hard', hint: 'Bigger hordes, shorter breathers' },
-  { id: 'nightmare', label: 'Nightmare', hint: 'No naps. Bring friends.' },
+  { id: 'hard', label: 'Hard', hint: 'Bigger hordes, harder bites' },
+  { id: 'nightmare', label: 'Nightmare', hint: 'Every bite counts. Bring friends.' },
 ] as const;
 export type DifficultyId = (typeof DIFFICULTIES)[number]['id'];
 /**
  * Survivor-side rules per difficulty (shared so the client can word its messages). The director's
- * zombie-side multipliers live server-side in room.ts DIFFICULTY.
+ * zombie-side multipliers live server-side in server/tuning.ts DIFFICULTY.
  *  - `respawn`: seconds until a dead survivor is rescued beside a teammate; Infinity = only when the team
  *    reaches the next safe room (any difficulty also rescues the dead there).
  *  - `downs`: the down that kills (3 = the third time you go down you die); Infinity = never.

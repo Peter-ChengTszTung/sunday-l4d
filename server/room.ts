@@ -122,6 +122,7 @@ import {
   BIG_HOLD,
   GATE_NAG,
   TRAP_HORDE,
+  MOB_RAMP,
   TRAP_TEAM,
   PIN_HELP,
   WALK,
@@ -289,6 +290,8 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
   private ptN = 0;
   /** Furthest route progress (ChapterData.route tiles) this attempt, and where the roaming Brute comes (-1 = none/spawned). */
   private routeBest = 0;
+  /** When the last horde, trap wave or burst room came (MOB_RAMP); -Infinity: none this attempt. */
+  private lastMobAt = -Infinity;
   private bossAt = -1;
   private globs: Glob[] = [];
   private puddles: Puddle[] = [];
@@ -516,10 +519,6 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
   /** This room's difficulty multipliers (DIFFICULTY). */
   private get diff() {
     return DIFFICULTY[this.difficulty];
-  }
-  /** Team intensity that ends BUILD_UP, after difficulty. */
-  private get peak(): number {
-    return Math.min(95, DIRECTOR.peak * this.diff.peak);
   }
   /** A Big Hold On is running (a holdout on a `big` step). */
   private get bigHold(): boolean {
@@ -1670,7 +1669,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     if (n <= 0) return;
     const from = this.spawnWave(n, { noise: node });
     this.events.push(from ? ['horde', r2(from.x), r2(from.z)] : ['horde']);
-    this.t.horde = Math.max(this.t.horde, roll(DIRECTOR.mobEvery) * this.diff.mobEvery);
+    this.setPieceWave();
   }
 
   // ------------------------------------------------- burst rooms (BurstHost; server/bursts.ts)
@@ -3787,6 +3786,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
    * behind the team. `flank`: also from a second side.
    */
   horde(side: Side = 1, size = 1, flank = false): void {
+    this.lastMobAt = this.time;
     const at = this.spawnWave(this.mobSize((HORDE.base + HORDE.per * this.players.size) * size), {
       side,
       flank,
@@ -3973,7 +3973,8 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     for (const p of this.players.values()) p.intensity = 0;
     this.phase = Phase.BUILD_UP;
     this.phaseT = 0;
-    this.phaseLen = roll(DIRECTOR.buildMax) * this.diff.build;
+    this.phaseLen = roll(DIRECTOR.buildMax);
+    this.lastMobAt = -Infinity;
     this.phaseBest = this.best;
     this.advancedAt = this.time;
     this.campT = 0;
@@ -3999,9 +4000,9 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
       ph === Phase.SUSTAIN
         ? roll(DIRECTOR.sustain)
         : ph === Phase.RELAX
-          ? roll(DIRECTOR.relaxMax) * this.diff.relax
+          ? roll(DIRECTOR.relaxMax)
           : ph === Phase.BUILD_UP
-            ? roll(DIRECTOR.buildMax) * this.diff.build
+            ? roll(DIRECTOR.buildMax)
             : 0;
   }
 
@@ -4475,7 +4476,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     const D = DIRECTOR;
     switch (this.phase) {
       case Phase.BUILD_UP:
-        if (this.teamIntensity() >= this.peak) this.setPhase(Phase.SUSTAIN, 'peak');
+        if (this.teamIntensity() >= DIRECTOR.peak) this.setPhase(Phase.SUSTAIN, 'peak');
         else if (this.phaseT >= this.phaseLen) this.setPhase(Phase.SUSTAIN, 'build cap');
         break;
       case Phase.SUSTAIN:
@@ -4488,7 +4489,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
         break;
       case Phase.RELAX:
         if (
-          this.phaseT >= D.relaxMin * this.diff.relax &&
+          this.phaseT >= D.relaxMin &&
           (this.phaseT >= this.phaseLen || this.best - this.phaseBest >= D.relaxAdvance)
         ) {
           this.setPhase(Phase.BUILD_UP, this.phaseT >= this.phaseLen ? 'relaxed' : 'advanced');
@@ -4691,7 +4692,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     t.horde -= dt * (moving ? D.mobMove : D.mobStill);
     if (t.horde <= 0) {
       t.horde = roll(D.mobEvery) * this.diff.mobEvery;
-      this.horde();
+      this.horde(1, this.mobRamp());
     }
     // Anti-camping: too long without progress brings a horde from behind, pushing them on.
     if (!moving) this.campT += dt;
@@ -4700,8 +4701,26 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
       t.horde = Math.max(t.horde, roll(D.mobEvery) * this.diff.mobEvery);
       if (DIRECTOR_DEBUG)
         console.log(`[director ${this.code}] t=${this.time.toFixed(1)} camping: horde from behind`);
-      this.horde(-1);
+      this.horde(-1, this.mobRamp());
     }
+  }
+
+  /** A director horde's size factor: MOB_RAMP.from right after the last horde, full MOB_RAMP.secs later. */
+  private mobRamp(): number {
+    const R = MOB_RAMP;
+    return R.from + (1 - R.from) * Math.min(1, (this.time - this.lastMobAt) / R.secs);
+  }
+
+  /**
+   * A set piece brought its own wave (a trap, a burst room): it counts as the next timed horde, so the mob timer is
+   * pushed back as after an anti-camping horde and the next director horde starts small (MOB_RAMP).
+   */
+  private setPieceWave(): void {
+    this.t.horde = Math.max(this.t.horde, roll(DIRECTOR.mobEvery) * this.diff.mobEvery);
+    this.lastMobAt = this.time;
+  }
+  burstWave(): void {
+    this.setPieceWave();
   }
 
   /** Ambient trickle factor (rate and target) for the current phase and team intensity (DIRECTOR.ambient). */
@@ -4710,7 +4729,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     if (this.phase === Phase.SUSTAIN) return A.sustain;
     if (this.phase !== Phase.BUILD_UP) return 0;
     const ramp = A.rampFrom + (1 - A.rampFrom) * Math.min(1, this.phaseT / A.rampTime);
-    return ramp * (1 - A.ease * Math.min(1, this.teamIntensity() / this.peak));
+    return ramp * (1 - A.ease * Math.min(1, this.teamIntensity() / DIRECTOR.peak));
   }
 
   /** One ambient walker, or (clumpChance) a small clump from one hidden spot; at most `room` of them. */

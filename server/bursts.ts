@@ -31,6 +31,8 @@ export interface BurstHost {
   commonType(): number;
   /** Special `type` may come out now: introduced, and a director special slot is free. */
   specialFree(type: number): boolean;
+  /** A room just burst: its zombies count as the next timed horde (the mob timer is pushed back, MOB_RAMP restarts). */
+  burstWave(): void;
 }
 
 export type BurstMode = 'fuse' | 'behind' | 'dud';
@@ -268,6 +270,7 @@ export class Bursts {
     const special = spType >= 0 && h.specialFree(spType);
     h.events.push(['burst', i, r2(g.x), r2(g.z), r2(g.y), special ? 1 : 0]);
     h.openSideDoor(br.door);
+    h.burstWave();
     const out: Zombie[] = [];
     const commons = size - (special ? BURST.special : 0);
     // The doorway first (the special, then a common), stumbling out; the rest fill the room nearest the door first.

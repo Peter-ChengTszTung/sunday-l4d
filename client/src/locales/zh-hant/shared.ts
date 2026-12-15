@@ -18,9 +18,9 @@ export default {
   Normal: '普通',
   'The intended outbreak': '原汁原味的爆發',
   Hard: '困難',
-  'Bigger hordes, shorter breathers': '屍潮更大，喘息更短',
+  'Bigger hordes, harder bites': '屍潮更大，咬得更痛',
   Nightmare: '惡夢',
-  'No naps. Bring friends.': '不准打盹。記得揪朋友。',
+  'Every bite counts. Bring friends.': '每一口都要命。記得揪朋友。',
   // Survivors
   Mochi: '麻糬',
   Pip: '小皮',

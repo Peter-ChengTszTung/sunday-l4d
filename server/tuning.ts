@@ -111,7 +111,7 @@ export const DIRECTOR = {
   decay: 4,
   engageR: 9,
   peak: 70, // team intensity that ends BUILD_UP
-  // BUILD_UP also ends (-> SUSTAIN) after this long (rolled, x difficulty `build`), so a team that
+  // BUILD_UP also ends (-> SUSTAIN) after this long (rolled; the same on every difficulty), so a team that
   // never gets hurt enough to peak still gets its FADE/RELAX breathers.
   buildMax: [60, 90] as const,
   sustain: [3, 5] as const,
@@ -323,21 +323,23 @@ export const DIRECTOR = {
 /**
  * Room difficulty (ids and labels: shared/constants.ts DIFFICULTIES). Multipliers on DIRECTOR /
  * WANDERERS / zombie tuning, read through `this.diff`; 'normal' is all 1 / 0 = the base tuning.
- *  - `peak`: x DIRECTOR.peak, the team intensity that ends BUILD_UP (also the ambient ease scale).
- *    Higher = the team has to take more before the director backs off. Capped at 95 (intensity tops out at 100).
- *  - `relax`: x DIRECTOR.relaxMin and relaxMax (the RELAX breather).
- *  - `build`: x DIRECTOR.buildMax, the longest a BUILD_UP lasts without reaching the peak.
+ * Difficulty sets how hard each encounter hits, never the pacing: BUILD_UP's peak and length and
+ * the RELAX breather are the same on every difficulty (L4D's director: "amplitude (difficulty) is not
+ * changed, frequency (pacing) is", Booth, GDC 2009). Keep the population multipliers small: they stack with
+ * each other and with `dmg`, and the live commons cap flattens them in big fights anyway. Check a
+ * change with `npm run sim:difficulty` (targets: Hard about 1.5-2x Normal's damage taken, Nightmare 3-4x).
  *  - `mob`: x horde sizes: timed/camping/lever/step hordes (HORDE), holdout stage hordes, and the
  *    Alarm Clock and puffer-goo waves.
  *  - `mobEvery`: x the mob timer (mobFirst, mobEvery, mobAfterHoldout) and the anti-camping wait.
  *  - `slots[n - 1]`: + special slots for n survivors (DIRECTOR.specials.slots and holdout.maxSpecials), at least 1.
+ *    Never above 0: harder difficulties make specials tougher, not more numerous.
  *  - `spCd`: x special timers: per-type cooldowns, the first fill and the gap between fills.
  *  - `ambient`: x ambient trickle rate and target (and the holdout trickle rate).
  *  - `wander`: x each wanderer region's rolled budget (WANDERERS; the live cap `max` is unchanged).
  *  - `brute`: x roaming Brute chance (boss.chance and scriptedChance, at most 1) and the default
  *    holdout script's Brute stage chance; `bruteHp`: x Brute health.
  *  - `spHp`: x health of the other specials (leaper, puffer, charger, drooler, alarm clock).
- *  - `dmg`: x all damage zombies (and goo puddles) deal to survivors.
+ *  - `dmg`: x all damage zombies (and goo puddles) deal to survivors. The main difference between difficulties.
  *  - `intro`: + campaign position for INTRO (new infected types show up that much sooner; negative = later).
  *  - `ladder`: most zombies on one ladder at once (the rest wait at its foot or top); 1 = single file.
  * Survivor-side rules (respawn, downs, medkit heal, solo self-revives) are shared/constants.ts SURVIVOR_RULES.
@@ -345,9 +347,6 @@ export const DIRECTOR = {
 export const DIFFICULTY: Record<
   DifficultyId,
   {
-    peak: number;
-    relax: number;
-    build: number;
     mob: number;
     mobEvery: number;
     slots: readonly number[];
@@ -363,9 +362,6 @@ export const DIFFICULTY: Record<
   }
 > = {
   easy: {
-    peak: 0.75,
-    relax: 1.3,
-    build: 0.75,
     mob: 0.7,
     mobEvery: 1.3,
     slots: [-1, -1, -1, -1],
@@ -380,9 +376,6 @@ export const DIFFICULTY: Record<
     ladder: 1,
   },
   normal: {
-    peak: 1,
-    relax: 1,
-    build: 1,
     mob: 1,
     mobEvery: 1,
     slots: [0, 0, 0, 0],
@@ -397,15 +390,12 @@ export const DIFFICULTY: Record<
     ladder: 5,
   },
   hard: {
-    peak: 1.2,
-    relax: 0.75,
-    build: 1.3,
-    mob: 1.25,
-    mobEvery: 0.85,
-    slots: [0, 0, 1, 1],
-    spCd: 0.85,
-    ambient: 1.2,
-    wander: 1.2,
+    mob: 1.15,
+    mobEvery: 0.9,
+    slots: [0, 0, 0, 0],
+    spCd: 0.9,
+    ambient: 1.1,
+    wander: 1.1,
     brute: 1.15,
     bruteHp: 1.15,
     spHp: 1.1,
@@ -414,15 +404,12 @@ export const DIFFICULTY: Record<
     ladder: 5,
   },
   nightmare: {
-    peak: 1.35,
-    relax: 0.55,
-    build: 1.6,
-    mob: 1.5,
-    mobEvery: 0.7,
-    slots: [1, 1, 1, 1],
-    spCd: 0.7,
-    ambient: 1.4,
-    wander: 1.4,
+    mob: 1.3,
+    mobEvery: 0.9,
+    slots: [0, 0, 0, 0],
+    spCd: 0.8,
+    ambient: 1.2,
+    wander: 1.2,
     brute: 1.25,
     bruteHp: 1.3,
     spHp: 1.25,
@@ -555,6 +542,13 @@ export const GATE_NAG = 12;
 export const BRUTE_CATCHUP = { mult: 1.3, far: 9 };
 /** A full horde: base + per survivor walkers (before difficulty). Solo gets a smaller one, a full squad the same as before. */
 export const HORDE = { base: 8, per: 5 };
+/**
+ * Director hordes grow back after a horde (L4D: "mob size grows from minimum just after spawn to maximum after a
+ * duration"): a timed or anti-camping horde is `from` x its size right after the last horde, trap wave or burst room
+ * and full size `secs` s later, so back-to-back hordes never each come at full weight. Scripted hordes (steps,
+ * holdout stages) are always full.
+ */
+export const MOB_RAMP = { from: 0.5, secs: 120 };
 /**
  * Loot thinning, rolled each attempt: medkits kept on the map are at most base + per x survivors, small
  * medical items (plasters, vitamins, cocoa) at most smallBase + smallPer x survivors, wherever they lie;
@@ -692,13 +686,14 @@ export const POS = {
 /**
  * Booby-trap hordes per difficulty (docs/traps-and-bursts.html): an alarm car brings `car` x a full horde
  * (HORDE.base + HORDE.per x survivors, no further difficulty scaling); a nightlight brings `base` + `per`
- * x survivors walkers. Easy: the lure and the wake-up only.
+ * x survivors walkers. Easy: the lure and the wake-up only. Hard and Nightmare are Normal's waves x their
+ * DIFFICULTY `mob` (1.15 / 1.3), so a trap is never a bigger jump between difficulties than a horde.
  */
 export const TRAP_HORDE: Record<DifficultyId, { car: number; base: number; per: number }> = {
   easy: { car: 0, base: 0, per: 0 },
   normal: { car: 1.2, base: 12, per: 2 },
-  hard: { car: 1.6, base: 16, per: 4 },
-  nightmare: { car: 2, base: 20, per: 4 },
+  hard: { car: 1.38, base: 13.8, per: 2.3 },
+  nightmare: { car: 1.56, base: 15.6, per: 2.6 },
 };
 /** A car's horde scale by survivors in the room (index = team size): 1.2x on Normal becomes 0.8x for one or two. */
 export const TRAP_TEAM = [2 / 3, 2 / 3, 2 / 3, 5 / 6, 1];

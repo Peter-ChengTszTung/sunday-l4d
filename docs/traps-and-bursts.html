@@ -863,13 +863,13 @@
                 </tr>
                 <tr>
                   <td>Hard</td>
-                  <td class="num">1.6 × horde</td>
-                  <td class="num">16 + 4/survivor</td>
+                  <td class="num">1.38 × horde</td>
+                  <td class="num">13.8 + 2.3/survivor</td>
                 </tr>
                 <tr>
                   <td>Nightmare</td>
-                  <td class="num">2.0 × horde</td>
-                  <td class="num">20 + 4/survivor</td>
+                  <td class="num">1.56 × horde</td>
+                  <td class="num">15.6 + 2.6/survivor</td>
                 </tr>
               </tbody>
             </table>
@@ -883,6 +883,13 @@
           0.8× on Normal), after a solo playtest where one car's 16 walkers, plus the sleepers and
           commons it woke, downed a player seconds after the ring (<code>TRAP_TEAM</code>, decided
           2026-11-27). The numbers live in <code>server/tuning.ts</code> <code>TRAP_HORDE</code>.
+        </p>
+        <p>
+          Hard and Nightmare are Normal's waves × their <code>DIFFICULTY</code>
+          <code>mob</code> (1.15 / 1.3), so a trap is never a bigger jump between difficulties than
+          a horde. Until 2026-12-15 they were 1.6× / 2× and 16 + 4 / 20 + 4 per survivor, steeper
+          than everything else. A trap wave and a burst room both restart <code>MOB_RAMP</code>, so
+          the next timed horde after one starts at half size.
         </p>
       </section>
 
@@ -1183,6 +1190,10 @@
                 at most 24, times 0.75 / 1 / 1.15 / 1.3 by difficulty.
               </li>
               <li>Solo: 8 × difficulty, at most 10, fuse only, no special.</li>
+              <li>
+                A burst counts as the next timed horde, as a trap does: the mob timer is pushed back
+                and <code>MOB_RAMP</code> restarts (<code>BurstHost.burstWave</code>).
+              </li>
               <li>
                 An optional special inside (Charger, Leaper or Piggyback) counts as 4 of the size,
                 needs a free director special slot and to be introduced (else commons), and can't
