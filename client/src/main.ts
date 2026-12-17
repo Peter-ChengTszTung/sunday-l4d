@@ -22,6 +22,7 @@ import {
   STEP_UP,
   LADDER_SPEED,
   PLAYER,
+  RECOIL,
   WEAPONS,
   ZTYPES,
   ZT,
@@ -108,6 +109,7 @@ import { ShootingRange } from './range';
 import { draft, lobbyDraft, initLobby, chapterParts, chapterName } from './lobby';
 import { isBossCue } from './view-events';
 import { castShot, spreadDir, type AimBasis, type V3 } from './shots';
+import { newRecoil, recoilKick, recoilSteer, recoilUpdate } from './recoil';
 import { rangePanelHtml } from './rangepanel';
 import { rangeLevel } from '../../shared/range';
 import { t, tMsg, translatePage } from './i18n';
@@ -311,7 +313,8 @@ const freshSurvivor = () => ({
   healT: 0,
   healLatch: false,
   slowT: 0,
-  recoil: 0,
+  /** The aim offset your gun's recoil adds on top of `yaw` and `pitch` (client/src/recoil.ts). */
+  recoil: newRecoil(),
   bloom: 0,
   trauma: 0,
   reviving: 0,
@@ -391,6 +394,12 @@ function slideMe(dx: number, dz: number): void {
   me.z = _mv.z;
   me.gy = _mv.y;
 }
+/**
+ * Where the eye points: your look plus the gun's recoil (client/src/recoil.ts). The camera, shots, the torch and a
+ * mounted gun follow these; walking and your body keep `me.yaw`.
+ */
+const viewYaw = (): number => me.yaw + me.recoil.yaw;
+const viewPitch = (): number => Math.max(-1.55, Math.min(1.55, me.pitch + me.recoil.pitch));
 /** Current spread before bloom. */
 function baseSpread(): number {
   const w = WEAPONS[me.weapon];
@@ -681,6 +690,7 @@ document.addEventListener('mousemove', (e) => {
   const sens = 0.0023 * sightLookScale();
   me.yaw -= e.movementX * sens;
   me.pitch = Math.max(-1.5, Math.min(1.5, me.pitch - e.movementY * sens));
+  recoilSteer(me.recoil, -e.movementY * sens, -e.movementX * sens);
   lookDX += e.movementX;
   lookDY += e.movementY;
 });
@@ -756,6 +766,7 @@ const touch = new TouchControls({
     const k = sightLookScale();
     me.yaw -= dx * k;
     me.pitch = Math.max(-1.5, Math.min(1.5, me.pitch - dy * k));
+    recoilSteer(me.recoil, -dy * k, -dx * k);
     lookDX += dx / 0.0023;
     lookDY += dy / 0.0023; // the view model sways as for the same turn by mouse
   },
@@ -904,11 +915,12 @@ const _v3 = new pc.Vec3();
 
 /** Camera basis for a shot: forward (cam.f*), right (rx, rz) and up (ux, uy, uz). */
 function aimBasis(): AimBasis {
+  const yaw = viewYaw();
   const fwx = cam.fx,
     fwy = cam.fy,
     fwz = cam.fz,
-    rx = Math.cos(me.yaw),
-    rz = -Math.sin(me.yaw);
+    rx = Math.cos(yaw),
+    rz = -Math.sin(yaw);
   const ux = -rz * fwy,
     uy = rz * fwx - rx * fwz,
     uz = rx * fwy;
@@ -1291,7 +1303,11 @@ function fire(): void {
   vm.fire();
   actors.mirror?.use(wi);
   sfx.shoot(wi);
-  me.recoil += w.recoil;
+  recoilKick(
+    me.recoil,
+    wi,
+    (me.crouched ? RECOIL.crouch : 1) * (me.sighted || me.scoped ? RECOIL.sighted : 1),
+  );
   me.bloom = Math.min(w.bloom[1], me.bloom + w.bloom[0]);
   me.trauma = Math.min(1, me.trauma + w.shake);
   if (me.mag[wi] === 0 && me.reserve[wi] > 0) startReload();
@@ -3844,7 +3860,8 @@ function updateMe(dt: number): void {
   me.slowT -= dt;
   me.throwCd -= dt;
   me.bloom = Math.max(0, me.bloom - dt * WEAPONS[me.weapon].bloom[2]);
-  me.recoil += (0 - me.recoil) * Math.min(1, dt * 9);
+  recoilUpdate(me.recoil, dt, me);
+  me.pitch = Math.max(-1.5, Math.min(1.5, me.pitch));
 
   // Movement.
   let f = 0,
@@ -4260,7 +4277,8 @@ function sendPos(): void {
     y: +me.y.toFixed(2),
     z: +me.z.toFixed(2),
     ry: +me.yaw.toFixed(3),
-    rx: +me.pitch.toFixed(3),
+    // The pitch teammates see your gun at: recoil included, so it climbs in your hands as it does in your view.
+    rx: +viewPitch().toFixed(3),
     w: me.weapon,
     a,
     ...(mv ? { mv } : {}),
@@ -4340,16 +4358,17 @@ function updateCamera(dt: number): void {
   }
   const down = me.st === PSTATE.DOWN,
     flat = !down && knocked();
-  const pitch = me.pitch + me.recoil;
+  const pitch = viewPitch(),
+    yaw = viewYaw();
   crouchPose += ((me.crouched ? 1 : 0) - crouchPose) * (1 - Math.exp(-16 * dt));
   const eyeHeight = PLAYER.eye + (PLAYER.crouchEye - PLAYER.eye) * crouchPose;
   // Knocked flat: eye near the floor (client/src/bosses.ts may dress it up).
   cam.x = me.x;
   cam.y = me.y + camDip + (down ? 0.42 : flat ? 0.5 : eyeHeight);
   cam.z = me.z;
-  cam.fx = -Math.sin(me.yaw) * Math.cos(pitch);
+  cam.fx = -Math.sin(yaw) * Math.cos(pitch);
   cam.fy = Math.sin(pitch);
-  cam.fz = -Math.cos(me.yaw) * Math.cos(pitch);
+  cam.fz = -Math.cos(yaw) * Math.cos(pitch);
   // Piggyback ride: ease out behind your own shoulders (not through a wall), and back in when it is off.
   const riding = me.pinned && me.pinType === ZT.PIGGYBACK && !down;
   rideCam = Math.max(0, Math.min(1, rideCam + (riding ? dt : -dt) / RIDE_CAM.secs));
@@ -4409,7 +4428,7 @@ function updateCamera(dt: number): void {
     floorRoll += ((down ? 0.095 : flat ? -0.214 : 0) - floorRoll) * (1 - Math.exp(-dt * 12.25));
     quatYXZ(
       pitch + carriage.pitch,
-      me.yaw + carriage.pan,
+      yaw + carriage.pan,
       floorRoll * motion + carriage.roll,
       cam.rot,
     );
@@ -4422,7 +4441,7 @@ function updateCamera(dt: number): void {
     const shake = me.trauma * me.trauma * 0.05;
     quatYXZ(
       pitch + (Math.random() - 0.5) * shake,
-      me.yaw + (Math.random() - 0.5) * shake,
+      yaw + (Math.random() - 0.5) * shake,
       down ? 0.35 : flat ? -0.3 : (Math.random() - 0.5) * shake,
       cam.rot,
     );
@@ -4978,7 +4997,7 @@ function updateQuestHud(): void {
 /** Who is aiming mount `id` right now (you, or a teammate on it), for mounts.ts. */
 function mountAim(id: number): MountAim | null {
   if (me.mount === id && me.st === PSTATE.ALIVE)
-    return { yaw: me.yaw, pitch: me.pitch + me.recoil, mine: true };
+    return { yaw: viewYaw(), pitch: viewPitch(), mine: true };
   for (const m of mates.values())
     if (m.mount === id && m.st === PSTATE.ALIVE) return { yaw: m.ry, pitch: m.pitch, mine: false };
   return null;

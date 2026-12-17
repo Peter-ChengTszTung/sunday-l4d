@@ -59,6 +59,7 @@
     "check:stains": "tsx scripts/check-stains.ts",
     "check:attention": "tsx scripts/check-attention.ts",
     "check:handling": "tsx scripts/check-handling.ts",
+    "check:recoil": "tsx scripts/check-recoil.ts",
     "check:rig": "tsx scripts/check-rig.ts",
     "test:graphics-modes": "npm run typecheck && npm run check:compatibility && npm run check:revival && npm run check:quest-views && npm run check:wheel && npm run check:adaptive && npm run check:reflections && npm run check:display && npm run check:look-ahead && npm run check:presentation && npm run check:models && npm run check:placements && npm run check:controls && npm run check:door-views && npm run check:side-views && npm run check:prop-views && npm run check:blueprint-views && npm run check:dressing-views && npm run check:infrastructure",
     "check:quest-views": "tsx scripts/check-quest-views.ts",

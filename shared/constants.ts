@@ -129,8 +129,8 @@ export interface WeaponDef {
   slot: 'primary' | 'sidearm' | 'melee' | 'throw' | 'mount';
   /** 1 = basic loot, 2 = later, rarer finds. */ tier: 0 | 1 | 2;
   /** Zombies one bullet can pass through (stops at a Brute). */ pierce: number;
-  /** View kick (radians of pitch) and camera trauma per shot. */ recoil: number;
-  shake: number;
+  /** How far one shot throws the aim up, radians (RECOIL has the rest: the sideways weave and the recovery). */ recoil: number;
+  /** Camera trauma per shot. */ shake: number;
   /**
    * Damage falloff [near, far, floor]: full damage out to `near` m, easing linearly to `floor` x
    * damage at `far` m and staying there out to `range` (the hard limit: nothing past it hits).
@@ -198,6 +198,22 @@ export interface ZombieDef {
   /** Body hit sphere girth multiplier (zedHitSpheres; default 1). */ fat?: number;
   /** A headshot is worth no more than a body hit (headMult 1): the Hardhat's helmet, the Snorer lying down. */ noHead?: boolean;
 }
+/**
+ * Recoil (client/src/recoil.ts): each shot throws the aim up by WeaponDef.recoil and sideways along a fixed weave, on
+ * top of where the player looks, and that offset eases back by itself. Held fire therefore climbs to a steady
+ * `recoil / (1 - e^(-recover x rate))` above the aim and wanders about it; a single shot is back within half a second.
+ * `npm run check:recoil` prints the climb per weapon.
+ */
+export const RECOIL = {
+  /** Share of the offset eased back per second. */ recover: 4.5,
+  /** Sideways kick at the weave's full swing, as a share of the upward kick. */ side: 0.4,
+  /** Shots until the weave is at full swing: a burst's first rounds go nearly straight up. */ settle: 3,
+  /** Radians of weave per shot: left to right and back takes 2 pi / weave shots. */ weave: 0.8,
+  /** Seconds without a shot before the next one starts the weave again. */ reset: 0.35,
+  /** Multipliers on the kick while crouched and while sighted or scoped (they stack). */ crouch: 0.75,
+  sighted: 0.85,
+};
+
 export interface SurvivorLook {
   name: string;
   shirt: number;
