@@ -35,7 +35,10 @@ type P3 = [number, number, number];
 export interface Gun {
   ent: pc.Entity;
   muzzle: P3;
-  /** Top of the sight line in gun space, including its ink outline. */
+  /**
+   * Height of the line of sight in gun space: the outlined tip of the front sight (see `gunParts`), which the
+   * rear sight frames. Raised to the eye, it is the middle of the screen. A gun with no sights: its top.
+   */
   sightY: number;
   pump: pc.Entity | null;
   /** The minigun's barrel cluster, spun round Z while it fires. */ spin: pc.Entity | null;
@@ -70,11 +73,21 @@ const MUZZLE_GAP = 0.02;
  *
  * The gun sits at the right of the screen, so the player mostly sees its top and its left (-X) side:
  * one-sided detail goes there.
+ *
+ * Guns that can be raised to the eye (primaries and sidearms) get sights to look through: a front sight
+ * (`post`, `bead`) whose tip is the point of aim, and a rear one (`notch`, `frame`) open round the same
+ * height, which comes back as `sight`. Keep everything behind and between them below that line.
  */
 function gunParts(
   id: GunId,
   ink = INK_WORLD,
-): { b: Batch; muzzle: P3; pump: boolean; spin: { b: Batch; y: number } | null } {
+): {
+  b: Batch;
+  muzzle: P3;
+  sight: number | null;
+  pump: boolean;
+  spin: { b: Batch; y: number } | null;
+} {
   const main = new Batch();
   /** Where parts go: the gun itself, or (the minigun's barrels) a batch that spins round the Z axis. */
   let b = main;
@@ -189,17 +202,89 @@ function gunParts(
   const tip = () => {
     muzzle = [lx, ly, lz - ld / 2 - MUZZLE_GAP];
   };
+  /** Sight outlines are half as thick as the body's: this close to the eye a full one closes a notch. */
+  const fine = ink / 2;
+  let sight: number | null = null;
+  /**
+   * Front sight: a blade `w` wide standing on `base`, its outlined tip at the line of sight `y`. Bright,
+   * against a dark rear sight.
+   */
+  const post = (y: number, base: number, z: number, color: number, w = 0.014, d = 0.03) => {
+    const top = y - fine;
+    b.add(cube, color, trs(0, (base + top) / 2, z, 0, 0, 0, w, top - base, d), 'box', fine);
+    sight = y;
+  };
+  /** Front sight: a ball of radius `r` on a stem, its outlined top at the line of sight `y`. */
+  const bead = (y: number, base: number, z: number, color: number, r = 0.012) => {
+    const c = y - fine - r;
+    deco(r * 0.7, c - base, r * 0.7, DARK, 0, (base + c) / 2, z);
+    b.add(orb, color, trs(0, c, z, 0, 0, 0, r, r, r), 'smooth', fine);
+    sight = y;
+  };
+  /**
+   * Rear sight: a block on `base` with a `gap` wide notch cut `cut` deep into its top, between two ears
+   * whose outlined tops are level with the front sight's tip at `y`.
+   */
+  const notch = (
+    y: number,
+    base: number,
+    z: number,
+    color: number,
+    gap: number,
+    ear = 0.016,
+    cut = 0.02,
+    d = 0.02,
+  ) => {
+    const top = y - fine,
+      floor = top - cut,
+      x = (gap + ear) / 2;
+    b.group(
+      [
+        [gap + 2 * ear, floor - base, d, color, 0, (base + floor) / 2, z],
+        [ear, cut, d, color, -x, floor + cut / 2, z],
+        [ear, cut, d, color, x, floor + cut / 2, z],
+      ],
+      fine,
+    );
+  };
+  /**
+   * Rear sight to look through: a square frame `len` long with a `win` wide window centred on the line
+   * of sight `y` (a ring sight; longer, a tube), on a foot down to `base` if that is below it.
+   */
+  const frame = (
+    y: number,
+    base: number,
+    z: number,
+    len: number,
+    color: number,
+    win: number,
+    wall = 0.012,
+  ) => {
+    const r = (win + wall) / 2,
+      out = win + 2 * wall,
+      foot = y - out / 2;
+    const bars: [number, number, number, number, number, number, number][] = [
+      [out, wall, len, color, 0, y + r, z],
+      [out, wall, len, color, 0, y - r, z],
+      [wall, win, len, color, -r, y, z],
+      [wall, win, len, color, r, y, z],
+    ];
+    if (base < foot) bars.push([out / 2, foot - base, len, color, 0, (base + foot) / 2, z]);
+    b.group(bars, fine);
+  };
   let pump = false;
   switch (id) {
     case 'pistol':
       part(0.07, 0.09, 0.3, 0xff8fab, 0, 0.06, -0.1);
       tip();
       part(0.06, 0.16, 0.08, DARK, 0, -0.04, 0.02, 0.25);
-      part(0.04, 0.04, 0.06, GOLD, 0, 0.12, -0.2);
-      // Slide: grip ridges at the back, a pale stripe, a notched rear sight, the bore.
+      // Sights: a gold blade on a ramp, seen through a notch.
+      part(0.036, 0.014, 0.06, GOLD, 0, 0.105, -0.21);
+      post(0.148, 0.1, -0.215, GOLD, 0.012, 0.04);
+      notch(0.148, 0.1, 0.035, DARK, 0.042, 0.012);
+      // Slide: grip ridges at the back, a pale stripe, the bore.
       for (const z of [-0.02, 0.005, 0.03]) deco(0.076, 0.05, 0.012, 0xe0708f, 0, 0.075, z);
       deco(0.073, 0.012, 0.17, 0xffc2d1, 0, 0.035, -0.15);
-      part(0.05, 0.025, 0.02, DARK, 0, 0.115, 0.035);
       stud(0.02, 0.01, SOOT, 0, 0.065, -0.251);
       // Frame: trigger guard, grip panels, magazine base.
       trigger(-0.05, 0.015);
@@ -213,9 +298,10 @@ function gunParts(
       part(0.045, 0.045, 0.16, DARK, 0, 0.065, -0.42);
       tip();
       part(0.06, 0.08, 0.16, DARK, 0, 0.05, 0.15);
-      // Top rail with sights, cooling slots, charging knob, muzzle ring.
-      part(0.02, 0.04, 0.02, GOLD, 0, 0.15, -0.27);
-      group([0.03, 0.02, 0.3, DARK, 0, 0.125, -0.14], [0.045, 0.03, 0.02, DARK, 0, 0.145, 0.0]); // rail and rear sight block
+      // Top rail, a ring sight at the back of it and a gold post up front; cooling slots, charging knob, muzzle ring.
+      part(0.03, 0.02, 0.3, DARK, 0, 0.125, -0.14);
+      post(0.175, 0.11, -0.31, GOLD);
+      frame(0.175, 0.13, 0.0, 0.016, DARK, 0.06);
       for (const z of [-0.31, -0.265, -0.22]) deco(0.084, 0.035, 0.022, 0x2f9c92, 0, 0.075, z);
       deco(0.083, 0.012, 0.2, 0xb8f2ea, 0, 0.025, -0.1);
       part(0.03, 0.02, 0.03, GOLD, -0.05, 0.09, -0.1);
@@ -231,11 +317,13 @@ function gunParts(
       tip();
       part(0.07, 0.12, 0.26, WOOD, 0, 0.01, 0.17, -0.2);
       pump = true;
-      // Magazine tube under the barrel (the pump rides on it), clamped at the front; bead sight.
+      // Magazine tube under the barrel (the pump rides on it), clamped at the front.
       tube(0.02, 0.44, DARK, 0, 0.01, -0.42);
       tube(0.025, 0.02, GOLD, 0, 0.01, -0.645);
       part(0.07, 0.15, 0.025, STEEL, 0, 0.06, -0.59);
-      part(0.018, 0.025, 0.018, GOLD, 0, 0.142, -0.64);
+      // Sights: a gold bead at the end of the barrel, a ring on the receiver.
+      bead(0.172, 0.125, -0.64, GOLD, 0.014);
+      frame(0.172, 0.115, 0.04, 0.016, DARK, 0.06);
       // Receiver: loading port, spare shells on the left, trigger, butt pad.
       deco(0.089, 0.035, 0.1, SOOT, 0, 0.085, -0.02);
       deco(0.088, 0.012, 0.3, 0xffd8a8, 0, 0.04, -0.35);
@@ -299,12 +387,14 @@ function gunParts(
       part(0.06, 0.15, 0.08, DARK, 0, -0.05, 0.03, 0.25);
       part(0.05, 0.2, 0.09, DARK, 0, -0.09, -0.2, -0.25);
       part(0.07, 0.1, 0.24, 0x1f857c, 0, 0.04, 0.2);
-      part(0.05, 0.05, 0.16, GOLD, 0, 0.15, -0.14);
-      // Scope: mounts and lenses.
-      part(0.03, 0.03, 0.03, DARK, 0, 0.12, -0.19);
-      part(0.03, 0.03, 0.03, DARK, 0, 0.12, -0.09);
-      deco(0.036, 0.036, 0.006, 0x74c0fc, 0, 0.15, -0.221);
-      deco(0.036, 0.036, 0.006, SOOT, 0, 0.15, -0.059);
+      // Optic: a gold box tube on two mounts, open to look through, with cross wires and a red dot at the far end.
+      part(0.03, 0.03, 0.03, DARK, 0, 0.123, -0.18);
+      part(0.03, 0.03, 0.03, DARK, 0, 0.123, -0.1);
+      frame(0.18, 0.18, -0.14, 0.1, GOLD, 0.064, 0.011);
+      deco(0.064, 0.003, 0.003, SOOT, 0, 0.18, -0.18);
+      deco(0.003, 0.064, 0.003, SOOT, 0, 0.18, -0.18);
+      stud(0.005, 0.004, 0xff5c5c, 0, 0.18, -0.178);
+      sight = 0.18;
       // Vented handguard, front sight, muzzle brake.
       part(0.065, 0.075, 0.16, 0x1f857c, 0, 0.06, -0.54);
       for (const z of [-0.5, -0.54, -0.58]) deco(0.069, 0.022, 0.022, SOOT, 0, 0.065, z);
@@ -329,18 +419,20 @@ function gunParts(
       tube(0.04, 0.12, DARK, 0, -0.02, -0.33, 'x');
       part(0.06, 0.15, 0.08, DARK, 0, -0.05, 0.04, 0.25);
       part(0.085, 0.12, 0.2, 0xc94f4f, 0, 0.045, 0.19);
-      part(0.04, 0.04, 0.08, GOLD, 0, 0.155, -0.1);
       // Drum: rims and a ring of bolts on each face.
       for (const x of [-0.043, 0.043]) tube(0.116, 0.016, BRASS, x, -0.02, -0.33, 'x');
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
         stud(0.012, 0.108, DARK, 0, -0.02 + Math.cos(a) * 0.075, -0.33 + Math.sin(a) * 0.075, 'x');
       }
-      // Slotted heat shield over the barrel, bore, rear sight.
+      // Slotted heat shield over the barrel, bore.
       part(0.06, 0.02, 0.26, 0xc94f4f, 0, 0.148, -0.5);
       for (const z of [-0.41, -0.47, -0.53, -0.59]) deco(0.04, 0.022, 0.028, SOOT, 0, 0.149, z);
       stud(0.024, 0.01, SOOT, 0, 0.105, -0.766);
-      part(0.05, 0.03, 0.02, DARK, 0, 0.15, 0.05);
+      // Sights: a ring on a gold riser, a bead at the end of the heat shield.
+      part(0.04, 0.02, 0.08, GOLD, 0, 0.14, -0.02);
+      frame(0.192, 0.145, 0.0, 0.016, DARK, 0.06);
+      bead(0.192, 0.155, -0.61, GOLD, 0.014);
       // Body: racing stripe, charging handle, trigger, butt pad.
       deco(0.104, 0.014, 0.34, 0xfff5f5, 0, 0.1, -0.17);
       part(0.03, 0.025, 0.04, GOLD, -0.06, 0.07, -0.05);
@@ -356,14 +448,15 @@ function gunParts(
       part(0.06, 0.15, 0.08, DARK, 0, -0.05, 0.04, 0.25);
       part(0.05, 0.13, 0.06, DARK, 0, -0.01, -0.27, -0.2);
       part(0.07, 0.08, 0.08, 0xae3ec9, 0, 0.06, 0.08);
-      // Middle band, ladder sight crossbars, rear sight.
+      // Middle band. Sights: a red post under a gold hoop up front, a tall notched leaf behind.
       tube(0.086, 0.03, 0xae3ec9, 0, 0.1, -0.25);
       group(
-        [0.03, 0.07, 0.03, GOLD, 0, 0.215, -0.32],
-        [0.055, 0.012, 0.012, GOLD, 0, 0.245, -0.32],
-      ); // sight post and crossbar
-      deco(0.045, 0.01, 0.034, DARK, 0, 0.215, -0.32);
-      part(0.04, 0.03, 0.015, DARK, 0, 0.19, -0.06);
+        [0.012, 0.095, 0.02, GOLD, -0.042, 0.2225, -0.32],
+        [0.012, 0.095, 0.02, GOLD, 0.042, 0.2225, -0.32],
+        [0.096, 0.012, 0.02, GOLD, 0, 0.276, -0.32],
+      );
+      post(0.235, 0.175, -0.32, 0xff6b6b, 0.016, 0.02);
+      notch(0.235, 0.17, -0.06, DARK, 0.048);
       // A shell seated in the breech.
       tube(0.05, 0.03, 0xffd43b, 0, 0.115, 0.02);
       stud(0.016, 0.006, DARK, 0, 0.115, 0.036);
@@ -385,16 +478,17 @@ function gunParts(
       tube(0.066, 0.11, STEEL, 0, 0.05, -0.02);
       part(0.06, 0.1, 0.14, BRASS, 0, 0.04, 0.03);
       part(0.065, 0.17, 0.08, WOOD, 0, -0.07, 0.08, 0.3);
-      part(0.022, 0.045, 0.035, DARK, 0, 0.135, 0.07);
-      part(0.022, 0.04, 0.022, 0xff6b6b, 0, 0.135, -0.3);
-      // Cylinder flutes, ejector rod under the barrel, top rib, rear sight, bore.
+      part(0.022, 0.045, 0.035, DARK, 0, 0.1125, 0.07); // hammer: below the notch
+      // Sights: a red ramp over the muzzle, a notch over the cylinder.
+      post(0.165, 0.115, -0.3, 0xff6b6b);
+      notch(0.165, 0.115, -0.03, DARK, 0.044, 0.012);
+      // Cylinder flutes, ejector rod under the barrel, top rib, bore.
       for (let i = 0; i < 6; i++) {
         const a = ((i + 0.5) / 6) * Math.PI * 2;
         stud(0.013, 0.08, 0x9a94b5, Math.sin(a) * 0.059, 0.05 + Math.cos(a) * 0.059, -0.02);
       }
       tube(0.014, 0.2, STEEL, 0, 0.03, -0.2);
       part(0.025, 0.015, 0.24, BRASS, 0, 0.125, -0.16);
-      part(0.04, 0.02, 0.02, DARK, 0, 0.128, -0.02);
       stud(0.02, 0.01, SOOT, 0, 0.085, -0.321);
       // Trigger, grip medallion and butt cap.
       trigger(0.0, -0.01, BRASS, DARK);
@@ -406,12 +500,14 @@ function gunParts(
       tip();
       part(0.066, 0.17, 0.085, SOOT, 0, -0.05, 0.03, 0.22);
       // Slide: the top half of the body in gold (steel alone went lavender under Last Stop's light), wrapped a
-      // hair proud of it; a pale stripe, a raised rib with sights, rear serrations, the wide bore.
+      // hair proud of it; a pale stripe, a low rib, rear serrations, the wide bore.
       deco(0.084, 0.054, 0.342, GOLD, 0, 0.095, -0.12);
       deco(0.086, 0.01, 0.26, 0xfff3bf, 0, 0.105, -0.14);
-      part(0.03, 0.02, 0.3, DARK, 0, 0.13, -0.12);
-      part(0.02, 0.03, 0.02, STEEL, 0, 0.15, -0.26);
-      part(0.045, 0.025, 0.02, DARK, 0, 0.15, 0.02);
+      part(0.03, 0.014, 0.3, DARK, 0, 0.125, -0.12);
+      // Three-dot sights: a pale post between the two dots of the notch.
+      post(0.17, 0.125, -0.255, 0xfff3bf);
+      notch(0.17, 0.118, 0.02, DARK, 0.042, 0.014);
+      for (const x of [-0.028, 0.028]) stud(0.0045, 0.004, 0xfff3bf, x, 0.156, 0.031);
       for (const z of [-0.01, 0.015, 0.04]) deco(0.087, 0.04, 0.012, BRASS, 0, 0.095, z);
       stud(0.026, 0.01, SOOT, 0, 0.07, -0.291);
       // Frame: trigger, grip panel, a gold magazine base and hammer.
@@ -586,7 +682,9 @@ function gunParts(
       // Bubblegum-pink top rail & side trim panels
       deco(0.099, 0.048, 0.22, 0xf08fb2, 0, 0.062, -0.08);
       part(0.04, 0.025, 0.26, 0xfff3b0, 0, 0.112, -0.08);
-      part(0.022, 0.035, 0.022, GOLD, 0, 0.135, -0.2);
+      // Sights: a gold post, seen through a bubble wand's loop.
+      post(0.166, 0.12, -0.195, GOLD, 0.014, 0.022);
+      frame(0.166, 0.12, 0.03, 0.016, 0xf08fb2, 0.06);
       // Front wand nozzle & flared triple-ring bubble emitter
       tube(0.042, 0.22, 0x2bb3c2, 0, 0.055, -0.32);
       cone(0.068, 0.042, 0.09, 0xf08fb2, 0, 0.055, -0.45);
@@ -658,15 +756,15 @@ function gunParts(
   }
   main.trimHulls(); // no outline slivers where one part ends inside another
   spin?.b.trimHulls();
-  return { b: main, muzzle, pump, spin };
+  return { b: main, muzzle, sight, pump, spin };
 }
 
 /** First-person gun for the viewmodel layer (separate toon and ink draws; the pump is its own entity). */
 export function buildGun(id: GunId): Gun {
-  const { b, muzzle, pump: hasPump, spin: sp } = gunParts(id, INK_VM);
+  const { b, muzzle, sight, pump: hasPump, spin: sp } = gunParts(id, INK_VM);
   const meshes: pc.Mesh[] = [];
   const ent = b.build(VM, true, meshes);
-  const sightY = Math.max(...meshes.map((m) => m.aabb.getMax().y));
+  const sightY = sight ?? Math.max(...meshes.map((m) => m.aabb.getMax().y));
   let spin: pc.Entity | null = null;
   if (sp) {
     spin = sp.b.build(VM, true, meshes);
