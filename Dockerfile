@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Production image for Chibi Outbreak. One process serves the client build and the game WebSocket.
 
-ARG NODE_IMAGE=node:26.13.1-trixie-slim
+ARG NODE_IMAGE=node:26.15.1-trixie-slim
 
 # --- build: typecheck + Vite client build ---
 FROM ${NODE_IMAGE} AS build

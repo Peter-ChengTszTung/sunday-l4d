@@ -100,7 +100,7 @@
     "ws": "^8.23.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
     "oxfmt": "^0.81.0",
     "playcanvas": "^2.24.2",
